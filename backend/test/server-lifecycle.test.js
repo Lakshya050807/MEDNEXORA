@@ -266,12 +266,12 @@ const startupPhaseCases = [
   {
     name: 'MongoDB authentication',
     options: { dbConnectError: Object.assign(new Error('credential-bearing URI'), { code: 18 }) },
-    expected: { phase: 'mongodb_connect', category: 'MONGODB_AUTH' },
+    expected: { phase: 'mongodb_connect', category: 'MONGODB_AUTH', mongoCode: 18 },
   },
   {
     name: 'MongoDB network selection',
     options: { dbConnectError: Object.assign(new Error('network details'), { name: 'MongoServerSelectionError' }) },
-    expected: { phase: 'mongodb_connect', category: 'MONGODB_NETWORK' },
+    expected: { phase: 'mongodb_connect', category: 'MONGODB_SERVER_SELECTION' },
   },
   {
     name: 'primary exam index check',
