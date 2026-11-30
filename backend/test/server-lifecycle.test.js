@@ -10,11 +10,18 @@ function createHarness({
   workerStartError,
   workerStopBehavior,
   storageMountError,
+  dbConnectError,
+  primaryIndexError,
+  reservationCheckError,
+  sessionStoreCreateError,
+  appCreationError,
   nodeEnv = 'test',
   delayServerClose = false,
   onListening,
+  onStartupFailure,
 } = {}) {
   const events = [];
+  const diagnostics = [];
   const server = new EventEmitter();
   server.listening = false;
   let delayedCloseCallback;
@@ -59,7 +66,10 @@ function createHarness({
       name: 'mednexora_lifecycle_test',
       getClient() { return {}; },
     },
-    async connect(uri) { events.push(`db-connect:${uri}`); },
+    async connect(uri) {
+      events.push(`db-connect:${uri}`);
+      if (dbConnectError) throw dbConnectError;
+    },
     async disconnect() { events.push('db-disconnect'); },
   };
   const models = Array.from({ length: 2 }, (_, index) => ({
@@ -68,28 +78,32 @@ function createHarness({
       if (index === 1 && initError) throw initError;
     },
   }));
-  const createApp = () => ({
-    locals: { emailOutbox },
-    listen(port) {
-      events.push(`listen:${port}`);
-      process.nextTick(() => {
-        if (listenError) {
-          events.push('listen-error');
-          server.emit('error', listenError);
-        } else {
-          server.listening = true;
-          events.push('listening');
-          server.emit('listening');
-        }
-      });
-      return server;
-    },
-  });
+  const createApp = () => {
+    if (appCreationError) throw appCreationError;
+    return {
+      locals: { emailOutbox },
+      listen(port) {
+        events.push(`listen:${port}`);
+        process.nextTick(() => {
+          if (listenError) {
+            events.push('listen-error');
+            server.emit('error', listenError);
+          } else {
+            server.listening = true;
+            events.push('listening');
+            server.emit('listening');
+          }
+        });
+        return server;
+      },
+    };
+  };
   const mongoStoreFactory = {
     create(options) {
       assert.equal(options.collectionName, 'sessions');
       assert.equal(options.autoRemove, 'native');
       events.push('session-store-create');
+      if (sessionStoreCreateError) throw sessionStoreCreateError;
       return store;
     },
   };
@@ -102,19 +116,26 @@ function createHarness({
     ExamModel: { id: 'Exam' },
     OrderModel: { id: 'Order' },
     models,
-    async ensurePrimaryExamIndex() { events.push('primary-index-check'); },
-    async ensurePurchaseReservationBackfill() { events.push('reservation-check'); },
+    async ensurePrimaryExamIndex() {
+      events.push('primary-index-check');
+      if (primaryIndexError) throw primaryIndexError;
+    },
+    async ensurePurchaseReservationBackfill() {
+      events.push('reservation-check');
+      if (reservationCheckError) throw reservationCheckError;
+    },
     async assertPrivateStorageMount() {
       events.push('storage-mount-check');
       if (storageMountError) throw storageMountError;
     },
+    onStartupFailure: onStartupFailure ?? ((diagnostic) => diagnostics.push(diagnostic)),
     onListening: onListening ?? (() => {
       events.push('post-listen-setup');
       return () => events.push('post-listen-cleanup');
     }),
   });
 
-  return { events, server, store, start, completeServerClose };
+  return { diagnostics, events, server, store, start, completeServerClose };
 }
 
 test('worker starts only after the HTTP server emits listening and normal startup completes', async () => {
@@ -232,5 +253,97 @@ test('a post-listen setup failure cleans the listener and initialized resources 
   assert.ok(events.indexOf('listening') < events.indexOf('server-close-start'));
   assert.equal(events.includes('worker-start'), false);
   assert.ok(events.includes('session-store-close'));
+  assert.ok(events.includes('db-disconnect'));
+});
+
+const postListenSetupFailure = new Error('signal setup detail');
+const startupPhaseCases = [
+  {
+    name: 'private storage mount verification',
+    options: { storageMountError: new Error('private mount detail') },
+    expected: { phase: 'private_storage_mount', category: 'STORAGE_MOUNT' },
+  },
+  {
+    name: 'MongoDB authentication',
+    options: { dbConnectError: Object.assign(new Error('credential-bearing URI'), { code: 18 }) },
+    expected: { phase: 'mongodb_connect', category: 'MONGODB_AUTH' },
+  },
+  {
+    name: 'MongoDB network selection',
+    options: { dbConnectError: Object.assign(new Error('network details'), { name: 'MongoServerSelectionError' }) },
+    expected: { phase: 'mongodb_connect', category: 'MONGODB_NETWORK' },
+  },
+  {
+    name: 'primary exam index check',
+    options: { primaryIndexError: new Error('index detail') },
+    expected: { phase: 'primary_exam_index', category: 'INDEX_INITIALIZATION' },
+  },
+  {
+    name: 'reservation data preflight',
+    options: { reservationCheckError: new Error('reservation detail') },
+    expected: { phase: 'reservation_preflight', category: 'DATA_PREFLIGHT' },
+  },
+  {
+    name: 'model index initialization',
+    options: { initError: new Error('model index detail') },
+    expected: { phase: 'model_initialization', category: 'INDEX_INITIALIZATION' },
+  },
+  {
+    name: 'session store creation',
+    options: { sessionStoreCreateError: new Error('store construction detail') },
+    expected: { phase: 'session_store_create', category: 'SESSION_STORE' },
+  },
+  {
+    name: 'session store readiness',
+    options: { readinessError: new Error('store readiness detail') },
+    expected: { phase: 'session_store_readiness', category: 'SESSION_STORE' },
+  },
+  {
+    name: 'application construction',
+    options: { appCreationError: new Error('app construction detail') },
+    expected: { phase: 'app_creation', category: 'HTTP_SERVER' },
+  },
+  {
+    name: 'HTTP listen',
+    options: { listenError: Object.assign(new Error('listen detail'), { code: 'EADDRINUSE' }) },
+    expected: { phase: 'http_listen', category: 'HTTP_SERVER' },
+  },
+  {
+    name: 'post-listen setup',
+    options: { onListening() { throw postListenSetupFailure; } },
+    failure: postListenSetupFailure,
+    expected: { phase: 'post_listen_setup', category: 'HTTP_SERVER' },
+  },
+  {
+    name: 'email outbox startup',
+    options: { workerStartError: new Error('provider detail') },
+    expected: { phase: 'outbox_start', category: 'OUTBOX' },
+  },
+  {
+    name: 'unrecognized MongoDB startup error',
+    options: { dbConnectError: new Error('mongodb+srv://user:password@host/database') },
+    expected: { phase: 'mongodb_connect', category: 'UNKNOWN' },
+  },
+];
+
+for (const scenario of startupPhaseCases) {
+  test(`startup diagnostics identify ${scenario.name}`, async () => {
+    const { diagnostics, start } = createHarness(scenario.options);
+    const failure = scenario.failure ?? Object.values(scenario.options).find((value) => value instanceof Error)
+      ?? new Error('simulated startup failure');
+
+    await assert.rejects(start(), (error) => error === failure);
+    assert.deepEqual(diagnostics, [scenario.expected]);
+  });
+}
+
+test('a diagnostic callback failure cannot replace the startup error or interrupt cleanup', async () => {
+  const failure = new Error('original startup failure');
+  const { events, start } = createHarness({
+    storageMountError: failure,
+    onStartupFailure() { throw new Error('must not be logged'); },
+  });
+
+  await assert.rejects(start(), (error) => error === failure);
   assert.ok(events.includes('db-disconnect'));
 });

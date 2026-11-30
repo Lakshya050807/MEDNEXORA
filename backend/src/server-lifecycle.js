@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { assertPrivateStorageMount as assertPrivateStorageMountDefault } from './services/privateStorageMount.js';
+import { createStartupDiagnostic, STARTUP_PHASE } from './startup-diagnostics.js';
 
 function waitForListening(server) {
   if (server.listening) return Promise.resolve();
@@ -71,6 +72,7 @@ export async function startApiServer({
   ensurePurchaseReservationBackfill,
   assertPrivateStorageMount = assertPrivateStorageMountDefault,
   onListening,
+  onStartupFailure,
 }) {
   let sessionStore;
   let serverApp;
@@ -92,20 +94,26 @@ export async function startApiServer({
     await bestEffort(() => mongooseClient.disconnect());
   };
 
+  let startupPhase = STARTUP_PHASE.PRIVATE_STORAGE_MOUNT;
   try {
     await assertPrivateStorageMount({ nodeEnv: envConfig.nodeEnv, directory: envConfig.privateStorageDir });
+    startupPhase = STARTUP_PHASE.MONGODB_CONNECT;
     await mongooseClient.connect(envConfig.mongoUri);
+    startupPhase = STARTUP_PHASE.PRIMARY_EXAM_INDEX;
     await ensurePrimaryExamIndex(ExamModel);
+    startupPhase = STARTUP_PHASE.RESERVATION_PREFLIGHT;
     await ensurePurchaseReservationBackfill(OrderModel);
 
     // Wait for all initializers to settle before disconnecting on a failure;
     // Model.init() may create collections and indexes as part of this step.
+    startupPhase = STARTUP_PHASE.MODEL_INITIALIZATION;
     const initResults = await Promise.allSettled(
       models.map((model) => Promise.resolve().then(() => model.init())),
     );
     const failedInit = initResults.find((result) => result.status === 'rejected');
     if (failedInit) throw failedInit.reason;
 
+    startupPhase = STARTUP_PHASE.SESSION_STORE_CREATE;
     sessionStore = MongoStoreFactory.create({
       client: mongooseClient.connection.getClient(),
       dbName: mongooseClient.connection.name,
@@ -113,16 +121,21 @@ export async function startApiServer({
       ttl: Math.ceil(envConfig.sessionMaxAgeMs / 1000),
       autoRemove: 'native',
     });
+    startupPhase = STARTUP_PHASE.SESSION_STORE_READINESS;
     await waitForSessionStore(sessionStore);
 
+    startupPhase = STARTUP_PHASE.APP_CREATION;
     serverApp = createApp({ sessionStore });
+    startupPhase = STARTUP_PHASE.HTTP_LISTEN;
     server = serverApp.listen(envConfig.port);
     await waitForListening(server);
+    startupPhase = STARTUP_PHASE.POST_LISTEN_SETUP;
     if (typeof onListening === 'function') {
       const removeHandlers = await onListening({ server, serverApp, sessionStore });
       if (typeof removeHandlers === 'function') removePostListenHandlers = removeHandlers;
     }
 
+    startupPhase = STARTUP_PHASE.OUTBOX_START;
     const emailOutbox = serverApp.locals?.emailOutbox;
     if (typeof emailOutbox?.start !== 'function' || typeof emailOutbox?.stop !== 'function') {
       throw new Error('The email delivery worker lifecycle is unavailable.');
@@ -134,6 +147,11 @@ export async function startApiServer({
 
     return { server, serverApp, sessionStore };
   } catch (error) {
+    try {
+      onStartupFailure?.(createStartupDiagnostic(startupPhase, error));
+    } catch {
+      // Diagnostics must never replace the startup error or interrupt cleanup.
+    }
     await cleanupAfterStartupFailure();
     throw error;
   }

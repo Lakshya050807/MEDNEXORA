@@ -23,6 +23,7 @@ import EmailDeliveryOutbox from './models/EmailDeliveryOutbox.js';
 import ProductAccessRevocation from './models/ProductAccessRevocation.js';
 import { ensurePrimaryExamIndex } from './db/ensure-primary-exam-index.js';
 import { startApiServer } from './server-lifecycle.js';
+import { logStartupDiagnostic } from './startup-diagnostics.js';
 
 async function ensurePurchaseReservationBackfill(OrderModel) {
   const legacyActiveOrders = await OrderModel.countDocuments({
@@ -52,6 +53,9 @@ async function startServer() {
     ],
     ensurePrimaryExamIndex,
     ensurePurchaseReservationBackfill,
+    onStartupFailure(diagnostic) {
+      logStartupDiagnostic(diagnostic);
+    },
     onListening({ server, serverApp, sessionStore }) {
       console.log(`Nursing learning API listening on port ${env.port}`);
       const shutdown = () => {
@@ -77,9 +81,9 @@ async function startServer() {
   });
 }
 
-startServer().catch(async (error) => {
-  console.error('The API could not start. Check MongoDB and the server environment configuration.');
-  if (env.nodeEnv !== 'production') console.error(error?.name ?? 'StartupError');
+startServer().catch(async () => {
+  // Startup-phase failures are logged by startApiServer using only fixed,
+  // allowlisted phase and category fields. Never serialize the thrown error.
   await mongoose.disconnect().catch(() => {});
   process.exitCode = 1;
 });
