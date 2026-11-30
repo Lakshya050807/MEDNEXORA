@@ -271,7 +271,28 @@ const startupPhaseCases = [
   {
     name: 'MongoDB network selection',
     options: { dbConnectError: Object.assign(new Error('network details'), { name: 'MongoServerSelectionError' }) },
-    expected: { phase: 'mongodb_connect', category: 'MONGODB_SERVER_SELECTION' },
+    expected: {
+      phase: 'mongodb_connect',
+      category: 'MONGODB_SERVER_SELECTION',
+      errorClasses: ['MongoServerSelectionError'],
+    },
+  },
+  {
+    name: 'unknown MongoDB server error with safe metadata',
+    options: {
+      dbConnectError: Object.assign(new Error('sensitive server details'), {
+        name: 'MongoServerError',
+        code: 8_000,
+        codeName: 'BadValue',
+      }),
+    },
+    expected: {
+      phase: 'mongodb_connect',
+      category: 'UNKNOWN',
+      errorClasses: ['MongoServerError'],
+      mongoCode: 8_000,
+      mongoCodeName: 'BadValue',
+    },
   },
   {
     name: 'primary exam index check',
@@ -306,7 +327,7 @@ const startupPhaseCases = [
   {
     name: 'HTTP listen',
     options: { listenError: Object.assign(new Error('listen detail'), { code: 'EADDRINUSE' }) },
-    expected: { phase: 'http_listen', category: 'HTTP_SERVER' },
+    expected: { phase: 'http_listen', category: 'HTTP_SERVER', systemCode: 'EADDRINUSE' },
   },
   {
     name: 'post-listen setup',

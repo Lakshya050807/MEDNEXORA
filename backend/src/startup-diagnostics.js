@@ -40,9 +40,98 @@ const mongoAuthenticationNames = new Set([
   'MongoMissingCredentialsError',
 ]);
 
+// These names are emitted only when an error's `name` exactly matches this
+// fixed set. The metadata is diagnostic context, not a classification input.
+const allowedErrorClasses = new Set([
+  'MongooseError',
+  'MongooseServerSelectionError',
+  'MongoAuthenticationError',
+  'MongoServerAuthenticationError',
+  'MongoMissingCredentialsError',
+  'MongoAPIError',
+  'MongoAWSError',
+  'MongoAzureError',
+  'MongoBatchReExecutionError',
+  'MongoBulkWriteError',
+  'MongoChangeStreamError',
+  'MongoClientBulkWriteCursorError',
+  'MongoClientBulkWriteError',
+  'MongoClientBulkWriteExecutionError',
+  'MongoClientClosedError',
+  'MongoCompatibilityError',
+  'MongoCryptAzureKMSRequestError',
+  'MongoCryptCreateDataKeyError',
+  'MongoCryptCreateEncryptedCollectionError',
+  'MongoCryptError',
+  'MongoCryptInvalidArgumentError',
+  'MongoCryptKMSRequestNetworkTimeoutError',
+  'MongoCursorExhaustedError',
+  'MongoCursorInUseError',
+  'MongoDecompressionError',
+  'MongoDriverError',
+  'MongoError',
+  'MongoExpiredSessionError',
+  'MongoGCPError',
+  'MongoGridFSChunkError',
+  'MongoGridFSStreamError',
+  'MongoInvalidArgumentError',
+  'MongoKerberosError',
+  'MongoMissingDependencyError',
+  'MongoNetworkError',
+  'MongoNetworkTimeoutError',
+  'MongoNotConnectedError',
+  'MongoOIDCError',
+  'MongoOperationTimeoutError',
+  'MongoParseError',
+  'MongoRuntimeError',
+  'MongoServerClosedError',
+  'MongoServerError',
+  'MongoServerSelectionError',
+  'MongoStalePrimaryError',
+  'MongoSystemError',
+  'MongoTopologyClosedError',
+  'MongoPoolClearedError',
+  'MongoTailableCursorError',
+  'MongoTimeoutError',
+  'MongoTransactionError',
+  'MongoUnexpectedServerResponseError',
+  'MongoWriteConcernError',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+]);
+
+const mongoServerMetadataClasses = new Set([
+  'MongoServerError',
+  'MongoWriteConcernError',
+  'MongoBulkWriteError',
+]);
+
+const mongoCodeNames = new Set([
+  'AuthenticationFailed',
+  'Unauthorized',
+  'BadValue',
+  'InvalidOptions',
+  'InvalidNamespace',
+  'CommandNotFound',
+  'HostUnreachable',
+  'NetworkTimeout',
+  'ShutdownInProgress',
+  'PrimarySteppedDown',
+  'ExceededTimeLimit',
+  'NotWritablePrimary',
+  'InterruptedAtShutdown',
+  'InternalError',
+]);
+
+const MAX_LOGGED_ERROR_CLASSES = 5;
+const MAX_MONGO_ERROR_CODE = 99_999;
+
 const mongoDnsCodes = new Set([
   'ENOTFOUND',
   'EAI_AGAIN',
+  'EAI_FAIL',
+  'EAI_NONAME',
   'ESERVFAIL',
   'ENODATA',
   'ENOTIMP',
@@ -83,14 +172,34 @@ const mongoNetworkNames = new Set([
   'MongoPoolClearedError',
 ]);
 const mongoSocketCodes = new Set([
+  'EACCES',
+  'EPERM',
+  'EADDRNOTAVAIL',
+  'EADDRINUSE',
   'ECONNABORTED',
   'ECONNREFUSED',
   'ECONNRESET',
   'EHOSTDOWN',
   'EHOSTUNREACH',
+  'ENETDOWN',
   'ENETUNREACH',
   'EPIPE',
   'ETIMEDOUT',
+]);
+const allowedSystemCodes = new Set([
+  ...mongoDnsCodes,
+  ...mongoTlsCodes,
+  ...mongoSocketCodes,
+]);
+const allowedSystemCalls = new Set([
+  'connect',
+  'getaddrinfo',
+  'queryA',
+  'queryAAAA',
+  'querySrv',
+  'queryTxt',
+  'read',
+  'write',
 ]);
 
 const MAX_ERROR_METADATA_NODES = 32;
@@ -213,9 +322,74 @@ function safeMongoNumericCode(chain, category) {
   return metadataIncludes(chain, 'code', mongoAuthenticationCodes) ? 18 : undefined;
 }
 
+function safeErrorClasses(chain) {
+  const classes = [];
+
+  for (const item of chain) {
+    const name = readProperty(item, 'name');
+    if (allowedErrorClasses.has(name) && !classes.includes(name)) {
+      classes.push(name);
+      if (classes.length >= MAX_LOGGED_ERROR_CLASSES) break;
+    }
+  }
+
+  return classes;
+}
+
+function isSafeMongoCode(value) {
+  return Number.isInteger(value) && value > 0 && value <= MAX_MONGO_ERROR_CODE;
+}
+
+function safeMongoServerMetadata(chain, category) {
+  let firstCandidate;
+
+  for (const item of chain) {
+    if (!mongoServerMetadataClasses.has(readProperty(item, 'name'))) continue;
+
+    const code = readProperty(item, 'code');
+    const codeName = readProperty(item, 'codeName');
+    const candidate = {};
+    if (isSafeMongoCode(code)) candidate.mongoCode = code;
+    if (mongoCodeNames.has(codeName)) candidate.mongoCodeName = codeName;
+    if (Object.keys(candidate).length === 0) continue;
+
+    if (category === 'MONGODB_AUTH'
+      && (code === 18 || codeName === 'AuthenticationFailed')) {
+      return {
+        mongoCode: code === 18 ? 18 : undefined,
+        mongoCodeName: codeName === 'AuthenticationFailed' ? codeName : undefined,
+      };
+    }
+    if (!firstCandidate) firstCandidate = candidate;
+  }
+
+  return firstCandidate ?? {};
+}
+
+function safeSystemMetadata(chain) {
+  const metadata = {};
+
+  for (const item of chain) {
+    const code = readProperty(item, 'code');
+    const syscall = readProperty(item, 'syscall');
+
+    if (metadata.systemCode === undefined && allowedSystemCodes.has(code)) {
+      metadata.systemCode = code;
+    }
+    if (metadata.systemCall === undefined && allowedSystemCalls.has(syscall)) {
+      metadata.systemCall = syscall;
+    }
+    if (metadata.systemCode !== undefined && metadata.systemCall !== undefined) break;
+  }
+
+  return metadata;
+}
+
 export function classifyStartupError(phase, error) {
   const errorMetadata = collectErrorMetadata(error);
-  const mongoCategory = mongoErrorCategory(errorMetadata);
+  const mongoCategory = phase === STARTUP_PHASE.MONGODB_CONNECT
+    ? mongoErrorCategory(errorMetadata)
+    : undefined;
   if (mongoCategory) return mongoCategory;
   return classifyStartupErrorWithoutMongo(phase);
 }
@@ -223,13 +397,28 @@ export function classifyStartupError(phase, error) {
 export function createStartupDiagnostic(phase, error) {
   const safePhase = allowedPhases.has(phase) ? phase : 'unknown';
   const errorMetadata = collectErrorMetadata(error);
-  const category = mongoErrorCategory(errorMetadata)
+  const category = (safePhase === STARTUP_PHASE.MONGODB_CONNECT
+    ? mongoErrorCategory(errorMetadata)
+    : undefined)
     ?? classifyStartupErrorWithoutMongo(safePhase);
   const safeCategory = allowedCategories.has(category) ? category : 'UNKNOWN';
   const diagnostic = { phase: safePhase, category: safeCategory };
-  const mongoCode = safeMongoNumericCode(errorMetadata, safeCategory);
+  const errorClasses = safeErrorClasses(errorMetadata);
+  const mongoServerMetadata = safeMongoServerMetadata(errorMetadata, safeCategory);
+  const systemMetadata = safeSystemMetadata(errorMetadata);
+  const mongoCode = safeMongoNumericCode(errorMetadata, safeCategory)
+    ?? mongoServerMetadata.mongoCode;
 
+  if (errorClasses.length > 0) diagnostic.errorClasses = Object.freeze(errorClasses);
   if (mongoCode !== undefined) diagnostic.mongoCode = mongoCode;
+  if (mongoServerMetadata.mongoCodeName !== undefined
+    && (mongoServerMetadata.mongoCode === mongoCode
+      || (safeCategory === 'MONGODB_AUTH'
+        && mongoServerMetadata.mongoCodeName === 'AuthenticationFailed'))) {
+    diagnostic.mongoCodeName = mongoServerMetadata.mongoCodeName;
+  }
+  if (systemMetadata.systemCode !== undefined) diagnostic.systemCode = systemMetadata.systemCode;
+  if (systemMetadata.systemCall !== undefined) diagnostic.systemCall = systemMetadata.systemCall;
   return Object.freeze(diagnostic);
 }
 
@@ -263,11 +452,36 @@ export function logStartupDiagnostic(diagnostic, write = console.error) {
     phase: allowedPhases.has(phaseValue) ? phaseValue : 'unknown',
     category: allowedCategories.has(categoryValue) ? categoryValue : 'UNKNOWN',
   };
+  const errorClassesValue = readProperty(diagnostic, 'errorClasses');
+  const safeClasses = [];
+  if (Array.isArray(errorClassesValue)) {
+    const lengthValue = readProperty(errorClassesValue, 'length');
+    if (Number.isInteger(lengthValue) && lengthValue >= 0) {
+      const length = Math.min(lengthValue, MAX_LOGGED_ERROR_CLASSES);
+      for (let index = 0; index < length; index += 1) {
+        const name = readProperty(errorClassesValue, index);
+        if (allowedErrorClasses.has(name) && !safeClasses.includes(name)) safeClasses.push(name);
+      }
+    }
+  }
+  if (safeClasses.length > 0) safeDiagnostic.errorClasses = safeClasses;
+
   const mongoCode = readProperty(diagnostic, 'mongoCode');
+  const hasMongoServerClass = safeClasses.some((name) => mongoServerMetadataClasses.has(name));
+  const mongoCodeName = readProperty(diagnostic, 'mongoCodeName');
+  const systemCode = readProperty(diagnostic, 'systemCode');
+  const systemCall = readProperty(diagnostic, 'systemCall');
 
   if (safeDiagnostic.category === 'MONGODB_AUTH' && mongoCode === 18) {
     safeDiagnostic.mongoCode = 18;
+  } else if (hasMongoServerClass && isSafeMongoCode(mongoCode)) {
+    safeDiagnostic.mongoCode = mongoCode;
   }
+  if (hasMongoServerClass && mongoCodeNames.has(mongoCodeName)) {
+    safeDiagnostic.mongoCodeName = mongoCodeName;
+  }
+  if (allowedSystemCodes.has(systemCode)) safeDiagnostic.systemCode = systemCode;
+  if (allowedSystemCalls.has(systemCall)) safeDiagnostic.systemCall = systemCall;
 
   write(JSON.stringify(safeDiagnostic));
   return safeDiagnostic;

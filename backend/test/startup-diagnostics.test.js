@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
 import {
   classifyStartupError,
   createStartupDiagnostic,
@@ -89,16 +90,23 @@ test('authentication diagnostics log only the allowlisted numeric code', () => {
   assert.deepEqual(diagnostic, {
     phase: 'mongodb_connect',
     category: 'MONGODB_AUTH',
+    errorClasses: ['MongoServerError'],
     mongoCode: 18,
+    mongoCodeName: 'AuthenticationFailed',
   });
-  assert.deepEqual(lines, ['{"phase":"mongodb_connect","category":"MONGODB_AUTH","mongoCode":18}']);
+  assert.deepEqual(lines, [
+    '{"phase":"mongodb_connect","category":"MONGODB_AUTH","errorClasses":["MongoServerError"],"mongoCode":18,"mongoCodeName":"AuthenticationFailed"}',
+  ]);
   assert.equal(lines.some((line) => line.includes(secretText)), false);
-  assert.deepEqual(Object.keys(diagnostic).sort(), ['category', 'mongoCode', 'phase']);
+  assert.deepEqual(Object.keys(diagnostic).sort(), [
+    'category', 'errorClasses', 'mongoCode', 'mongoCodeName', 'phase',
+  ]);
 });
 
-test('DNS, TLS, URI, selection and socket diagnostics never log string error codes', () => {
+test('DNS, TLS and socket diagnostics log only allowlisted system codes', () => {
   for (const [code, expected] of [
     ['ENOTFOUND', 'MONGODB_DNS_SRV'],
+    ['EAI_FAIL', 'MONGODB_DNS_SRV'],
     ['ERR_TLS_CERT_ALTNAME_INVALID', 'MONGODB_TLS'],
     ['ECONNRESET', 'MONGODB_NETWORK'],
   ]) {
@@ -110,11 +118,11 @@ test('DNS, TLS, URI, selection and socket diagnostics never log string error cod
     logStartupDiagnostic(diagnostic, (line) => lines.push(line));
     assert.equal(diagnostic.category, expected);
     assert.equal(Object.hasOwn(diagnostic, 'mongoCode'), false);
-    assert.equal(lines[0].includes(code), false);
+    assert.equal(JSON.parse(lines[0]).systemCode, code);
   }
 });
 
-test('unknown diagnostic does not expose arbitrary numeric codes or error properties', () => {
+test('unknown diagnostics keep UNKNOWN and omit arbitrary fields and non-server numeric codes', () => {
   const secretText = 'mongodb+srv://user:password@host/private?credential=secret';
   const diagnostic = createStartupDiagnostic(
     STARTUP_PHASE.MONGODB_CONNECT,
@@ -124,9 +132,145 @@ test('unknown diagnostic does not expose arbitrary numeric codes or error proper
 
   logStartupDiagnostic(diagnostic, (line) => lines.push(line));
 
-  assert.deepEqual(lines, ['{"phase":"mongodb_connect","category":"UNKNOWN"}']);
+  assert.deepEqual(lines, [
+    '{"phase":"mongodb_connect","category":"UNKNOWN","errorClasses":["MongoAPIError"]}',
+  ]);
   assert.equal(lines[0].includes(secretText), false);
   assert.equal(Object.hasOwn(diagnostic, 'mongoCode'), false);
+});
+
+test('real MongoDB server errors expose only allowlisted numeric code and code name', () => {
+  const secretText = 'mongodb+srv://user:password@private-host/database?token=hidden';
+  const error = new mongoose.mongo.MongoServerError({
+    message: secretText,
+    code: 8_000,
+    codeName: 'BadValue',
+  });
+  const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error);
+  const lines = [];
+
+  logStartupDiagnostic(diagnostic, (line) => lines.push(line));
+
+  assert.deepEqual(diagnostic, {
+    phase: 'mongodb_connect',
+    category: 'UNKNOWN',
+    errorClasses: ['MongoServerError'],
+    mongoCode: 8_000,
+    mongoCodeName: 'BadValue',
+  });
+  assert.equal(lines[0].includes(secretText), false);
+  assert.equal(lines[0].includes('private-host'), false);
+  assert.equal(lines[0].includes('password'), false);
+});
+
+test('real Mongoose and driver nested causes expose bounded safe class and socket metadata', () => {
+  const secretText = 'mongodb+srv://user:password@private-host/database';
+  const socketError = Object.assign(new Error(secretText), {
+    code: 'ECONNREFUSED',
+    syscall: 'connect',
+    address: '203.0.113.42',
+  });
+  const networkError = new mongoose.mongo.MongoNetworkError(secretText, { cause: socketError });
+  const selectionError = new mongoose.mongo.MongoServerSelectionError(secretText, { error: networkError });
+  const mongooseError = new mongoose.Error.MongooseServerSelectionError().assimilateError(selectionError);
+  const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, mongooseError);
+  const lines = [];
+
+  logStartupDiagnostic(diagnostic, (line) => lines.push(line));
+
+  assert.equal(diagnostic.category, 'MONGODB_NETWORK');
+  assert.ok(diagnostic.errorClasses.includes('MongooseServerSelectionError'));
+  assert.ok(diagnostic.errorClasses.includes('MongoNetworkError'));
+  assert.equal(diagnostic.systemCode, 'ECONNREFUSED');
+  assert.equal(diagnostic.systemCall, 'connect');
+  assert.ok(diagnostic.errorClasses.length <= 5);
+  assert.equal(lines[0].includes(secretText), false);
+  assert.equal(lines[0].includes('203.0.113.42'), false);
+});
+
+test('real MongoSystemError exposes only its fixed class and allowlisted system code', () => {
+  const secretText = 'mongodb+srv://user:password@private-host/database';
+  const socketError = Object.assign(new Error(secretText), {
+    code: 'ECONNRESET',
+    syscall: 'read',
+    address: '203.0.113.43',
+  });
+  const error = new mongoose.mongo.MongoSystemError(secretText, { error: socketError });
+  const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error);
+  const lines = [];
+
+  logStartupDiagnostic(diagnostic, (line) => lines.push(line));
+
+  assert.deepEqual(diagnostic, {
+    phase: 'mongodb_connect',
+    category: 'MONGODB_NETWORK',
+    errorClasses: ['MongoSystemError'],
+    systemCode: 'ECONNRESET',
+    systemCall: 'read',
+  });
+  assert.equal(lines[0].includes(secretText), false);
+  assert.equal(lines[0].includes('203.0.113.43'), false);
+});
+
+test('system metadata and MongoDB code names require exact finite allowlist matches', () => {
+  const error = driverError('MongoServerError', {
+    code: 100_000,
+    codeName: 'BadValue-private-host',
+    cause: driverError('Error', {
+      code: 'ECONNRESET-private-host',
+      syscall: 'connect-private-host',
+    }),
+  });
+  const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error);
+  const lines = [];
+
+  logStartupDiagnostic(diagnostic, (line) => lines.push(line));
+
+  assert.deepEqual(diagnostic, {
+    phase: 'mongodb_connect',
+    category: 'UNKNOWN',
+    errorClasses: ['MongoServerError'],
+  });
+  assert.equal(lines[0].includes('private-host'), false);
+  assert.equal(lines[0].includes('100000'), false);
+});
+
+test('nested server errors keep their numeric code paired with the matching code name', () => {
+  const outer = driverError('MongoServerError', { code: 8_000, codeName: 'BadValue' });
+  const inner = driverError('MongoServerError', { code: 18, codeName: 'AuthenticationFailed' });
+  outer.cause = inner;
+  const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, outer);
+
+  assert.equal(diagnostic.category, 'MONGODB_AUTH');
+  assert.equal(diagnostic.mongoCode, 18);
+  assert.equal(diagnostic.mongoCodeName, 'AuthenticationFailed');
+});
+
+test('untrusted error names and malformed numeric values are not emitted', () => {
+  for (const code of ['18', -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 100_000]) {
+    const error = driverError('MongoServerError', { code, codeName: 'BadValue;hidden' });
+    const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error);
+    const lines = [];
+
+    logStartupDiagnostic(diagnostic, (line) => lines.push(line));
+
+    assert.deepEqual(diagnostic, {
+      phase: 'mongodb_connect',
+      category: 'UNKNOWN',
+      errorClasses: ['MongoServerError'],
+    });
+    assert.equal(lines[0].includes('hidden'), false);
+  }
+
+  const untrustedName = driverError('MongoServerError@private-host', {
+    code: 8_000,
+    codeName: 'BadValue',
+  });
+  const untrustedDiagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, untrustedName);
+  assert.equal(untrustedDiagnostic.category, 'UNKNOWN');
+  assert.equal(Object.hasOwn(untrustedDiagnostic, 'errorClasses'), false);
+  assert.equal(Object.hasOwn(untrustedDiagnostic, 'mongoCode'), false);
+  assert.equal(Object.hasOwn(untrustedDiagnostic, 'mongoCodeName'), false);
 });
 
 test('classifier never reads an error message', () => {
@@ -154,8 +298,43 @@ test('diagnostic logger replaces unrecognized fields with fixed safe values', ()
     phase: 'credential-bearing phase',
     category: 'raw error text',
     mongoCode: 18,
+    errorClasses: ['MongoServerError@private-host'],
+    mongoCodeName: 'BadValue-private-host',
+    systemCode: 'ECONNRESET-private-host',
+    systemCall: 'connect-private-host',
     message: 'private detail',
   }, (line) => lines.push(line));
 
   assert.deepEqual(lines, ['{"phase":"unknown","category":"UNKNOWN"}']);
+});
+
+test('logger bounds and revalidates class arrays and ignores malformed lengths', () => {
+  const lines = [];
+  const classes = ['MongoServerError', 'MongoNetworkError', 'MongoAPIError', 'MongoParseError', 'MongoSystemError', 'MongoDriverError'];
+  logStartupDiagnostic({
+    phase: STARTUP_PHASE.MONGODB_CONNECT,
+    category: 'UNKNOWN',
+    errorClasses: classes,
+    mongoCode: 4_321,
+    mongoCodeName: 'BadValue',
+  }, (line) => lines.push(line));
+
+  const logged = JSON.parse(lines[0]);
+  assert.equal(logged.errorClasses.length, 5);
+  assert.equal(logged.mongoCode, 4_321);
+  assert.equal(logged.mongoCodeName, 'BadValue');
+
+  const malformedLines = [];
+  const malformedClasses = new Proxy([], {
+    get(target, property) {
+      if (property === 'length') return 'not-a-number';
+      return Reflect.get(target, property);
+    },
+  });
+  logStartupDiagnostic({
+    phase: STARTUP_PHASE.MONGODB_CONNECT,
+    category: 'UNKNOWN',
+    errorClasses: malformedClasses,
+  }, (line) => malformedLines.push(line));
+  assert.deepEqual(malformedLines, ['{"phase":"mongodb_connect","category":"UNKNOWN"}']);
 });
