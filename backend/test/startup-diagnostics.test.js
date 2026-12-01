@@ -163,6 +163,126 @@ test('real MongoDB server errors expose only allowlisted numeric code and code n
   assert.equal(lines[0].includes('password'), false);
 });
 
+test('different Atlas code 8000 messages remain UNKNOWN without structured auth evidence', () => {
+  const messages = [
+    'bad auth : authentication failed',
+    'SCRAM failure: bad auth : authentication failed',
+    'certificate validation failed mongodb+srv://user:secret@private-host',
+  ];
+
+  for (const message of messages) {
+    const error = new mongoose.mongo.MongoServerError({
+      message,
+      code: 8_000,
+      codeName: 'AtlasError',
+    });
+    const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error);
+    const lines = [];
+
+    logStartupDiagnostic(diagnostic, (line) => lines.push(line));
+
+    assert.deepEqual(diagnostic, {
+      phase: 'mongodb_connect',
+      category: 'UNKNOWN',
+      errorClasses: ['MongoServerError'],
+      mongoCode: 8_000,
+      mongoCodeName: 'AtlasError',
+    });
+    assert.equal(lines[0].includes(message), false);
+    assert.equal(lines[0].includes('private-host'), false);
+    assert.equal(lines[0].includes('secret'), false);
+  }
+});
+
+test('unrelated Atlas code 8000 response remains UNKNOWN and never logs response details', () => {
+  const privateDetails = 'certificate validation failed mongodb+srv://user:secret@private-host';
+  const error = new mongoose.mongo.MongoServerError({
+    message: privateDetails,
+    code: 8_000,
+    codeName: 'AtlasError',
+    errorLabels: ['private-label'],
+    privateDetail: privateDetails,
+  });
+  const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error);
+  const lines = [];
+
+  logStartupDiagnostic(diagnostic, (line) => lines.push(line));
+
+  assert.deepEqual(diagnostic, {
+    phase: 'mongodb_connect',
+    category: 'UNKNOWN',
+    errorClasses: ['MongoServerError'],
+    mongoCode: 8_000,
+    mongoCodeName: 'AtlasError',
+  });
+  assert.equal(lines[0].includes(privateDetails), false);
+  assert.equal(lines[0].includes('private-host'), false);
+  assert.equal(lines[0].includes('private-label'), false);
+});
+
+test('malformed Atlas response fields and message getters fail closed', () => {
+  const malformedMessages = [undefined, 8_000, { text: 'bad auth : authentication failed' }];
+  for (const message of malformedMessages) {
+    const error = driverError('MongoServerError', {
+      code: 8_000,
+      codeName: 'AtlasError',
+      message,
+    });
+    const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error);
+    assert.equal(diagnostic.category, 'UNKNOWN');
+    assert.equal(diagnostic.mongoCodeName, 'AtlasError');
+  }
+
+  for (const metadata of [
+    { code: '8000', codeName: 'AtlasError' },
+    { code: 8_000, codeName: { value: 'AtlasError' } },
+    { code: 8_000, codeName: 'AtlasError;private' },
+  ]) {
+    const error = driverError('MongoServerError', {
+      ...metadata,
+      message: 'bad auth : authentication failed',
+    });
+    const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error);
+    assert.equal(diagnostic.category, 'UNKNOWN');
+    if (metadata.codeName === 'AtlasError') {
+      assert.equal(diagnostic.mongoCodeName, 'AtlasError');
+      assert.equal(Object.hasOwn(diagnostic, 'mongoCode'), false);
+    } else {
+      assert.equal(Object.hasOwn(diagnostic, 'mongoCodeName'), false);
+    }
+  }
+
+  const throwingGetter = driverError('MongoServerError', {
+    code: 8_000,
+    codeName: 'AtlasError',
+  });
+  Object.defineProperty(throwingGetter, 'message', {
+    get() { throw new Error('sensitive getter failure'); },
+  });
+  const getterDiagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, throwingGetter);
+  const lines = [];
+  logStartupDiagnostic(getterDiagnostic, (line) => lines.push(line));
+  assert.equal(getterDiagnostic.category, 'UNKNOWN');
+  assert.equal(lines[0].includes('sensitive getter failure'), false);
+});
+
+test('Atlas authentication-looking phrase without matching structured fields remains UNKNOWN', () => {
+  for (const metadata of [
+    { code: 8_000, codeName: 'AtlasError', name: 'MongoAPIError' },
+    { code: 8_000, codeName: 'BadValue', name: 'MongoServerError' },
+    { code: 9_000, codeName: 'AtlasError', name: 'MongoServerError' },
+  ]) {
+    const error = driverError(metadata.name, {
+      ...metadata,
+      message: 'bad auth : authentication failed',
+    });
+    assert.equal(
+      classifyStartupError(STARTUP_PHASE.MONGODB_CONNECT, error),
+      'UNKNOWN',
+    );
+  }
+});
+
 test('real Mongoose and driver nested causes expose bounded safe class and socket metadata', () => {
   const secretText = 'mongodb+srv://user:password@private-host/database';
   const socketError = Object.assign(new Error(secretText), {

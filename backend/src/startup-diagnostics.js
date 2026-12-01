@@ -108,6 +108,7 @@ const mongoServerMetadataClasses = new Set([
 ]);
 
 const mongoCodeNames = new Set([
+  'AtlasError',
   'AuthenticationFailed',
   'Unauthorized',
   'BadValue',
