@@ -1,4 +1,5 @@
 export const STARTUP_PHASE = Object.freeze({
+  MODULE_EVALUATION: 'module_evaluation',
   PRIVATE_STORAGE_MOUNT: 'private_storage_mount',
   MONGODB_CONNECT: 'mongodb_connect',
   PRIMARY_EXAM_INDEX: 'primary_exam_index',
