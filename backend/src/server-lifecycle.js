@@ -148,7 +148,10 @@ export async function startApiServer({
     return { server, serverApp, sessionStore };
   } catch (error) {
     try {
-      onStartupFailure?.(createStartupDiagnostic(startupPhase, error));
+      onStartupFailure?.(createStartupDiagnostic(startupPhase, error, {
+        appEnv: envConfig.appEnv,
+        mongoStartupRejectionDiagnosticsEnabled: envConfig.mongoStartupRejectionDiagnosticsEnabled,
+      }));
     } catch {
       // Diagnostics must never replace the startup error or interrupt cleanup.
     }

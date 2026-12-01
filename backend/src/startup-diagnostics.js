@@ -30,6 +30,29 @@ const allowedCategories = new Set([
   'UNKNOWN',
 ]);
 
+export const MONGO_REJECTION_DIAGNOSTIC = Object.freeze({
+  AUTH_REJECTED: 'AUTH_REJECTED',
+  AUTHORIZATION_REJECTED: 'AUTHORIZATION_REJECTED',
+  OTHER_SERVER_REJECTION: 'OTHER_SERVER_REJECTION',
+  UNRECOGNIZED: 'UNRECOGNIZED',
+});
+const allowedMongoRejectionDiagnostics = new Set(Object.values(MONGO_REJECTION_DIAGNOSTIC));
+const MAX_SERVER_REJECTION_MESSAGE_LENGTH = 2_048;
+const mongoAuthenticationMessagePatterns = [
+  /^authentication failed\.?$/iu,
+  /^bad auth\s*:\s*authentication failed\.?$/iu,
+  /^connection\(\) error occurred during connection handshake:\s*auth error:sasl conversation error:\s*unable to authenticate using mechanism\s*"?SCRAM-(?:SHA-1|SHA-256)"?:\s*\(AuthenticationFailed\)\s*Authentication failed\.?$/iu,
+];
+const mongoAuthorizationMessagePatterns = [
+  /^not authorized on [A-Za-z0-9_.$-]{1,64} to execute command [A-Za-z][A-Za-z0-9]*(?: \{[^\r\n]{0,512}\})?$/iu,
+  /^not authorized on [A-Za-z0-9_.$-]{1,64} to execute command \{\s*[A-Za-z][A-Za-z0-9]*:\s*[^\r\n]{0,512}\}$/iu,
+  /^not authorized to execute command [A-Za-z][A-Za-z0-9]*(?: \{[^\r\n]{0,512}\})?$/iu,
+  /^command [A-Za-z][A-Za-z0-9]* is not allowed in this Atlas tier\(Unauthorized\) not authorized on [A-Za-z0-9_.$-]{1,64} to execute command [A-Za-z][A-Za-z0-9]*$/iu,
+];
+const mongoOtherServerRejectionMessagePatterns = [
+  /^no such command:\s*(?:'[A-Za-z][A-Za-z0-9]*'|"[A-Za-z][A-Za-z0-9]*"|[A-Za-z][A-Za-z0-9]*)$/iu,
+];
+
 // MongoDB 7.8.0 reports authentication failures as MongoServerError with
 // code 18 / codeName AuthenticationFailed. Older names are retained for
 // compatible wrappers, but arbitrary codes and names are never logged.
@@ -387,6 +410,31 @@ function safeSystemMetadata(chain) {
   return metadata;
 }
 
+function classifyMongoServerRejectionMessage(chain) {
+  let otherServerRejectionMatched = false;
+
+  for (const item of chain) {
+    if (readProperty(item, 'name') !== 'MongoServerError') continue;
+    const message = readProperty(item, 'message');
+    if (typeof message !== 'string' || message.length === 0
+      || message.length > MAX_SERVER_REJECTION_MESSAGE_LENGTH) continue;
+
+    if (mongoAuthenticationMessagePatterns.some((pattern) => pattern.test(message))) {
+      return MONGO_REJECTION_DIAGNOSTIC.AUTH_REJECTED;
+    }
+    if (mongoAuthorizationMessagePatterns.some((pattern) => pattern.test(message))) {
+      return MONGO_REJECTION_DIAGNOSTIC.AUTHORIZATION_REJECTED;
+    }
+    if (mongoOtherServerRejectionMessagePatterns.some((pattern) => pattern.test(message))) {
+      otherServerRejectionMatched = true;
+    }
+  }
+
+  return otherServerRejectionMatched
+    ? MONGO_REJECTION_DIAGNOSTIC.OTHER_SERVER_REJECTION
+    : MONGO_REJECTION_DIAGNOSTIC.UNRECOGNIZED;
+}
+
 export function classifyStartupError(phase, error) {
   const errorMetadata = collectErrorMetadata(error);
   const mongoCategory = phase === STARTUP_PHASE.MONGODB_CONNECT
@@ -396,7 +444,10 @@ export function classifyStartupError(phase, error) {
   return classifyStartupErrorWithoutMongo(phase);
 }
 
-export function createStartupDiagnostic(phase, error) {
+export function createStartupDiagnostic(phase, error, {
+  appEnv,
+  mongoStartupRejectionDiagnosticsEnabled = false,
+} = {}) {
   const safePhase = allowedPhases.has(phase) ? phase : 'unknown';
   const errorMetadata = collectErrorMetadata(error);
   const category = (safePhase === STARTUP_PHASE.MONGODB_CONNECT
@@ -421,6 +472,13 @@ export function createStartupDiagnostic(phase, error) {
   }
   if (systemMetadata.systemCode !== undefined) diagnostic.systemCode = systemMetadata.systemCode;
   if (systemMetadata.systemCall !== undefined) diagnostic.systemCall = systemMetadata.systemCall;
+  if (safePhase === STARTUP_PHASE.MONGODB_CONNECT
+    && appEnv === 'staging'
+    && mongoStartupRejectionDiagnosticsEnabled === true) {
+    // Only inspect a bounded MongoServerError.message in memory. The message,
+    // errorResponse, and all other raw fields are never copied into diagnostics.
+    diagnostic.mongoRejection = classifyMongoServerRejectionMessage(errorMetadata);
+  }
   return Object.freeze(diagnostic);
 }
 
@@ -447,7 +505,10 @@ function classifyStartupErrorWithoutMongo(phase) {
   }
 }
 
-export function logStartupDiagnostic(diagnostic, write = console.error) {
+export function logStartupDiagnostic(diagnostic, write = console.error, {
+  appEnv,
+  mongoStartupRejectionDiagnosticsEnabled = false,
+} = {}) {
   const phaseValue = readProperty(diagnostic, 'phase');
   const categoryValue = readProperty(diagnostic, 'category');
   const safeDiagnostic = {
@@ -484,6 +545,13 @@ export function logStartupDiagnostic(diagnostic, write = console.error) {
   }
   if (allowedSystemCodes.has(systemCode)) safeDiagnostic.systemCode = systemCode;
   if (allowedSystemCalls.has(systemCall)) safeDiagnostic.systemCall = systemCall;
+  const mongoRejection = readProperty(diagnostic, 'mongoRejection');
+  if (safeDiagnostic.phase === STARTUP_PHASE.MONGODB_CONNECT
+    && appEnv === 'staging'
+    && mongoStartupRejectionDiagnosticsEnabled === true
+    && allowedMongoRejectionDiagnostics.has(mongoRejection)) {
+    safeDiagnostic.mongoRejection = mongoRejection;
+  }
 
   write(JSON.stringify(safeDiagnostic));
   return safeDiagnostic;

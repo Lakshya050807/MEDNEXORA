@@ -5,6 +5,7 @@ import {
   classifyStartupError,
   createStartupDiagnostic,
   logStartupDiagnostic,
+  MONGO_REJECTION_DIAGNOSTIC,
   STARTUP_PHASE,
 } from '../src/startup-diagnostics.js';
 
@@ -192,6 +193,186 @@ test('different Atlas code 8000 messages remain UNKNOWN without structured auth 
     assert.equal(lines[0].includes('private-host'), false);
     assert.equal(lines[0].includes('secret'), false);
   }
+});
+
+test('opt-in supplemental message diagnostics classify narrowly recognized MongoDB rejections', () => {
+  const cases = [
+    ['Authentication failed.', 'AUTH_REJECTED'],
+    ['bad auth : authentication failed', 'AUTH_REJECTED'],
+    [
+      'connection() error occurred during connection handshake: auth error:sasl conversation error: unable to authenticate using mechanism"SCRAM-SHA-256": (AuthenticationFailed) Authentication failed.',
+      'AUTH_REJECTED',
+    ],
+    [
+      'not authorized on test to execute command { listCollections: 1, filter: {}, cursor: {} }',
+      'AUTHORIZATION_REJECTED',
+    ],
+    [
+      'command createSearchIndexes is not allowed in this Atlas tier(Unauthorized) not authorized on mednexora_staging to execute command createSearchIndexes',
+      'AUTHORIZATION_REJECTED',
+    ],
+    ["no such command: 'diagnosticProbe'", 'OTHER_SERVER_REJECTION'],
+  ];
+
+  for (const [message, expected] of cases) {
+    const error = new mongoose.mongo.MongoServerError({
+      message,
+      code: expected === 'OTHER_SERVER_REJECTION' ? 59 : 8_000,
+      codeName: expected === 'OTHER_SERVER_REJECTION' ? 'CommandNotFound' : 'AtlasError',
+    });
+    const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error, {
+      appEnv: 'staging',
+      mongoStartupRejectionDiagnosticsEnabled: true,
+    });
+    const lines = [];
+
+    logStartupDiagnostic(diagnostic, (line) => lines.push(line), {
+      appEnv: 'staging',
+      mongoStartupRejectionDiagnosticsEnabled: true,
+    });
+
+    assert.equal(diagnostic.category, 'UNKNOWN');
+    assert.equal(diagnostic.mongoRejection, expected);
+    assert.deepEqual(JSON.parse(lines[0]), diagnostic);
+    assert.equal(lines[0].includes(message), false);
+  }
+});
+
+test('misleading, malformed, missing, and oversized MongoDB messages fail closed', () => {
+  const messages = [
+    'SCRAM failure: bad auth : authentication failed',
+    'Authentication failed for user admin@private-host',
+    'Request notes: not authorized on test to execute command find',
+    8_000,
+    { text: 'bad auth : authentication failed' },
+    'bad auth : authentication failed'.padEnd(2_049, 'x'),
+  ];
+
+  for (const message of messages) {
+    const error = driverError('MongoServerError', {
+      code: 8_000,
+      codeName: 'AtlasError',
+      message,
+    });
+    const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error, {
+      appEnv: 'staging',
+      mongoStartupRejectionDiagnosticsEnabled: true,
+    });
+    assert.equal(diagnostic.mongoRejection, 'UNRECOGNIZED');
+    assert.equal(diagnostic.category, 'UNKNOWN');
+  }
+
+  const missingMessage = driverError('MongoServerError', { code: 8_000, codeName: 'AtlasError' });
+  Object.defineProperty(missingMessage, 'message', { value: undefined });
+  const missingDiagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, missingMessage, {
+    appEnv: 'staging',
+    mongoStartupRejectionDiagnosticsEnabled: true,
+  });
+  assert.equal(missingDiagnostic.mongoRejection, 'UNRECOGNIZED');
+
+  const throwingMessage = driverError('MongoServerError', { code: 8_000, codeName: 'AtlasError' });
+  Object.defineProperty(throwingMessage, 'message', {
+    get() { throw new Error('private getter detail'); },
+  });
+  const throwingDiagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, throwingMessage, {
+    appEnv: 'staging',
+    mongoStartupRejectionDiagnosticsEnabled: true,
+  });
+  assert.equal(throwingDiagnostic.mongoRejection, 'UNRECOGNIZED');
+});
+
+test('supplemental diagnostics emit only a fixed enum and never response or message data', () => {
+  const privateText = 'not authorized on test to execute command { find: 1, email: "student@example.test", host: "private-host", ip: "203.0.113.9", token: "reset-secret" }';
+  const error = new mongoose.mongo.MongoServerError({
+    message: privateText,
+    code: 8_000,
+    codeName: 'AtlasError',
+    errorLabels: ['private-label'],
+    privateDetail: privateText,
+  });
+  const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error, {
+    appEnv: 'staging',
+    mongoStartupRejectionDiagnosticsEnabled: true,
+  });
+  const lines = [];
+
+  logStartupDiagnostic(diagnostic, (line) => lines.push(line), {
+    appEnv: 'staging',
+    mongoStartupRejectionDiagnosticsEnabled: true,
+  });
+
+  assert.deepEqual(JSON.parse(lines[0]), {
+    phase: 'mongodb_connect',
+    category: 'UNKNOWN',
+    errorClasses: ['MongoServerError'],
+    mongoCode: 8_000,
+    mongoCodeName: 'AtlasError',
+    mongoRejection: MONGO_REJECTION_DIAGNOSTIC.AUTHORIZATION_REJECTED,
+  });
+  for (const privateValue of [privateText, 'student@example.test', 'private-host', '203.0.113.9', 'reset-secret', 'private-label']) {
+    assert.equal(lines[0].includes(privateValue), false);
+  }
+});
+
+test('supplemental diagnostics are disabled by default and outside Staging', () => {
+  const error = new mongoose.mongo.MongoServerError({
+    message: 'bad auth : authentication failed',
+    code: 8_000,
+    codeName: 'AtlasError',
+  });
+
+  for (const options of [
+    undefined,
+    { appEnv: 'staging' },
+    { appEnv: 'production', mongoStartupRejectionDiagnosticsEnabled: true },
+    { appEnv: 'development', mongoStartupRejectionDiagnosticsEnabled: true },
+  ]) {
+    const diagnostic = createStartupDiagnostic(STARTUP_PHASE.MONGODB_CONNECT, error, options);
+    assert.equal(diagnostic.category, 'UNKNOWN');
+    assert.equal(Object.hasOwn(diagnostic, 'mongoRejection'), false);
+  }
+});
+
+test('logger requires the explicit Staging opt-in before emitting a supplemental enum', () => {
+  const diagnostic = {
+    phase: STARTUP_PHASE.MONGODB_CONNECT,
+    category: 'UNKNOWN',
+    mongoRejection: MONGO_REJECTION_DIAGNOSTIC.AUTH_REJECTED,
+  };
+
+  for (const options of [
+    undefined,
+    { appEnv: 'staging' },
+    { appEnv: 'production', mongoStartupRejectionDiagnosticsEnabled: true },
+    { appEnv: 'development', mongoStartupRejectionDiagnosticsEnabled: true },
+  ]) {
+    const lines = [];
+    logStartupDiagnostic(diagnostic, (line) => lines.push(line), options);
+    assert.deepEqual(lines, ['{"phase":"mongodb_connect","category":"UNKNOWN"}']);
+  }
+
+  const enabledLines = [];
+  logStartupDiagnostic(diagnostic, (line) => enabledLines.push(line), {
+    appEnv: 'staging',
+    mongoStartupRejectionDiagnosticsEnabled: true,
+  });
+  assert.deepEqual(JSON.parse(enabledLines[0]), {
+    phase: 'mongodb_connect',
+    category: 'UNKNOWN',
+    mongoRejection: MONGO_REJECTION_DIAGNOSTIC.AUTH_REJECTED,
+  });
+});
+
+test('logger drops malformed supplemental enum values', () => {
+  const lines = [];
+  logStartupDiagnostic({
+    phase: STARTUP_PHASE.MONGODB_CONNECT,
+    category: 'UNKNOWN',
+    mongoRejection: 'AUTH_REJECTED private-host',
+    message: 'never log this',
+  }, (line) => lines.push(line));
+
+  assert.deepEqual(lines, ['{"phase":"mongodb_connect","category":"UNKNOWN"}']);
 });
 
 test('unrelated Atlas code 8000 response remains UNKNOWN and never logs response details', () => {

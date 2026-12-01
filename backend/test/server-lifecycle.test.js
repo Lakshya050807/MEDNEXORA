@@ -16,6 +16,8 @@ function createHarness({
   sessionStoreCreateError,
   appCreationError,
   nodeEnv = 'test',
+  appEnv = 'test',
+  mongoStartupRejectionDiagnosticsEnabled = false,
   delayServerClose = false,
   onListening,
   onStartupFailure,
@@ -110,7 +112,15 @@ function createHarness({
 
   const start = () => startApiServer({
     mongooseClient,
-    envConfig: { mongoUri: 'mongodb://test-only', sessionMaxAgeMs: 60_000, port: 8080, nodeEnv, privateStorageDir: '/tmp/test-private-files' },
+    envConfig: {
+      mongoUri: 'mongodb://test-only',
+      sessionMaxAgeMs: 60_000,
+      port: 8080,
+      nodeEnv,
+      appEnv,
+      mongoStartupRejectionDiagnosticsEnabled,
+      privateStorageDir: '/tmp/test-private-files',
+    },
     MongoStoreFactory: mongoStoreFactory,
     createApp,
     ExamModel: { id: 'Exam' },
@@ -367,4 +377,40 @@ test('a diagnostic callback failure cannot replace the startup error or interrup
 
   await assert.rejects(start(), (error) => error === failure);
   assert.ok(events.includes('db-disconnect'));
+});
+
+test('opted-in Staging startup adds a supplemental rejection enum without changing UNKNOWN category', async () => {
+  const failure = Object.assign(new Error('bad auth : authentication failed'), {
+    name: 'MongoServerError',
+    code: 8_000,
+    codeName: 'AtlasError',
+  });
+  const { diagnostics, start } = createHarness({
+    dbConnectError: failure,
+    appEnv: 'staging',
+    mongoStartupRejectionDiagnosticsEnabled: true,
+  });
+
+  await assert.rejects(start(), (error) => error === failure);
+  assert.equal(diagnostics[0].phase, 'mongodb_connect');
+  assert.equal(diagnostics[0].category, 'UNKNOWN');
+  assert.equal(diagnostics[0].mongoRejection, 'AUTH_REJECTED');
+});
+
+test('the lifecycle refuses supplemental rejection diagnostics outside Staging', async () => {
+  const failure = Object.assign(new Error('bad auth : authentication failed'), {
+    name: 'MongoServerError',
+    code: 8_000,
+    codeName: 'AtlasError',
+  });
+  const { diagnostics, start } = createHarness({
+    dbConnectError: failure,
+    nodeEnv: 'production',
+    appEnv: 'production',
+    mongoStartupRejectionDiagnosticsEnabled: true,
+  });
+
+  await assert.rejects(start(), (error) => error === failure);
+  assert.equal(diagnostics[0].category, 'UNKNOWN');
+  assert.equal(Object.hasOwn(diagnostics[0], 'mongoRejection'), false);
 });

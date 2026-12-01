@@ -54,7 +54,10 @@ async function startServer() {
     ensurePrimaryExamIndex,
     ensurePurchaseReservationBackfill,
     onStartupFailure(diagnostic) {
-      logStartupDiagnostic(diagnostic);
+      logStartupDiagnostic(diagnostic, console.error, {
+        appEnv: env.appEnv,
+        mongoStartupRejectionDiagnosticsEnabled: env.mongoStartupRejectionDiagnosticsEnabled,
+      });
     },
     onListening({ server, serverApp, sessionStore }) {
       console.log(`Nursing learning API listening on port ${env.port}`);

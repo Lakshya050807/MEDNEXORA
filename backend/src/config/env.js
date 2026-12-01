@@ -37,6 +37,8 @@ const paidPurchasesRequested = readBooleanSetting('PUBLIC_BETA_PAID_PURCHASES_EN
 const passwordResetEmailEnabled = readBooleanSetting('PASSWORD_RESET_EMAIL_ENABLED', false);
 const registrationEmailVerificationEnabled = readBooleanSetting('REGISTRATION_EMAIL_VERIFICATION_ENABLED', false);
 const stagingRestrictedRegistrationEnabled = readBooleanSetting('STAGING_RESTRICTED_REGISTRATION_ENABLED', false);
+const mongoStartupRejectionDiagnosticsEnabled = appEnv === 'staging'
+  && readBooleanSetting('MONGODB_STARTUP_REJECTION_DIAGNOSTICS_ENABLED', false);
 const stagingRegistrationInvitationTtlMinutes = Number(process.env.STAGING_REGISTRATION_INVITATION_TTL_MINUTES ?? '120');
 const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? '';
 const passwordResetFromEmail = process.env.PASSWORD_RESET_FROM_EMAIL?.trim() ?? '';
@@ -236,6 +238,7 @@ export const env = Object.freeze({
   passwordResetEmailEnabled,
   registrationEmailVerificationEnabled,
   stagingRestrictedRegistrationEnabled,
+  mongoStartupRejectionDiagnosticsEnabled,
   stagingRegistrationInvitationTtlMinutes,
   registrationOtpPepper,
   resendApiKey,
