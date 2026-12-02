@@ -58,12 +58,30 @@ function isPublishedCatalogueProduct(product) {
   const chapter = product?.chapter;
   const topic = product?.topic;
   const topics = product?.topics ?? [];
+  const semester = product?.academicSemester;
+  const program = semester?.academicProgram;
+  const academicProduct = Boolean(semester);
+  const academicHierarchyPublished = academicProduct
+    && semester && typeof semester === 'object' && semester.publicationStatus === 'published'
+    && program && typeof program === 'object' && program.publicationStatus === 'published'
+    && !exam
+    && (subject == null || (
+      typeof subject === 'object'
+      && subject.publicationStatus === 'published'
+      && !subject.exam
+      && subject.academicSemester
+      && typeof subject.academicSemester === 'object'
+      && idOf(subject.academicSemester) === idOf(semester)
+    ))
+    && (subject != null || courseTypes.has(product?.resourceType));
+  const examHierarchyPublished = !academicProduct
+    && exam && typeof exam === 'object' && exam.publicationStatus === 'published'
+    && subject && typeof subject === 'object' && subject.publicationStatus === 'published';
   const isPublishedTopic = (item) => item && typeof item === 'object'
     && item.publicationStatus === 'published'
     && (!item.chapter || (typeof item.chapter === 'object' && item.chapter.publicationStatus === 'published'));
   return product?.publicationStatus === 'published'
-    && exam && typeof exam === 'object' && exam.publicationStatus === 'published'
-    && subject && typeof subject === 'object' && subject.publicationStatus === 'published'
+    && (academicProduct ? academicHierarchyPublished : examHierarchyPublished)
     && (!chapter || (typeof chapter === 'object' && chapter.publicationStatus === 'published'))
     && (!topic || isPublishedTopic(topic))
     && topics.every(isPublishedTopic);
@@ -78,6 +96,16 @@ const examPopulate = {
   path: 'exam',
   select: 'name slug region publicationStatus',
   match: publishedExamFilter(),
+};
+const academicSemesterPopulate = {
+  path: 'academicSemester',
+  select: 'publicationStatus academicProgram',
+  populate: { path: 'academicProgram', select: 'publicationStatus' },
+};
+const subjectPopulate = {
+  path: 'subject',
+  select: 'name slug publicationStatus chapter exam academicSemester',
+  populate: { path: 'academicSemester', select: 'publicationStatus' },
 };
 const topicsPopulate = {
   path: 'topics',
@@ -213,8 +241,8 @@ export function createStudentController({
       TestAttemptModel.countDocuments(completedAttemptFilter),
       queryRows(CourseProgressModel.find({ student: studentId }), { select: 'course completedLessonIds lastLessonId updatedAt' }),
       queryRows(ProductModel.find({ publicationStatus: 'published', currentPricePaise: 0 }), {
-        select: 'title description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam publicationStatus updatedAt',
-        populate: ['subject', 'chapter', topicPopulate, topicsPopulate, examPopulate],
+        select: 'title description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam academicSemester publicationStatus updatedAt',
+        populate: [subjectPopulate, 'chapter', topicPopulate, topicsPopulate, examPopulate, academicSemesterPopulate],
       }),
     ]);
 
@@ -230,8 +258,8 @@ export function createStudentController({
 
     const purchasedProducts = libraryProductIds.size
       ? (await queryRows(ProductModel.find({ _id: { $in: [...libraryProductIds] }, publicationStatus: 'published' }), {
-        select: '+contentUrl title description detailedDescription category language fileSizeBytes format thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam updatedAt publicationStatus',
-        populate: ['subject', 'chapter', topicPopulate, topicsPopulate, examPopulate],
+        select: '+contentUrl title description detailedDescription category language fileSizeBytes format thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam academicSemester updatedAt publicationStatus',
+        populate: [subjectPopulate, 'chapter', topicPopulate, topicsPopulate, examPopulate, academicSemesterPopulate],
       })).filter(isPublishedCatalogueProduct)
       : [];
     const productById = new Map(purchasedProducts.map((product) => [idOf(product), product]));
@@ -423,8 +451,8 @@ export function createStudentController({
         const productId = request.params.productId;
         if (!mongoose.isValidObjectId(productId)) return response.status(400).json({ message: 'Enter a valid resource ID.' });
         const product = await queryRows(ProductModel.findOne({ _id: productId, publicationStatus: 'published' }), {
-          select: '+contentUrl _id title resourceType currentPricePaise publicationStatus exam subject chapter topic topics',
-          populate: [examPopulate, 'subject', 'chapter', topicPopulate, topicsPopulate],
+          select: '+contentUrl _id title resourceType currentPricePaise publicationStatus exam subject chapter topic topics academicSemester',
+          populate: [examPopulate, subjectPopulate, 'chapter', topicPopulate, topicsPopulate, academicSemesterPopulate],
         });
         if (!isPublishedCatalogueProduct(product)) return response.status(404).json({ message: 'The resource could not be found.' });
         if (!freeMaterialTypes.has(product.resourceType)) return response.status(409).json({ message: 'Free library access is available for study PDFs and practice papers only.' });
@@ -462,8 +490,8 @@ export function createStudentController({
         const productId = request.params.productId;
         if (!mongoose.isValidObjectId(productId)) return response.status(400).json({ message: 'Enter a valid resource ID.' });
         const product = await queryRows(ProductModel.findOne({ _id: productId, publicationStatus: 'published' }), {
-          select: '+contentUrl title publicationStatus exam subject chapter topic topics',
-          populate: [examPopulate, 'subject', 'chapter', topicPopulate, topicsPopulate],
+          select: '+contentUrl title publicationStatus exam subject chapter topic topics academicSemester',
+          populate: [examPopulate, subjectPopulate, 'chapter', topicPopulate, topicsPopulate, academicSemesterPopulate],
         });
         if (!isPublishedCatalogueProduct(product)) return response.status(404).json({ message: 'The resource could not be found.' });
 

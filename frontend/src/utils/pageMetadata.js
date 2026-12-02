@@ -16,6 +16,7 @@ const metadata = {
   '/study-material': ['Study Materials — MEDNEXORA', 'Browse published study materials and practice resources for Government Competitive Examinations.'],
   '/target-exams': ['Target Examinations — MEDNEXORA', 'Browse published examination details and configured subject outlines.'],
   '/courses': ['Courses — MEDNEXORA', 'Explore published MEDNEXORA courses and preparation programmes.'],
+  '/bsc-nursing/semester-1': ['B.Sc. Nursing 1st Semester — MEDNEXORA', 'Browse published subjects, courses and study resources for B.Sc. Nursing 1st Semester.'],
   '/practice': ['Practice and Mock Tests — MEDNEXORA', 'Use published MCQ practice and mock tests available to your student account.'],
   '/cart': ['Your Cart — MEDNEXORA', 'Review study resources selected for checkout.'],
   '/orders': ['Order History — MEDNEXORA', 'Review purchase orders and payment status for your student account.'],

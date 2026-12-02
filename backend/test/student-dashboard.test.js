@@ -34,6 +34,10 @@ const ids = {
   order: '507f1f77bcf86cd799439212',
   otherOrder: '507f1f77bcf86cd799439213',
   exam: '507f1f77bcf86cd799439214',
+  academicProgram: '507f1f77bcf86cd799439221',
+  academicSemester: '507f1f77bcf86cd799439222',
+  academicSubject: '507f1f77bcf86cd799439223',
+  academicProduct: '507f1f77bcf86cd799439224',
 };
 
 function sameId(left, right) {
@@ -406,6 +410,72 @@ test('unpublished products or parent mappings disappear from student dashboards 
   assert.deepEqual(archivedDashboard.body.dashboard.purchased.materials, []);
   const archivedDownload = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
   assert.equal(archivedDownload.response.status, 404);
+});
+
+test('published academic resources appear in the student library and are hidden from downloads when any academic parent is unpublished or inconsistent', async () => {
+  const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
+  const semester = {
+    _id: ids.academicSemester,
+    publicationStatus: 'published',
+    academicProgram: { _id: ids.academicProgram, publicationStatus: 'published' },
+  };
+  const subjectSemester = { _id: ids.academicSemester, publicationStatus: 'published' };
+  const academicProduct = {
+    _id: ids.academicProduct,
+    title: 'Semester study notes',
+    description: 'Published academic notes for the first semester.',
+    resourceType: 'notes',
+    pricePaise: 5000,
+    discountPaise: 0,
+    currentPricePaise: 5000,
+    subject: {
+      _id: ids.academicSubject,
+      name: 'Configured subject',
+      publicationStatus: 'published',
+      exam: null,
+      academicSemester: subjectSemester,
+    },
+    academicSemester: semester,
+    exam: null,
+    chapter: null,
+    topic: null,
+    topics: [],
+    contentUrl: 'https://files.example.test/private/academic-notes.pdf',
+    publicationStatus: 'published',
+    updatedAt: new Date('2026-10-21T10:00:00Z'),
+  };
+  rows.products.push(academicProduct);
+  rows.orders[0].items.push({ product: ids.academicProduct, titleSnapshot: academicProduct.title, quantity: 1, unitPricePaise: 5000 });
+  rows.access.push({ student: rows.orders[0].student, product: ids.academicProduct, order: ids.order, source: 'purchase', status: 'active' });
+
+  const initial = await request('/api/student/dashboard', { cookie });
+  assert.equal(initial.response.status, 200);
+  assert.equal(initial.body.dashboard.purchased.materials.some((item) => item.id === ids.academicProduct), true);
+  const download = await request(`/api/student/resources/${ids.academicProduct}/download`, { cookie });
+  assert.equal(download.response.status, 200);
+
+  semester.academicProgram.publicationStatus = 'draft';
+  const unpublishedProgram = await request('/api/student/dashboard', { cookie });
+  assert.equal(unpublishedProgram.body.dashboard.purchased.materials.some((item) => item.id === ids.academicProduct), false);
+  assert.equal((await request(`/api/student/resources/${ids.academicProduct}/download`, { cookie })).response.status, 404);
+
+  semester.academicProgram.publicationStatus = 'published';
+  semester.publicationStatus = 'draft';
+  const unpublishedSemester = await request('/api/student/dashboard', { cookie });
+  assert.equal(unpublishedSemester.body.dashboard.purchased.materials.some((item) => item.id === ids.academicProduct), false);
+  assert.equal((await request(`/api/student/resources/${ids.academicProduct}/download`, { cookie })).response.status, 404);
+
+  semester.publicationStatus = 'published';
+  academicProduct.subject.publicationStatus = 'draft';
+  const unpublishedSubject = await request('/api/student/dashboard', { cookie });
+  assert.equal(unpublishedSubject.body.dashboard.purchased.materials.some((item) => item.id === ids.academicProduct), false);
+  assert.equal((await request(`/api/student/resources/${ids.academicProduct}/download`, { cookie })).response.status, 404);
+
+  academicProduct.subject.publicationStatus = 'published';
+  academicProduct.subject.academicSemester._id = '507f1f77bcf86cd799439225';
+  const mismatchedSemester = await request('/api/student/dashboard', { cookie });
+  assert.equal(mismatchedSemester.body.dashboard.purchased.materials.some((item) => item.id === ids.academicProduct), false);
+  assert.equal((await request(`/api/student/resources/${ids.academicProduct}/download`, { cookie })).response.status, 404);
 });
 
 test('private download rejects paths outside the private storage namespace and oversized PDFs', async () => {

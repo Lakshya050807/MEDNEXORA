@@ -42,7 +42,7 @@ function searchPattern(value) {
   return query ? new RegExp(query.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'iu') : null;
 }
 
-function buildEntityList(Model, { searchFields, populate = [], baseFilter = {} }) {
+function buildEntityList(Model, { searchFields, populate = [], baseFilter = {}, SubjectModel }) {
   return async function listEntity(request, response, next) {
     try {
       const page = parsePage(request.query.page, 1, 1000);
@@ -63,6 +63,19 @@ function buildEntityList(Model, { searchFields, populate = [], baseFilter = {} }
       if (request.query.subjectId) {
         if (!mongoose.isValidObjectId(request.query.subjectId)) return response.status(400).json({ message: 'subjectId must be a valid ID.' });
         if (Model.modelName === 'StudyMaterial' || Model.modelName === 'Chapter' || Model.modelName === 'Topic' || Model.modelName === 'QuestionBank') filter.subject = request.query.subjectId;
+      }
+      if (request.query.academicProgramId && Model.modelName === 'AcademicSemester') {
+        if (!mongoose.isValidObjectId(request.query.academicProgramId)) return response.status(400).json({ message: 'academicProgramId must be a valid ID.' });
+        filter.academicProgram = request.query.academicProgramId;
+      }
+      if (request.query.academicSemesterId && ['Subject', 'StudyMaterial', 'Course', 'QuestionBank', 'MockTest'].includes(Model.modelName)) {
+        if (!mongoose.isValidObjectId(request.query.academicSemesterId)) return response.status(400).json({ message: 'academicSemesterId must be a valid ID.' });
+        if (Model.modelName === 'QuestionBank') {
+          const subjects = await SubjectModel.find({ academicSemester: request.query.academicSemesterId, exam: null }).select('_id').lean();
+          const subjectIds = subjects.map((subject) => subject._id);
+          filter.subject = filter.subject ? { $in: subjectIds.filter((id) => String(id) === String(filter.subject)) } : { $in: subjectIds };
+          filter.exam = null;
+        } else filter.academicSemester = request.query.academicSemesterId;
       }
       if (request.query.chapterId) {
         if (!mongoose.isValidObjectId(request.query.chapterId)) return response.status(400).json({ message: 'chapterId must be a valid ID.' });
@@ -90,7 +103,7 @@ function buildEntityList(Model, { searchFields, populate = [], baseFilter = {} }
         'name-asc': { [field]: 1, _id: 1 },
         'name-desc': { [field]: -1, _id: 1 },
       };
-      if (['Subject', 'Chapter', 'Topic'].includes(Model.modelName)) sortOptions['display-order'] = { sortOrder: 1, name: 1, _id: 1 };
+      if (['AcademicProgram', 'AcademicSemester', 'Subject', 'Chapter', 'Topic'].includes(Model.modelName)) sortOptions['display-order'] = { sortOrder: 1, name: 1, _id: 1 };
       if (Model.modelName === 'StudyMaterial') {
         sortOptions['price-asc'] = { currentPricePaise: 1, updatedAt: -1, _id: -1 };
         sortOptions['price-desc'] = { currentPricePaise: -1, updatedAt: -1, _id: -1 };
@@ -153,12 +166,13 @@ function serializeOrder(order, refunds = [], entitlementStatus = 'not-granted', 
   };
 }
 
-export function createAdminController({ UserModel, OrderModel, RefundModel, ProductAccessRevocationModel, ProductModel, ExamModel, SubjectModel, ChapterModel, TopicModel, CourseModel, QuestionBankModel, MockTestModel, PurchasedAccessModel, CourseProgressModel, TestAttemptModel }) {
+export function createAdminController({ UserModel, OrderModel, RefundModel, ProductAccessRevocationModel, ProductModel, ExamModel, AcademicProgramModel, AcademicSemesterModel, SubjectModel, ChapterModel, TopicModel, CourseModel, QuestionBankModel, MockTestModel, PurchasedAccessModel, CourseProgressModel, TestAttemptModel }) {
   const queryHandlers = {
     products: buildEntityList(ProductModel, {
       searchFields: ['title', 'description', 'keywords'],
       populate: [
         { path: 'exam', select: 'name slug region' },
+        { path: 'academicSemester', select: 'name semesterNumber academicProgram', populate: { path: 'academicProgram', select: 'name slug' } },
         { path: 'subject', select: 'name slug' },
         { path: 'chapter', select: 'name slug' },
         { path: 'topic', select: 'name slug' },
@@ -167,13 +181,15 @@ export function createAdminController({ UserModel, OrderModel, RefundModel, Prod
         { path: 'bundleItems', select: 'title slug resourceType publicationStatus' },
       ],
     }),
+    academicProgrammes: buildEntityList(AcademicProgramModel, { searchFields: ['name', 'slug', 'description', 'programType'] }),
+    academicSemesters: buildEntityList(AcademicSemesterModel, { searchFields: ['name', 'description'], populate: [{ path: 'academicProgram', select: 'name slug' }] }),
     exams: buildEntityList(ExamModel, { searchFields: ['name', 'description', 'region'] }),
-    subjects: buildEntityList(SubjectModel, { searchFields: ['name', 'description'], populate: [{ path: 'exam', select: 'name slug' }] }),
+    subjects: buildEntityList(SubjectModel, { searchFields: ['name', 'description'], populate: [{ path: 'exam', select: 'name slug' }, { path: 'academicSemester', select: 'name semesterNumber academicProgram', populate: { path: 'academicProgram', select: 'name slug' } }] }),
     chapters: buildEntityList(ChapterModel, { searchFields: ['name', 'description'], populate: [{ path: 'exam', select: 'name slug' }, { path: 'subject', select: 'name slug' }] }),
     topics: buildEntityList(TopicModel, { searchFields: ['name', 'description'], populate: [{ path: 'exam', select: 'name slug' }, { path: 'subject', select: 'name slug' }, { path: 'chapter', select: 'name slug' }] }),
-    courses: buildEntityList(CourseModel, { searchFields: ['courseType', 'outline'], populate: [{ path: 'product', select: 'title slug resourceType publicationStatus' }, { path: 'exam', select: 'name slug' }, { path: 'subjects', select: 'name slug' }] }),
-    questionBanks: buildEntityList(QuestionBankModel, { searchFields: ['title'], populate: [{ path: 'exam', select: 'name slug' }, { path: 'subject', select: 'name slug' }, { path: 'product', select: 'title slug publicationStatus currentPricePaise' }] }),
-    mockTests: buildEntityList(MockTestModel, { searchFields: ['title'], populate: [{ path: 'exam', select: 'name slug' }, { path: 'product', select: 'title slug resourceType publicationStatus' }, { path: 'questionBanks', select: 'title publicationStatus' }] }),
+    courses: buildEntityList(CourseModel, { searchFields: ['courseType', 'outline'], populate: [{ path: 'product', select: 'title slug resourceType publicationStatus' }, { path: 'exam', select: 'name slug' }, { path: 'academicSemester', select: 'name semesterNumber academicProgram', populate: { path: 'academicProgram', select: 'name slug' } }, { path: 'subjects', select: 'name slug' }] }),
+    questionBanks: buildEntityList(QuestionBankModel, { searchFields: ['title'], SubjectModel, populate: [{ path: 'exam', select: 'name slug' }, { path: 'subject', select: 'name slug academicSemester exam', populate: { path: 'academicSemester', select: 'name semesterNumber academicProgram', populate: { path: 'academicProgram', select: 'name slug' } } }, { path: 'product', select: 'title slug publicationStatus currentPricePaise academicSemester exam' }] }),
+    mockTests: buildEntityList(MockTestModel, { searchFields: ['title'], populate: [{ path: 'exam', select: 'name slug' }, { path: 'academicSemester', select: 'name semesterNumber academicProgram', populate: { path: 'academicProgram', select: 'name slug' } }, { path: 'product', select: 'title slug resourceType publicationStatus' }, { path: 'questionBanks', select: 'title publicationStatus' }] }),
   };
 
   return {

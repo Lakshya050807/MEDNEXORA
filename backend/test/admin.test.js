@@ -41,17 +41,19 @@ class FakeQuery {
       if (!row) return row;
       const result = row instanceof FakeRecord ? row.toObject() : { ...row };
       const references = {
-        StudyMaterial: { exam: 'Exam', subject: 'Subject', chapter: 'Chapter', topic: 'Topic', topics: 'Topic', course: 'Course', bundleItems: 'StudyMaterial' },
+        AcademicSemester: { academicProgram: 'AcademicProgram' },
+        StudyMaterial: { exam: 'Exam', academicSemester: 'AcademicSemester', subject: 'Subject', chapter: 'Chapter', topic: 'Topic', topics: 'Topic', course: 'Course', bundleItems: 'StudyMaterial' },
         Chapter: { exam: 'Exam', subject: 'Subject' },
         Topic: { exam: 'Exam', subject: 'Subject', chapter: 'Chapter' },
-        Subject: { exam: 'Exam' },
+        Subject: { exam: 'Exam', academicSemester: 'AcademicSemester' },
+        Course: { academicSemester: 'AcademicSemester' },
       }[this.modelName] ?? {};
       const populateReference = (reference, targetName, match, nested = []) => {
         const id = reference?._id ?? reference?.id ?? reference;
         const found = collections[targetName]?.find((item) => String(item._id) === String(id));
         if (!found || (match && !matchesFilter(found, match))) return null;
         const populated = found instanceof FakeRecord ? found.toObject() : { ...found };
-        const nestedReferences = { Topic: { chapter: 'Chapter' } }[targetName] ?? {};
+        const nestedReferences = { Topic: { chapter: 'Chapter' }, AcademicSemester: { academicProgram: 'AcademicProgram' } }[targetName] ?? {};
         for (const nestedPath of nested) {
           const nestedTarget = nestedReferences[nestedPath.path];
           if (!nestedTarget || populated[nestedPath.path] == null) continue;
@@ -87,6 +89,15 @@ class FakeRecord {
       error.keyPattern = { isPrimary: 1 };
       throw error;
     }
+    if (['AcademicProgram', 'AcademicSemester', 'Subject'].includes(this._name)) {
+      const duplicate = records.find((record) => {
+        if (String(record._id) === String(this._id)) return false;
+        if (this._name === 'AcademicProgram') return record.slug === this.slug;
+        if (this._name === 'AcademicSemester') return String(record.academicProgram) === String(this.academicProgram) && Number(record.semesterNumber) === Number(this.semesterNumber);
+        return this.academicSemester && String(record.academicSemester) === String(this.academicSemester) && record.slug === this.slug;
+      });
+      if (duplicate) { const error = new Error('duplicate academic key'); error.code = 11000; throw error; }
+    }
     const index = records.findIndex((item) => String(item._id) === String(this._id));
     if (index >= 0) records[index] = this;
     this.updatedAt = new Date();
@@ -106,8 +117,15 @@ function pathValue(value, path) {
 }
 
 function matchesCondition(value, condition) {
+  // MongoDB equality to null also matches documents where the field is absent.
+  if (condition === null) return value === null || value === undefined;
   if (condition instanceof RegExp) return (Array.isArray(value) ? value : [value]).some((entry) => condition.test(String(entry ?? '')));
   if (condition && typeof condition === 'object' && !Array.isArray(condition)) {
+    if ('$size' in condition) return Array.isArray(value) && value.length === condition.$size;
+    if (condition.$not) return !matchesCondition(value, condition.$not);
+    if (condition.$elemMatch?.$nin) {
+      return Array.isArray(value) && value.some((entry) => !condition.$elemMatch.$nin.some((item) => String(entry?._id ?? entry) === String(item?._id ?? item)));
+    }
     if (condition.$elemMatch) return Array.isArray(value) && value.some((entry) => matchesFilter(entry, condition.$elemMatch));
     if (condition.$type === 'date') return value instanceof Date;
     if (condition.$in) return (Array.isArray(value) ? value : [value]).some((entry) => condition.$in.some((item) => String(entry) === String(item)));
@@ -152,6 +170,14 @@ function makeCollection(name) {
         error.keyPattern = { isPrimary: 1 };
         throw error;
       }
+      if (['AcademicProgram', 'AcademicSemester', 'Subject'].includes(name)) {
+        const duplicate = collections[name].some((record) => name === 'AcademicProgram'
+          ? record.slug === data.slug
+          : name === 'AcademicSemester'
+            ? String(record.academicProgram) === String(data.academicProgram) && Number(record.semesterNumber) === Number(data.semesterNumber)
+            : data.academicSemester && String(record.academicSemester) === String(data.academicSemester) && record.slug === data.slug);
+        if (duplicate) { const error = new Error('duplicate academic key'); error.code = 11000; throw error; }
+      }
       const record = new FakeRecord({ _id: nextId(), ...data, createdAt: new Date(), updatedAt: new Date() }, name);
       if (name === 'StudyMaterial') record.currentPricePaise = Number.isSafeInteger(record.pricePaise) ? record.pricePaise - (record.discountPaise ?? 0) : null;
       collections[name].push(record);
@@ -186,6 +212,8 @@ function makeCollection(name) {
 }
 
 const FakeProductModel = makeCollection('StudyMaterial');
+const FakeAcademicProgramModel = makeCollection('AcademicProgram');
+const FakeAcademicSemesterModel = makeCollection('AcademicSemester');
 const FakeExamModel = makeCollection('Exam');
 const FakeSubjectModel = makeCollection('Subject');
 const FakeChapterModel = makeCollection('Chapter');
@@ -259,7 +287,7 @@ beforeEach(async () => {
   lastSort = null;
   studyMaterialCreateError = null;
   privateStorageDir = await mkdtemp(join(tmpdir(), 'nursing-private-pdf-'));
-  collections = { StudyMaterial: [], Exam: [], Subject: [], Chapter: [], Topic: [], Course: [], CourseProgress: [], QuestionBank: [], MockTest: [], TestAttempt: [], PurchasedAccess: [], PaymentRefund: [] };
+  collections = { StudyMaterial: [], Exam: [], AcademicProgram: [], AcademicSemester: [], Subject: [], Chapter: [], Topic: [], Course: [], CourseProgress: [], QuestionBank: [], MockTest: [], TestAttempt: [], PurchasedAccess: [], PaymentRefund: [] };
   const adminHash = await bcrypt.hash('admin-secret-password-123', 4);
   const studentHash = await bcrypt.hash('student-secret-password-123', 4);
   users = [
@@ -280,6 +308,8 @@ beforeEach(async () => {
     OrderModel: FakeOrderModel,
     ProductModel: FakeProductModel,
     ExamModel: FakeExamModel,
+    AcademicProgramModel: FakeAcademicProgramModel,
+    AcademicSemesterModel: FakeAcademicSemesterModel,
     SubjectModel: FakeSubjectModel,
     ChapterModel: FakeChapterModel,
     TopicModel: FakeTopicModel,
@@ -659,6 +689,92 @@ test('admin can manage exam, subject, and topic configuration records', async ()
   assert.equal(topicEdit.response.status, 200);
   assert.equal(topicEdit.payload.topic.publicationStatus, 'archived');
 });
+
+test('admin prevents duplicate subject slugs within one programme semester across examination roots', async () => {
+  const cookie = await loginAdmin();
+  const secondExam = await request('/api/admin/exams', { method: 'POST', cookie, body: {
+    name: 'Second semester catalogue root', slug: 'second-semester-catalogue-root', publicationStatus: 'draft',
+  } });
+  assert.equal(secondExam.response.status, 201);
+
+  const firstSubject = await request('/api/admin/subjects', { method: 'POST', cookie, body: {
+    exam: examId, name: 'Configured semester subject', slug: 'configured-semester-subject',
+    programSlug: 'bsc-nursing', semesterNumber: 1, publicationStatus: 'draft',
+  } });
+  assert.equal(firstSubject.response.status, 201, JSON.stringify(firstSubject.payload));
+
+  const duplicate = await request('/api/admin/subjects', { method: 'POST', cookie, body: {
+    exam: secondExam.payload.exam._id, name: 'Duplicate configured semester subject', slug: 'configured-semester-subject',
+    programSlug: 'bsc-nursing', semesterNumber: 1, publicationStatus: 'draft',
+  } });
+  assert.equal(duplicate.response.status, 400);
+  assert.match(duplicate.payload.message, /already configured for this programme semester/u);
+  const configuredSubjects = await request('/api/admin/subjects?status=draft', { cookie });
+  assert.equal(configuredSubjects.payload.items.filter((subject) => subject.programSlug === 'bsc-nursing' && subject.semesterNumber === 1).length, 1);
+});
+
+test('academic programme and semester admin APIs enforce admin access, unique identity, and parent publication order', async () => {
+  const denied = await request('/api/admin/academic-programmes');
+  assert.equal(denied.response.status, 401);
+  const cookie = await loginAdmin();
+  const programmeBody = { name: 'Configured Nursing Degree', slug: 'configured-nursing-degree', description: 'Administrator-entered programme details.', programType: 'Bachelor degree', sortOrder: 0, publicationStatus: 'draft' };
+  const createdProgramme = await request('/api/admin/academic-programmes', { method: 'POST', cookie, body: programmeBody });
+  assert.equal(createdProgramme.response.status, 201);
+  const duplicateProgramme = await request('/api/admin/academic-programmes', { method: 'POST', cookie, body: programmeBody });
+  assert.equal(duplicateProgramme.response.status, 400);
+  assert.match(duplicateProgramme.payload.message, /slug already exists/u);
+  const createdSemester = await request('/api/admin/academic-semesters', { method: 'POST', cookie, body: {
+    academicProgram: createdProgramme.payload.academicProgram._id, semesterNumber: 1, name: '1st Semester', publicationStatus: 'draft', sortOrder: 0,
+  } });
+  assert.equal(createdSemester.response.status, 201);
+  const duplicateSemester = await request('/api/admin/academic-semesters', { method: 'POST', cookie, body: {
+    academicProgram: createdProgramme.payload.academicProgram._id, semesterNumber: 1, name: 'Duplicate', publicationStatus: 'draft', sortOrder: 1,
+  } });
+  assert.equal(duplicateSemester.response.status, 409);
+  const blockedPublish = await request(`/api/admin/academic-semesters/${createdSemester.payload.academicSemester._id}`, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } });
+  assert.equal(blockedPublish.response.status, 400);
+  const publishedProgramme = await request(`/api/admin/academic-programmes/${createdProgramme.payload.academicProgram._id}`, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } });
+  assert.equal(publishedProgramme.response.status, 200);
+  const publishedSemester = await request(`/api/admin/academic-semesters/${createdSemester.payload.academicSemester._id}`, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } });
+  assert.equal(publishedSemester.response.status, 200);
+});
+
+test('academic subject, course and product relationships stay inside one semester without a fictional exam', async () => {
+  const cookie = await loginAdmin();
+  const programme = await request('/api/admin/academic-programmes', { method: 'POST', cookie, body: {
+    name: 'Nursing Programme A', slug: 'nursing-programme-a', programType: 'Bachelor degree', publicationStatus: 'published',
+  } });
+  const semester = await request('/api/admin/academic-semesters', { method: 'POST', cookie, body: {
+    academicProgram: programme.payload.academicProgram._id, semesterNumber: 1, name: 'First Semester', publicationStatus: 'published',
+  } });
+  const subject = await request('/api/admin/subjects', { method: 'POST', cookie, body: {
+    academicSemester: semester.payload.academicSemester._id, name: 'Verified subject title', slug: 'verified-subject-title', publicationStatus: 'draft', sortOrder: 2,
+  } });
+  assert.equal(subject.response.status, 201, JSON.stringify(subject.payload));
+  assert.equal(subject.payload.subject.exam, undefined);
+  assert.equal(String(subject.payload.subject.academicSemester), String(semester.payload.academicSemester._id));
+  const conflictingParent = await request('/api/admin/subjects', { method: 'POST', cookie, body: {
+    exam: examId, academicSemester: semester.payload.academicSemester._id, name: 'Conflicting subject', slug: 'conflicting-subject', publicationStatus: 'draft',
+  } });
+  assert.equal(conflictingParent.response.status, 400);
+
+  const product = await request('/api/admin/products', { method: 'POST', cookie, body: {
+    academicSemester: semester.payload.academicSemester._id, subject: subject.payload.subject._id,
+    title: 'Admin configured video course', slug: 'admin-configured-video-course', description: 'A course product configured from the academic semester.',
+    resourceType: 'video-course', pricePaise: 0, publicationStatus: 'draft',
+  } });
+  assert.equal(product.response.status, 201, JSON.stringify(product.payload));
+  const course = await request('/api/admin/courses', { method: 'POST', cookie, body: {
+    academicSemester: semester.payload.academicSemester._id, product: product.payload.product.id,
+    subjects: [subject.payload.subject._id], courseType: 'video-course', publicationStatus: 'draft',
+    modules: [{ title: 'Configured module', subject: subject.payload.subject._id, sortOrder: 0, lessons: [{ title: 'Configured video lesson', videoProvider: 'none', publicationStatus: 'draft' }] }],
+  } });
+  assert.equal(course.response.status, 201, JSON.stringify(course.payload));
+  const wrongSemester = await request(`/api/admin/courses/${course.payload.course._id}`, { method: 'PATCH', cookie, body: { subjects: [subjectId] } });
+  assert.equal(wrongSemester.response.status, 400);
+  assert.match(wrongSemester.payload.message, /academic semester/u);
+});
+
 
 test('admin can create, edit, publish and unpublish examinations without source records; students cannot publish', async () => {
   const details = { name: 'Open publication examination', slug: 'open-publication-examination', region: 'India', description: 'Configured examination details.', publicationStatus: 'draft' };

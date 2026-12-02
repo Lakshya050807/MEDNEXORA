@@ -119,6 +119,114 @@ describe('Admin curriculum interface', () => {
     }));
   });
 
+  it('creates a draft text lesson through the course API without removing existing lessons', async () => {
+    renderCurriculum();
+    fireEvent.click(screen.getByRole('button', { name: 'Add lesson' }));
+    fireEvent.change(screen.getByLabelText('Lesson title'), { target: { value: 'Administrator authored text lesson' } });
+    fireEvent.change(screen.getByLabelText(/Lesson text/u), { target: { value: 'Text written by the administrator.' } });
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'topic-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft lesson' }));
+
+    await vi.waitFor(() => expect(adminApi.update).toHaveBeenCalledWith('courses', 'course-1', {
+      modules: [expect.objectContaining({
+        _id: 'module-1',
+        lessons: [
+          expect.objectContaining({ _id: 'lesson-1', title: 'Existing lesson' }),
+          expect.objectContaining({ title: 'Administrator authored text lesson', contentText: 'Text written by the administrator.', topic: 'topic-1', publicationStatus: 'draft', sortOrder: 1 }),
+        ],
+      })],
+    }));
+    expect(await screen.findByRole('status')).toBeTruthy();
+  });
+
+  it('creates a lesson with validated YouTube video metadata for an explicit preview', async () => {
+    renderCurriculum();
+    fireEvent.click(screen.getByRole('button', { name: 'Add lesson' }));
+    fireEvent.change(screen.getByLabelText('Lesson title'), { target: { value: 'Preview video lesson' } });
+    fireEvent.change(screen.getByLabelText('Video provider'), { target: { value: 'youtube' } });
+    fireEvent.change(screen.getByLabelText('Video asset ID'), { target: { value: 'dQw4w9WgXcQ' } });
+    fireEvent.click(screen.getByLabelText(/Allow configured public video preview/u));
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft lesson' }));
+
+    await vi.waitFor(() => expect(adminApi.update).toHaveBeenCalledWith('courses', 'course-1', {
+      modules: [expect.objectContaining({
+        lessons: [
+          expect.objectContaining({ _id: 'lesson-1' }),
+          expect.objectContaining({ title: 'Preview video lesson', videoProvider: 'youtube', videoAssetId: 'dQw4w9WgXcQ', isPreview: true }),
+        ],
+      })],
+    }));
+  });
+
+  it('rejects video URLs in the asset ID field before calling the course API', async () => {
+    renderCurriculum();
+    fireEvent.click(screen.getByRole('button', { name: 'Add lesson' }));
+    fireEvent.change(screen.getByLabelText('Lesson title'), { target: { value: 'Invalid video lesson' } });
+    fireEvent.change(screen.getByLabelText('Video provider'), { target: { value: 'vimeo' } });
+    fireEvent.change(screen.getByLabelText('Video asset ID'), { target: { value: 'https://vimeo.com/76979871' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft lesson' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('numeric Vimeo video ID');
+    expect(adminApi.update).not.toHaveBeenCalled();
+  });
+
+  it('edits lesson text while preserving its embedded ID and mapping', async () => {
+    const courseWithMappedLesson = { ...course, modules: [{ ...course.modules[0], lessons: [{ ...course.modules[0].lessons[0], topic: 'topic-1' }] }] };
+    renderCurriculum({ courses: [courseWithMappedLesson] });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit lesson Existing lesson' }));
+    fireEvent.change(screen.getByLabelText(/Lesson text/u), { target: { value: 'Updated lesson notes.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lesson' }));
+
+    await vi.waitFor(() => expect(adminApi.update).toHaveBeenCalledWith('courses', 'course-1', {
+      modules: [expect.objectContaining({
+        _id: 'module-1',
+        lessons: [expect.objectContaining({ _id: 'lesson-1', contentText: 'Updated lesson notes.', topic: 'topic-1' })],
+      })],
+    }));
+  });
+
+  it('links only course-assigned PDF products from the lesson editor', async () => {
+    renderCurriculum({ products: [
+      { _id: 'pdf-resource-1', title: 'Biology revision PDF', resourceType: 'notes', exam: 'exam-1', course: 'course-1', publicationStatus: 'published' },
+      { _id: 'unrelated-pdf', title: 'Another course PDF', resourceType: 'notes', exam: 'exam-1', course: 'course-2', publicationStatus: 'published' },
+    ] });
+    fireEvent.click(screen.getByRole('button', { name: 'Add lesson' }));
+    fireEvent.change(screen.getByLabelText('Lesson title'), { target: { value: 'Lesson with linked PDF' } });
+    fireEvent.click(screen.getByLabelText(/Biology revision PDF/u));
+    expect(screen.queryByLabelText(/Another course PDF/u)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft lesson' }));
+
+    await vi.waitFor(() => expect(adminApi.update).toHaveBeenCalledWith('courses', 'course-1', {
+      modules: [expect.objectContaining({
+        lessons: [
+          expect.objectContaining({ _id: 'lesson-1' }),
+          expect.objectContaining({ title: 'Lesson with linked PDF', studyMaterials: ['pdf-resource-1'] }),
+        ],
+      })],
+    }));
+  });
+
+  it('reorders lessons by saving stable IDs and sequential display order', async () => {
+    const courseWithTwoLessons = {
+      ...course,
+      modules: [{ ...course.modules[0], lessons: [
+        course.modules[0].lessons[0],
+        { _id: 'lesson-2', title: 'Second lesson', publicationStatus: 'draft', sortOrder: 1 },
+      ] }],
+    };
+    renderCurriculum({ courses: [courseWithTwoLessons] });
+    fireEvent.click(screen.getByRole('button', { name: 'Move lesson Existing lesson down' }));
+
+    await vi.waitFor(() => expect(adminApi.update).toHaveBeenCalledWith('courses', 'course-1', {
+      modules: [expect.objectContaining({
+        lessons: [
+          expect.objectContaining({ _id: 'lesson-2', sortOrder: 0 }),
+          expect.objectContaining({ _id: 'lesson-1', sortOrder: 1 }),
+        ],
+      })],
+    }));
+  });
+
   it('does not offer subject deletion and surfaces server hierarchy errors', async () => {
     adminApi.update.mockRejectedValueOnce({ message: 'Publish the examination and subject before publishing this chapter.' });
     renderCurriculum();

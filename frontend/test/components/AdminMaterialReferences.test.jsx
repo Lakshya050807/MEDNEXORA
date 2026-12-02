@@ -22,7 +22,7 @@ const options = {
     { _id: physicsId, name: 'Physics', exam: { _id: examId, name: 'Configured entrance examination' }, publicationStatus: 'draft' },
     { _id: otherPhysicsId, name: 'Physics', exam: { _id: secondExamId, name: 'Another configured examination' }, publicationStatus: 'draft' },
   ],
-  chapters: [], topics: [], products: [], questionBanks: [], courses: [],
+  academicProgrammes: [], academicSemesters: [], chapters: [], topics: [], products: [], questionBanks: [], courses: [],
 };
 
 function renderMaterialEditor() {
@@ -51,7 +51,7 @@ describe('admin study material examination and subject references', () => {
 
   it('submits the selected examination and matching draft Physics subject as MongoDB IDs', async () => {
     renderMaterialEditor();
-    setField('exam', examId);
+    setField('catalogueParent', `exam:${examId}`);
     const subjectSelect = screen.getByLabelText(/Subject \(not required for multi-subject courses\)/i);
     expect(Array.from(subjectSelect.options).map((option) => option.value)).toContain(physicsId);
     expect(Array.from(subjectSelect.options).map((option) => option.value)).not.toContain(otherPhysicsId);
@@ -73,7 +73,7 @@ describe('admin study material examination and subject references', () => {
 
   it('offers only the verified previous-year enum and sends it when selected', async () => {
     renderMaterialEditor();
-    setField('exam', examId);
+    setField('catalogueParent', `exam:${examId}`);
     setField('subject', physicsId);
     setField('resourceType', 'previous-year-paper');
     const classification = document.getElementById('admin-field-products-paperClassification');
@@ -92,11 +92,11 @@ describe('admin study material examination and subject references', () => {
 
   it('clears a previously selected subject when the examination changes', async () => {
     renderMaterialEditor();
-    const examSelect = document.getElementById('admin-field-products-exam');
+    const examSelect = document.getElementById('admin-field-products-catalogueParent');
     const subjectSelect = document.getElementById('admin-field-products-subject');
-    setField('exam', examId);
+    setField('catalogueParent', `exam:${examId}`);
     setField('subject', physicsId);
-    fireEvent.change(examSelect, { target: { value: secondExamId } });
+    fireEvent.change(examSelect, { target: { value: `exam:${secondExamId}` } });
 
     expect(subjectSelect.value).toBe('');
     expect(Array.from(subjectSelect.options).map((option) => option.value)).toContain(otherPhysicsId);
@@ -106,7 +106,7 @@ describe('admin study material examination and subject references', () => {
   it('shows the safe backend validation message instead of replacing it with a generic error', async () => {
     adminApi.create.mockRejectedValueOnce(new Error('The selected subject was not found. Refresh the subject list and select an existing record.'));
     renderMaterialEditor();
-    setField('exam', examId);
+    setField('catalogueParent', `exam:${examId}`);
     setField('subject', physicsId);
     setField('title', 'Draft Physics PDF notes');
     setField('slug', 'draft-physics-pdf-notes');

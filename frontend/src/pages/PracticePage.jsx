@@ -19,13 +19,15 @@ function StateCard({ title, message, error, onRetry }) {
 }
 
 function PracticeHub() {
+  const initialFilters = new URLSearchParams(window.location.search);
+  const [academicSemesterId] = useState(initialFilters.get('academicSemesterId') ?? '');
   const [banks, setBanks] = useState([]);
   const [tests, setTests] = useState([]);
   const [exams, setExams] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [topics, setTopics] = useState([]);
-  const [examId, setExamId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
+  const [examId, setExamId] = useState(initialFilters.get('examId') ?? '');
+  const [subjectId, setSubjectId] = useState(initialFilters.get('subjectId') ?? '');
   const [topicId, setTopicId] = useState('');
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
@@ -36,10 +38,10 @@ function PracticeHub() {
     const controller = new AbortController();
     setStatus('loading');
     Promise.all([
-      practiceApi.listQuestionBanks({ examId, subjectId, topicId, limit: 50 }, { signal: controller.signal }),
-      practiceApi.listMockTests({ signal: controller.signal }),
+      practiceApi.listQuestionBanks({ examId, academicSemesterId, subjectId, topicId, limit: 50 }, { signal: controller.signal }),
+      practiceApi.listMockTests({ examId, academicSemesterId, subjectId }, { signal: controller.signal }),
       catalogApi.listExams({ signal: controller.signal }),
-      examId ? catalogApi.listSubjects(examId, { signal: controller.signal }) : Promise.resolve([]),
+      (examId || academicSemesterId) ? catalogApi.listSubjects(examId || undefined, { academicSemesterId, signal: controller.signal }) : Promise.resolve([]),
       subjectId ? catalogApi.listTopics(subjectId, { signal: controller.signal }) : Promise.resolve([]),
     ]).then(([bankResult, testResult, examItems, subjectItems, topicItems]) => {
       setBanks(bankResult.items ?? []);
@@ -55,7 +57,7 @@ function PracticeHub() {
       setStatus('error');
     });
     return () => controller.abort();
-  }, [examId, subjectId, topicId, retry]);
+  }, [examId, academicSemesterId, subjectId, topicId, retry]);
 
   async function start(kind, id) {
     setStarting(id);
@@ -73,7 +75,7 @@ function PracticeHub() {
     <div className="practice-heading"><p className="eyebrow"><span className="eyebrow-dot" /> PRACTICE & MOCK TESTS</p><h1>Make every question <span>count.</span></h1><p>Choose a published question bank for focused practice or start a timed mock test. Settings come from the configured resource; they do not claim to represent an official exam pattern.</p></div>
     <section className="practice-filter-panel" aria-label="Filter practice questions">
       <label>Target examination<select value={examId} onChange={(event) => { setExamId(event.target.value); setSubjectId(''); setTopicId(''); }}><option value="">All configured exams</option>{exams.map((exam) => <option key={exam._id ?? exam.id} value={exam._id ?? exam.id}>{exam.name}</option>)}</select></label>
-      <label>Subject<select value={subjectId} onChange={(event) => { setSubjectId(event.target.value); setTopicId(''); }} disabled={!examId}><option value="">All subjects</option>{subjects.map((subject) => <option key={subject._id ?? subject.id} value={subject._id ?? subject.id}>{subject.name}</option>)}</select></label>
+      <label>Subject<select value={subjectId} onChange={(event) => { setSubjectId(event.target.value); setTopicId(''); }} disabled={!examId && !academicSemesterId}><option value="">All subjects</option>{subjects.map((subject) => <option key={subject._id ?? subject.id} value={subject._id ?? subject.id}>{subject.name}</option>)}</select></label>
       <label>Topic<select value={topicId} onChange={(event) => setTopicId(event.target.value)} disabled={!subjectId}><option value="">All topics</option>{topics.map((topic) => <option key={topic._id ?? topic.id} value={topic._id ?? topic.id}>{topic.name}</option>)}</select></label>
     </section>
     <div className="practice-shortcuts"><a className="secondary-button" href="/practice/attempts">View attempt history <Icon name="arrow" size={15} /></a><a className="practice-text-link" href="/student/dashboard">Student dashboard</a></div>
@@ -82,10 +84,10 @@ function PracticeHub() {
     {status === 'ready' && <>
       {error && <p className="practice-inline-error" role="alert">{error}</p>}
       <section className="practice-resource-section"><div className="practice-section-title"><div><p className="eyebrow">FOCUSED LEARNING</p><h2>Practice MCQs</h2></div><span>{banks.length} available</span></div>
-        {banks.length ? <div className="practice-card-grid">{banks.map((bank) => <article className="practice-resource-card" key={bank.id}><span className="practice-card-icon"><Icon name="checklist" size={19} /></span><p className="practice-card-kicker">{bank.subject?.name || 'Subject practice'}</p><h3>{bank.title}</h3><p className="practice-card-detail">{bank.exam?.name || 'Configured examination'} · {bank.questionCount} questions</p>{bank.locked ? <span className="practice-locked-label">Access required</span> : <button className="primary-button" type="button" disabled={starting === bank.id} onClick={() => start('practice', bank.id)}>{starting === bank.id ? 'Starting…' : 'Start practice'} <Icon name="arrow" size={15} /></button>}</article>)}</div> : <div className="practice-empty"><h3>No question banks match these filters</h3><p>Try another subject or topic, or check back after more practice content is published.</p></div>}
+        {banks.length ? <div className="practice-card-grid">{banks.map((bank) => <article className="practice-resource-card" key={bank.id}><span className="practice-card-icon"><Icon name="checklist" size={19} /></span><p className="practice-card-kicker">{bank.subject?.name || 'Subject practice'}</p><h3>{bank.title}</h3><p className="practice-card-detail">{bank.exam?.name || (bank.academicSemester ? `${bank.academicSemester.academicProgram?.name || 'Academic programme'} · ${bank.academicSemester.name}` : 'Configured examination')} · {bank.questionCount} questions</p>{bank.locked ? <span className="practice-locked-label">Access required</span> : <button className="primary-button" type="button" disabled={starting === bank.id} onClick={() => start('practice', bank.id)}>{starting === bank.id ? 'Starting…' : 'Start practice'} <Icon name="arrow" size={15} /></button>}</article>)}</div> : <div className="practice-empty"><h3>No question banks match these filters</h3><p>Try another subject or topic, or check back after more practice content is published.</p></div>}
       </section>
       <section className="practice-resource-section"><div className="practice-section-title"><div><p className="eyebrow">TIMED PREPARATION</p><h2>Mock tests</h2></div><span>{tests.length} available</span></div>
-        {tests.length ? <div className="practice-card-grid">{tests.map((test) => <article className="practice-resource-card" key={test.id}><span className="practice-card-icon practice-card-icon-blue"><Icon name="file" size={19} /></span><p className="practice-card-kicker">{test.exam?.name || 'Configured examination'}</p><h3>{test.title}</h3><p className="practice-card-detail">{test.questionCount ?? 'Configured'} questions · {test.durationMinutes ?? 'Untimed'} min · {test.totalMarks ?? 'Scoring'} marks</p><p className="practice-card-detail">{test.negativeMarkingEnabled ? `${test.negativeMarksPerQuestion} marks deducted per incorrect answer` : 'No negative marking configured'} · {test.pricePaise === 0 ? 'Free' : `₹${(test.pricePaise / 100).toFixed(2)}`}</p>{test.locked ? <span className="practice-locked-label">Purchase access required</span> : <button className="primary-button" type="button" disabled={starting === test.id} onClick={() => start('mock', test.id)}>{starting === test.id ? 'Starting…' : 'Start timed test'} <Icon name="arrow" size={15} /></button>}</article>)}</div> : <div className="practice-empty"><h3>No published mock tests yet</h3><p>Mock tests will appear here when an administrator publishes them.</p></div>}
+        {tests.length ? <div className="practice-card-grid">{tests.map((test) => <article className="practice-resource-card" key={test.id}><span className="practice-card-icon practice-card-icon-blue"><Icon name="file" size={19} /></span><p className="practice-card-kicker">{test.exam?.name || (test.academicSemester ? `${test.academicSemester.academicProgram?.name || 'Academic programme'} · ${test.academicSemester.name}` : 'Configured examination')}</p><h3>{test.title}</h3><p className="practice-card-detail">{test.questionCount ?? 'Configured'} questions · {test.durationMinutes ?? 'Untimed'} min · {test.totalMarks ?? 'Scoring'} marks</p><p className="practice-card-detail">{test.negativeMarkingEnabled ? `${test.negativeMarksPerQuestion} marks deducted per incorrect answer` : 'No negative marking configured'} · {test.pricePaise === 0 ? 'Free' : `₹${(test.pricePaise / 100).toFixed(2)}`}</p>{test.locked ? <span className="practice-locked-label">Purchase access required</span> : <button className="primary-button" type="button" disabled={starting === test.id} onClick={() => start('mock', test.id)}>{starting === test.id ? 'Starting…' : 'Start timed test'} <Icon name="arrow" size={15} /></button>}</article>)}</div> : <div className="practice-empty"><h3>No published mock tests yet</h3><p>Mock tests will appear here when an administrator publishes them.</p></div>}
       </section>
       <p className="practice-content-note">Question banks are supplied by the site administrators. Demonstration questions should be original examples; no question here is represented as an official previous-year paper.</p>
     </>}

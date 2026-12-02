@@ -129,7 +129,21 @@ function modelProxy(model, overrides = {}) {
 function createWebhookController({ orderModel = Order, accessModel = PurchasedAccess, revocationModel = ProductAccessRevocation, payment } = {}) {
   return createPaymentController({
     OrderModel: orderModel,
-    ProductModel: {},
+    ProductModel: {
+      find(filter = {}) {
+        const ids = filter._id?.$in ?? [];
+        const products = ids.map((_id) => ({
+          _id,
+          publicationStatus: 'published',
+          resourceType: 'notes',
+          academicSemester: null,
+        }));
+        return {
+          select() { return this; },
+          lean() { return Promise.resolve(products); },
+        };
+      },
+    },
     PurchasedAccessModel: accessModel,
     ProductAccessRevocationModel: revocationModel,
     WebhookEventModel: WebhookEvent,

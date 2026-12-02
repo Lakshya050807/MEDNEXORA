@@ -4,6 +4,8 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import User from './models/User.js';
 import Exam from './models/Exam.js';
+import AcademicProgram from './models/AcademicProgram.js';
+import AcademicSemester from './models/AcademicSemester.js';
 import Subject from './models/Subject.js';
 import Topic from './models/Topic.js';
 import Chapter from './models/Chapter.js';
@@ -47,7 +49,7 @@ async function startServer() {
     ExamModel: Exam,
     OrderModel: Order,
     models: [
-      User, Exam, Subject, Chapter, Topic, StudyMaterial, Course,
+      User, Exam, AcademicProgram, AcademicSemester, Subject, Chapter, Topic, StudyMaterial, Course,
       QuestionBank, MockTest, TestAttempt, Order, PurchasedAccess, ProductAccessRevocation, CourseProgress,
       PaymentWebhookEvent, PaymentRefund, PasswordResetRateLimit, RegistrationVerificationChallenge, EmailDeliveryOutbox,
     ],

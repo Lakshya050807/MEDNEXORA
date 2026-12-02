@@ -64,6 +64,10 @@ function hasVerifiedCapture(order) {
 export function createPaymentController({
   OrderModel,
   ProductModel,
+  CourseModel,
+  SubjectModel,
+  AcademicProgramModel,
+  AcademicSemesterModel,
   PurchasedAccessModel,
   ProductAccessRevocationModel,
   WebhookEventModel,
@@ -86,7 +90,86 @@ export function createPaymentController({
 
   async function loadPublishedProducts(ids) {
     const query = ProductModel.find({ _id: { $in: ids }, publicationStatus: 'published' });
-    return (await runQuery(query, 'title resourceType pricePaise discountPaise currentPricePaise publicationStatus bundleItems')) ?? [];
+    return (await runQuery(query, 'title resourceType pricePaise discountPaise currentPricePaise publicationStatus bundleItems exam academicSemester course subject')) ?? [];
+  }
+
+  async function ensureAcademicCourseProductsEligible(products) {
+    for (const product of products) {
+      const isPrimaryCourseProduct = ['video-course', 'crash-course'].includes(product.resourceType);
+      const linkedCourseId = idOf(product.course);
+      const unavailable = () => { throw apiError(409, 'This course is unavailable for purchase.'); };
+      const productSemesterId = idOf(product.academicSemester);
+      const isCourseProduct = isPrimaryCourseProduct || Boolean(linkedCourseId) || Boolean(productSemesterId);
+      if (!isCourseProduct) continue;
+      if (!isPrimaryCourseProduct && !linkedCourseId && productSemesterId) unavailable();
+      if (linkedCourseId && !mongoose.isValidObjectId(linkedCourseId)) unavailable();
+      // Course products point back through Course.product. Study resources
+      // linked into a course use StudyMaterial.course, which is a direct
+      // Course reference and must be resolved by its own ID.
+      const courseFilter = isPrimaryCourseProduct ? { product: product._id } : { _id: product.course };
+      const courseQuery = CourseModel?.findOne?.(courseFilter);
+      const course = courseQuery
+        ? await runQuery(courseQuery, 'product exam academicSemester courseType publicationStatus subjects')
+        : null;
+      const courseSemesterId = idOf(course?.academicSemester);
+
+      // Existing Exam-based products keep their existing checkout behavior.
+      // Once either side declares an academic semester, require the complete
+      // Academic Semester -> Programme, Course -> Subject relationship.
+      if (!productSemesterId && !courseSemesterId) continue;
+      if (!productSemesterId || !courseSemesterId
+        || !mongoose.isValidObjectId(productSemesterId) || !mongoose.isValidObjectId(courseSemesterId)
+        || productSemesterId !== courseSemesterId
+        || !course || course.publicationStatus !== 'published'
+        || (isPrimaryCourseProduct && course.courseType !== product.resourceType)
+        || (isPrimaryCourseProduct && idOf(course.product) !== idOf(product))
+        || idOf(product.exam) || idOf(course.exam)
+        || (linkedCourseId && linkedCourseId !== idOf(course))) unavailable();
+
+      if (product.publicationStatus !== 'published'
+        || !AcademicSemesterModel?.findOne || !AcademicProgramModel?.findOne || !SubjectModel?.find) unavailable();
+      const semester = await runQuery(AcademicSemesterModel.findOne({
+        _id: productSemesterId,
+        publicationStatus: 'published',
+      }), 'academicProgram publicationStatus');
+      const programId = idOf(semester?.academicProgram);
+      if (!semester || !programId || !mongoose.isValidObjectId(programId)) unavailable();
+      const program = await runQuery(AcademicProgramModel.findOne({
+        _id: programId,
+        publicationStatus: 'published',
+      }), 'publicationStatus');
+      if (!program || program.publicationStatus !== 'published') unavailable();
+
+      const subjectIds = (Array.isArray(course.subjects) ? course.subjects : []).map(idOf);
+      if (!subjectIds.length || subjectIds.some((id) => !id || !mongoose.isValidObjectId(id))
+        || new Set(subjectIds).size !== subjectIds.length
+        || (idOf(product.subject) && !subjectIds.includes(idOf(product.subject)))) unavailable();
+      const subjects = await runQuery(SubjectModel.find({
+        _id: { $in: subjectIds },
+        academicSemester: productSemesterId,
+        exam: null,
+        publicationStatus: 'published',
+      }), '_id');
+      if (!Array.isArray(subjects)
+        || new Set(subjects.map(idOf)).size !== subjectIds.length) unavailable();
+    }
+  }
+
+  async function ensureOrderAcademicCourseEligibility(order) {
+    const productIds = [...new Set([
+      ...(order?.items ?? []).map((item) => idOf(item.product)),
+      ...(order?.entitledProductIds ?? []).map(idOf),
+    ].filter(Boolean))];
+    if (!productIds.length || !ProductModel?.find) {
+      throw apiError(503, 'Product availability could not be verified. Please start a new checkout later.');
+    }
+    const products = await runQuery(ProductModel.find({ _id: { $in: productIds } }),
+      'resourceType publicationStatus exam academicSemester course subject');
+    if (!Array.isArray(products) || products.length !== productIds.length
+      || products.some((product) => product.publicationStatus !== 'published')) {
+      throw apiError(409, 'One or more resources are unavailable. Refresh your cart.');
+    }
+    await ensureAcademicCourseProductsEligible(products);
   }
 
   function reservationIdsFor(order) {
@@ -123,6 +206,10 @@ export function createPaymentController({
   async function resumeReservedOrder(order) {
     if (!order) return null;
     if (order.status === 'paid') return order;
+    // Check the live catalogue relationships before changing order status or
+    // reopening an expired reservation. prepareProviderOrder repeats this
+    // check immediately before reusing or creating a provider order.
+    await ensureOrderAcademicCourseEligibility(order);
     const reservationProductIds = reservationIdsFor(order);
     const safeToReopenReleased = !order.providerOrderId
       && order.reservationStatus === 'released'
@@ -155,6 +242,7 @@ export function createPaymentController({
       const batch = [...new Set(pending.splice(0, 50))];
       const resources = await loadPublishedProducts(batch);
       if (resources.length !== batch.length) throw apiError(409, 'One or more selected resources are no longer available. Refresh your cart.');
+      await ensureAcademicCourseProductsEligible(resources);
       for (const resource of resources) {
         const resourceId = idOf(resource);
         if (found.has(resourceId)) continue;
@@ -401,6 +489,10 @@ export function createPaymentController({
       await revokeOrderAccess(currentOrder._id);
       return currentOrder;
     }
+    // A captured payment remains recorded even if the catalogue hierarchy was
+    // unpublished after checkout, but it must not create a new entitlement.
+    // Reconciliation can retry after an administrator restores eligibility.
+    await ensureOrderAcademicCourseEligibility(currentOrder);
     const productIds = currentOrder.entitledProductIds?.length
       ? currentOrder.entitledProductIds.map(idOf)
       : (currentOrder.items ?? []).map((item) => idOf(item.product));
@@ -482,6 +574,7 @@ export function createPaymentController({
   }
 
   async function prepareProviderOrder(order) {
+    await ensureOrderAcademicCourseEligibility(order);
     if (order.providerOrderStatus === 'ready' && order.providerOrderId) return checkoutResponse(order);
     const now = clock();
     const staleBefore = new Date(now.getTime() - 2 * 60 * 1000);
@@ -638,7 +731,6 @@ export function createPaymentController({
         if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30) {
           return response.status(400).json({ message: 'Add between 1 and 30 resources to your cart.' });
         }
-        await releaseExpiredProviderlessReservations();
         const requested = [];
         const idSet = new Set();
         for (const item of body.items) {
@@ -655,6 +747,13 @@ export function createPaymentController({
         if (order) {
           if (order.checkoutCartHash !== fingerprint) return response.status(409).json({ message: 'This checkout key was already used for a different cart.' });
           if (order.status === 'paid') return response.status(200).json({ order: safeOrder(order), checkout: null });
+          // Do not let the global expired-reservation cleanup mutate an
+          // academic order that has already become ineligible.
+          await ensureOrderAcademicCourseEligibility(order);
+          await releaseExpiredProviderlessReservations();
+          order = await runQuery(OrderModel.findOne({ _id: order._id, student: request.user._id, checkoutKey }));
+          if (!order) return response.status(409).json({ message: 'This checkout is no longer available. Start a new checkout.' });
+          if (order.status === 'paid') return response.status(200).json({ order: safeOrder(order), checkout: null });
           const resumed = await resumeReservedOrder(order);
           if (!resumed) return response.status(409).json({ message: 'This checkout is no longer available. Start a new checkout.' });
           return response.status(200).json(await prepareProviderOrder(resumed));
@@ -662,6 +761,8 @@ export function createPaymentController({
 
         const products = await loadPublishedProducts(requested.map((item) => item.productId));
         if (products.length !== requested.length) return response.status(409).json({ message: 'One or more resources are unavailable. Refresh your cart.' });
+        await ensureAcademicCourseProductsEligible(products);
+        await releaseExpiredProviderlessReservations();
         const productById = new Map(products.map((product) => [idOf(product), product]));
         const items = requested.map(({ productId, quantity }) => {
           const product = productById.get(productId);

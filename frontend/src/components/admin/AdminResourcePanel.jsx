@@ -222,7 +222,11 @@ export default function AdminResourcePanel({
         const nextValue = field.type === 'multi-select'
           ? Array.from(event.target.selectedOptions, (option) => option.value)
           : event.target.value;
-        if (resource === 'products' && field.name === 'exam') {
+        if (field.name === 'catalogueParent') {
+          const cleared = { catalogueParent: nextValue };
+          if (['products', 'question-banks', 'courses', 'mock-tests'].includes(resource)) Object.assign(cleared, { subject: '', subjects: [], chapter: '', topic: '', topics: [], product: '', course: '', questionBanks: [] });
+          setFormValues((current) => ({ ...current, ...cleared }));
+        } else if (resource === 'products' && field.name === 'exam') {
           setFormValues((current) => ({ ...current, exam: nextValue, subject: '', chapter: '', topic: '', topics: [] }));
         } else if (resource === 'products' && field.name === 'subject') {
           setFormValues((current) => ({ ...current, subject: nextValue, chapter: '', topic: '', topics: [] }));

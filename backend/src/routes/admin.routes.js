@@ -77,6 +77,8 @@ export function createAdminRoutes({
   router.get('/me', adminAuth.profile);
   router.post('/password', verifyOrigin, createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 }), adminAuth.changePassword);
   router.get('/overview', adminController.overview);
+  router.get('/academic-programmes', adminController.academicProgrammes);
+  router.get('/academic-semesters', adminController.academicSemesters);
   router.get('/products', adminController.products);
   router.get('/exams', adminController.exams);
   router.get('/subjects', adminController.subjects);
@@ -88,6 +90,10 @@ export function createAdminRoutes({
   router.get('/orders', adminController.orders);
   router.post('/orders/:orderId/refund-review', verifyOrigin, adminController.reviewPartialRefund);
   router.get('/students', adminController.students);
+  router.post('/academic-programmes', verifyOrigin, controller.admin.createAcademicProgramme);
+  router.patch('/academic-programmes/:id', verifyOrigin, controller.admin.updateAcademicProgramme);
+  router.post('/academic-semesters', verifyOrigin, controller.admin.createAcademicSemester);
+  router.patch('/academic-semesters/:id', verifyOrigin, controller.admin.updateAcademicSemester);
   router.post('/exams', verifyOrigin, controller.admin.createExam);
   router.patch('/exams/:id', verifyOrigin, controller.admin.updateExam);
   router.post('/subjects', verifyOrigin, controller.admin.createSubject);

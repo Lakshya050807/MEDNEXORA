@@ -26,6 +26,11 @@ const keySecret = 'razorpay-test-secret-used-only-by-this-test';
 const webhookSecret = 'razorpay-test-webhook-secret';
 const publishedExam = { _id: examId, name: 'Test Examination', publicationStatus: 'published' };
 const publishedSubject = { _id: subjectId, name: 'Test Subject', publicationStatus: 'published' };
+const academicCourseProductId = '507f1f77bcf86cd799439251';
+const academicCourseId = '507f1f77bcf86cd799439252';
+const academicSubjectId = '507f1f77bcf86cd799439253';
+const academicSemesterId = '507f1f77bcf86cd799439254';
+const academicProgramId = '507f1f77bcf86cd799439255';
 const products = [
   { _id: productId, title: 'Original entrance practice notes', resourceType: 'notes', publicationStatus: 'published', pricePaise: 29900, discountPaise: 9000, currentPricePaise: 20900, bundleItems: [], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
   { _id: bundledProductId, title: 'Configured preparation bundle', resourceType: 'bundle', publicationStatus: 'published', pricePaise: 50000, discountPaise: 0, currentPricePaise: 50000, bundleItems: [productId], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
@@ -58,6 +63,11 @@ let entitlementCreateAttempts;
 let failNextEntitlementRevocation;
 let loseCaptureAcknowledgementAfterCommit;
 let loseRefundAcknowledgementAfterCommit;
+let academicProducts;
+let academicCourses;
+let academicSubjects;
+let academicSemesters;
+let academicPrograms;
 let server;
 let baseUrl;
 
@@ -77,13 +87,44 @@ class FakeUserModel {
 class FakeProductModel {
   static find(filter = {}) {
     const ids = filter._id?.$in?.map(String);
-    return new FakeQuery(products.filter((product) => product.publicationStatus === filter.publicationStatus
+    return new FakeQuery([...products, ...academicProducts].filter((product) => (!filter.publicationStatus || product.publicationStatus === filter.publicationStatus)
       && (!ids || ids.includes(String(product._id)))));
   }
   static findOne(filter = {}) {
     const product = products.find((item) => String(item._id) === String(filter._id)
       && (!filter.publicationStatus || item.publicationStatus === filter.publicationStatus));
     return new FakeQuery(product ?? null);
+  }
+}
+
+class FakeAcademicCourseModel {
+  static findOne(filter = {}) {
+    return new FakeQuery(academicCourses.find((course) => (!filter._id || String(course._id) === String(filter._id))
+      && (!filter.product || String(course.product) === String(filter.product))) ?? null);
+  }
+}
+
+class FakeAcademicSubjectModel {
+  static find(filter = {}) {
+    const ids = filter._id?.$in?.map(String) ?? [];
+    return new FakeQuery(academicSubjects.filter((subject) => ids.includes(String(subject._id))
+      && String(subject.academicSemester) === String(filter.academicSemester)
+      && subject.exam == null
+      && subject.publicationStatus === filter.publicationStatus));
+  }
+}
+
+class FakeAcademicSemesterModel {
+  static findOne(filter = {}) {
+    return new FakeQuery(academicSemesters.find((semester) => String(semester._id) === String(filter._id)
+      && semester.publicationStatus === filter.publicationStatus) ?? null);
+  }
+}
+
+class FakeAcademicProgramModel {
+  static findOne(filter = {}) {
+    return new FakeQuery(academicPrograms.find((program) => String(program._id) === String(filter._id)
+      && program.publicationStatus === filter.publicationStatus) ?? null);
   }
 }
 
@@ -319,11 +360,20 @@ beforeEach(async () => {
   failNextEntitlementRevocation = false;
   loseCaptureAcknowledgementAfterCommit = false;
   loseRefundAcknowledgementAfterCommit = false;
+  academicProducts = [];
+  academicCourses = [];
+  academicSubjects = [];
+  academicSemesters = [];
+  academicPrograms = [];
   server = createApp({
     ...registrationTestAppOptions(),
     sessionStore: new session.MemoryStore(),
     UserModel: FakeUserModel,
     ProductModel: FakeProductModel,
+    CourseModel: FakeAcademicCourseModel,
+    SubjectModel: FakeAcademicSubjectModel,
+    AcademicSemesterModel: FakeAcademicSemesterModel,
+    AcademicProgramModel: FakeAcademicProgramModel,
     OrderModel: FakeOrderModel,
     PurchasedAccessModel: FakePurchasedAccessModel,
     ProductAccessRevocationModel: FakeProductAccessRevocationModel,
@@ -365,15 +415,53 @@ async function registerAndLogin(email = 'student@example.com') {
   return login.cookie;
 }
 
-async function checkout(cookie, product = productId, idempotencyKey = 'checkout_request_01') {
+async function checkout(cookie, product = productId, idempotencyKey = 'checkout_request_01', itemOverrides = {}) {
   return request('/api/payments/orders', {
     method: 'POST', cookie,
-    body: { idempotencyKey, items: [{ productId: product, quantity: 1, unitPricePaise: 1 }] },
+    body: { idempotencyKey, items: [{ productId: product, quantity: 1, unitPricePaise: 1, ...itemOverrides }] },
   });
 }
 
 function checkoutSignature(orderId, paymentId) {
   return createHmac('sha256', keySecret).update(`${orderId}|${paymentId}`).digest('hex');
+}
+
+function addAcademicCourseFixture({ productStatus = 'published', courseStatus = 'published', subjectStatus = 'published', semesterStatus = 'published', programStatus = 'published', courseSemesterId = academicSemesterId, subjectSemesterId = academicSemesterId, courseProductId = academicCourseProductId, productSubjectId = '', missing = '', resourceType = 'video-course', linkedCourseId = '' } = {}) {
+  const product = {
+    _id: academicCourseProductId,
+    title: 'Academic semester course',
+    resourceType,
+    publicationStatus: productStatus,
+    pricePaise: 25000,
+    discountPaise: 5000,
+    currentPricePaise: 20000,
+    bundleItems: [],
+    exam: null,
+    academicSemester: academicSemesterId,
+    ...(linkedCourseId ? { course: linkedCourseId } : {}),
+    subject: productSubjectId || null,
+  };
+  const course = {
+    _id: academicCourseId,
+    product: courseProductId,
+    exam: null,
+    academicSemester: courseSemesterId,
+    courseType: 'video-course',
+    publicationStatus: courseStatus,
+    subjects: [academicSubjectId],
+  };
+  academicProducts.push(product);
+  if (missing !== 'course') academicCourses.push(course);
+  if (missing !== 'subject') academicSubjects.push({ _id: academicSubjectId, academicSemester: subjectSemesterId, exam: null, publicationStatus: subjectStatus });
+  if (missing !== 'semester') academicSemesters.push({ _id: academicSemesterId, academicProgram: academicProgramId, publicationStatus: semesterStatus });
+  if (missing !== 'program') academicPrograms.push({ _id: academicProgramId, publicationStatus: programStatus });
+  return product;
+}
+
+async function checkoutAcademicCourse(options = {}, idempotencyKey = 'academic_checkout_01', itemOverrides = {}) {
+  const product = addAcademicCourseFixture(options);
+  const cookie = await registerAndLogin('academic-course-student@example.com');
+  return checkout(cookie, product._id, idempotencyKey, itemOverrides);
 }
 
 test('paid-purchase gate blocks new checkout without blocking launch status or payment verification, reconciliation, and webhooks', async () => {
@@ -556,6 +644,322 @@ test('concurrent tabs with different idempotency keys share one atomic resource 
   assert.equal(resumed.response.status, 200);
   assert.equal(resumed.body.checkout.providerOrderId, [...orders.values()][0].providerOrderId);
   assert.equal(orders.size, 1);
+  assert.equal(gatewayCreateCount, 1);
+});
+
+for (const [label, options] of [
+  ['unpublished course', { courseStatus: 'draft' }],
+  ['unpublished subject', { subjectStatus: 'draft' }],
+  ['unpublished semester', { semesterStatus: 'draft' }],
+  ['unpublished programme', { programStatus: 'draft' }],
+]) {
+  test(`academic direct product-ID checkout rejects an ${label}`, async () => {
+    const result = await checkoutAcademicCourse(options);
+    assert.equal(result.response.status, 409);
+    assert.match(result.body.message, /unavailable for purchase/u);
+    assert.equal(gatewayCreateCount, 0);
+    assert.equal(orders.size, 0);
+  });
+}
+
+test('academic checkout rejects an unpublished product even when the client claims it is published', async () => {
+  const result = await checkoutAcademicCourse({ productStatus: 'draft' }, 'academic_unpublished_product', {
+    publicationStatus: 'published',
+    academicSemester: academicSemesterId,
+  });
+  assert.equal(result.response.status, 409);
+  assert.equal(gatewayCreateCount, 0);
+  assert.equal(orders.size, 0);
+});
+
+for (const missing of ['course', 'subject', 'semester', 'program']) {
+  test(`academic direct product-ID checkout rejects a missing ${missing} record`, async () => {
+    const result = await checkoutAcademicCourse({ missing });
+    assert.equal(result.response.status, 409);
+    assert.equal(gatewayCreateCount, 0);
+    assert.equal(orders.size, 0);
+  });
+}
+
+for (const [label, options] of [
+  ['course-semester mismatch', { courseSemesterId: '507f1f77bcf86cd799439256' }],
+  ['subject-semester mismatch', { subjectSemesterId: '507f1f77bcf86cd799439256' }],
+  ['product-to-course mismatch', { courseProductId: '507f1f77bcf86cd799439256' }],
+  ['product-subject mismatch', { productSubjectId: '507f1f77bcf86cd799439256' }],
+]) {
+  test(`academic direct product-ID checkout rejects a ${label}`, async () => {
+    const result = await checkoutAcademicCourse(options);
+    assert.equal(result.response.status, 409);
+    assert.equal(gatewayCreateCount, 0);
+    assert.equal(orders.size, 0);
+  });
+}
+
+test('eligible published academic product uses the existing server-priced checkout path', async () => {
+  const result = await checkoutAcademicCourse();
+  assert.equal(result.response.status, 201);
+  assert.equal(result.body.checkout.amount, 20000);
+  assert.equal(gatewayCreateCount, 1);
+  assert.equal(orders.size, 1);
+});
+
+test('published Exam-based course product keeps the existing checkout behavior', async () => {
+  const examCourseProduct = {
+    _id: '507f1f77bcf86cd799439261',
+    title: 'Configured Exam course',
+    resourceType: 'video-course',
+    publicationStatus: 'published',
+    pricePaise: 30000,
+    discountPaise: 0,
+    currentPricePaise: 30000,
+    bundleItems: [],
+    exam: examId,
+    academicSemester: null,
+  };
+  academicProducts.push(examCourseProduct);
+  academicCourses.push({
+    _id: '507f1f77bcf86cd799439262',
+    product: examCourseProduct._id,
+    exam: examId,
+    academicSemester: null,
+    courseType: 'video-course',
+    publicationStatus: 'published',
+    subjects: [subjectId],
+  });
+  const cookie = await registerAndLogin('exam-course-student@example.com');
+  const result = await checkout(cookie, examCourseProduct._id, 'exam_course_checkout');
+  assert.equal(result.response.status, 201);
+  assert.equal(result.body.checkout.amount, 30000);
+  assert.equal(gatewayCreateCount, 1);
+});
+
+test('academic study resource resolves its direct course relationship and checks the same published hierarchy', async () => {
+  const result = await checkoutAcademicCourse({ resourceType: 'notes', linkedCourseId: academicCourseId });
+  assert.equal(result.response.status, 201);
+  assert.equal(result.body.checkout.amount, 20000);
+  assert.equal(gatewayCreateCount, 1);
+});
+
+test('academic-semester product without a required published course link is unavailable', async () => {
+  const result = await checkoutAcademicCourse({ resourceType: 'notes' }, 'academic_resource_without_course');
+  assert.equal(result.response.status, 409);
+  assert.equal(gatewayCreateCount, 0);
+  assert.equal(orders.size, 0);
+});
+
+test('a pending academic checkout is not resumed after its subject is unpublished', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-resume-student@example.com');
+  const first = await checkout(cookie, product._id, 'academic_resume_checkout');
+  assert.equal(first.response.status, 201);
+  assert.equal(gatewayCreateCount, 1);
+
+  const order = [...orders.values()][0];
+  order.paymentFailureReason = 'Keep the existing order state unchanged.';
+  const before = {
+    status: order.status,
+    reservationStatus: order.reservationStatus,
+    reservationExpiresAt: order.reservationExpiresAt,
+    reservationProductIds: [...order.reservationProductIds],
+    providerOrderId: order.providerOrderId,
+    providerOrderStatus: order.providerOrderStatus,
+    paymentFailureReason: order.paymentFailureReason,
+  };
+  academicSubjects[0].publicationStatus = 'draft';
+  const resumed = await checkout(cookie, product._id, 'academic_resume_checkout');
+  assert.equal(resumed.response.status, 409);
+  assert.equal(gatewayCreateCount, 1, 'a hidden academic course must not be returned as a payable provider order');
+  assert.deepEqual({
+    status: order.status,
+    reservationStatus: order.reservationStatus,
+    reservationExpiresAt: order.reservationExpiresAt,
+    reservationProductIds: order.reservationProductIds,
+    providerOrderId: order.providerOrderId,
+    providerOrderStatus: order.providerOrderStatus,
+    paymentFailureReason: order.paymentFailureReason,
+  }, before);
+});
+
+test('an ineligible expired providerless academic order is not changed by checkout cleanup', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-expired-unpublished@example.com');
+  const first = await checkout(cookie, product._id, 'academic_expired_unpublished_checkout');
+  assert.equal(first.response.status, 201);
+
+  const order = [...orders.values()][0];
+  order.reservationStatus = 'active';
+  order.reservationExpiresAt = new Date(Date.now() - 60_000);
+  order.providerOrderId = '';
+  order.providerOrderStatus = 'not-created';
+  order.paymentFailureReason = 'Preserve the expired order state.';
+  const before = {
+    status: order.status,
+    reservationStatus: order.reservationStatus,
+    reservationExpiresAt: order.reservationExpiresAt,
+    reservationProductIds: [...order.reservationProductIds],
+    providerOrderId: order.providerOrderId,
+    providerOrderStatus: order.providerOrderStatus,
+    paymentFailureReason: order.paymentFailureReason,
+  };
+  const providerOrderCountBefore = gatewayCreateCount;
+  academicSubjects[0].publicationStatus = 'draft';
+
+  const retry = await checkout(cookie, product._id, 'academic_expired_unpublished_checkout');
+
+  assert.equal(retry.response.status, 409);
+  assert.deepEqual({
+    status: order.status,
+    reservationStatus: order.reservationStatus,
+    reservationExpiresAt: order.reservationExpiresAt,
+    reservationProductIds: order.reservationProductIds,
+    providerOrderId: order.providerOrderId,
+    providerOrderStatus: order.providerOrderStatus,
+    paymentFailureReason: order.paymentFailureReason,
+  }, before);
+  assert.equal(gatewayCreateCount, providerOrderCountBefore);
+});
+
+for (const [label, invalidateHierarchy] of [
+  ['subject unpublished', () => { academicSubjects[0].publicationStatus = 'draft'; }],
+  ['semester unpublished', () => { academicSemesters[0].publicationStatus = 'draft'; }],
+  ['programme unpublished', () => { academicPrograms[0].publicationStatus = 'draft'; }],
+  ['course unpublished', () => { academicCourses[0].publicationStatus = 'draft'; }],
+  ['required subject missing', () => { academicSubjects.splice(0, academicSubjects.length); }],
+  ['subject mapped to a different semester', () => { academicSubjects[0].academicSemester = '507f1f77bcf86cd799439256'; }],
+]) {
+  test(`ineligible released academic reservation is unchanged when checkout resumes after ${label}`, async () => {
+    const product = addAcademicCourseFixture();
+    const cookie = await registerAndLogin(`academic-released-${label.replaceAll(' ', '-')}@example.com`);
+    const created = await checkout(cookie, product._id, 'academic_released_resume_checkout');
+    assert.equal(created.response.status, 201);
+    const order = [...orders.values()][0];
+    order.status = 'cancelled';
+    order.reservationStatus = 'released';
+    order.reservationExpiresAt = new Date('2020-01-01T00:00:00.000Z');
+    order.providerOrderId = '';
+    order.providerOrderStatus = 'error';
+    order.paymentFailureReason = 'Preserve the existing failure state.';
+    const before = {
+      status: order.status,
+      reservationStatus: order.reservationStatus,
+      reservationExpiresAt: order.reservationExpiresAt,
+      reservationProductIds: [...order.reservationProductIds],
+      items: order.items.map(({ product: itemProduct, quantity }) => ({ product: itemProduct, quantity })),
+      providerOrderId: order.providerOrderId,
+      providerOrderStatus: order.providerOrderStatus,
+      paymentFailureReason: order.paymentFailureReason,
+    };
+    const providerOrderCountBefore = gatewayCreateCount;
+    invalidateHierarchy();
+
+    const resumed = await checkout(cookie, product._id, 'academic_released_resume_checkout');
+
+    assert.equal(resumed.response.status, 409);
+    assert.deepEqual({
+      status: order.status,
+      reservationStatus: order.reservationStatus,
+      reservationExpiresAt: order.reservationExpiresAt,
+      reservationProductIds: order.reservationProductIds,
+      items: order.items.map(({ product: itemProduct, quantity }) => ({ product: itemProduct, quantity })),
+      providerOrderId: order.providerOrderId,
+      providerOrderStatus: order.providerOrderStatus,
+      paymentFailureReason: order.paymentFailureReason,
+    }, before);
+    assert.equal(gatewayCreateCount, providerOrderCountBefore);
+  });
+}
+
+test('eligible released academic reservation resumes without duplicating a ready provider order', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-released-eligible@example.com');
+  const created = await checkout(cookie, product._id, 'academic_released_eligible_checkout');
+  const order = [...orders.values()][0];
+  order.status = 'cancelled';
+  order.reservationStatus = 'released';
+  order.reservationExpiresAt = new Date('2020-01-01T00:00:00.000Z');
+  order.providerOrderId = '';
+  order.providerOrderStatus = 'error';
+
+  const resumed = await checkout(cookie, product._id, 'academic_released_eligible_checkout');
+  assert.equal(resumed.response.status, 200);
+  assert.equal(order.status, 'pending');
+  assert.equal(order.reservationStatus, 'active');
+  assert.equal(order.reservationExpiresAt, null, 'a prepared provider order is no longer protected by the short setup expiry');
+  assert.equal(order.providerOrderStatus, 'ready');
+  assert.equal(gatewayCreateCount, 2, 'one prior provider order and one replacement after the released reservation is reopened');
+  assert.notEqual(resumed.body.checkout.providerOrderId, created.body.checkout.providerOrderId);
+});
+
+test('captured academic payment remains recorded but does not grant access after its subject is unpublished', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-paid-after-unpublish@example.com');
+  const created = await checkout(cookie, product._id, 'academic_paid_then_unpublished_checkout');
+  const paymentId = 'pay_test_academic_unpublished_1';
+  payments.set(paymentId, {
+    id: paymentId,
+    order_id: created.body.checkout.providerOrderId,
+    amount: created.body.order.amountPaise,
+    currency: 'INR',
+    status: 'captured',
+    captured: true,
+  });
+  academicSubjects[0].publicationStatus = 'draft';
+
+  const result = await request(`/api/payments/orders/${created.body.order.id}/verify`, {
+    method: 'POST',
+    cookie,
+    body: {
+      razorpay_order_id: created.body.checkout.providerOrderId,
+      razorpay_payment_id: paymentId,
+      razorpay_signature: checkoutSignature(created.body.checkout.providerOrderId, paymentId),
+    },
+  });
+
+  assert.equal(result.response.status, 409);
+  const order = orders.get(created.body.order.id);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.providerPaymentId, paymentId);
+  assert.ok(order.paymentVerifiedAt instanceof Date);
+  assert.equal(order.accessGrantedAt, null);
+  assert.equal(accesses.length, 0, 'a paid but ineligible academic course receives no new entitlement');
+});
+
+test('captured academic webhook is retryable and grants no access while its programme is unpublished', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-webhook-after-unpublish@example.com');
+  const created = await checkout(cookie, product._id, 'academic_webhook_unpublished_checkout');
+  const order = orders.get(created.body.order.id);
+  const paymentId = 'pay_test_academic_webhook_unpublished_1';
+  academicPrograms[0].publicationStatus = 'draft';
+
+  const webhook = await sendCaptureWebhook({
+    id: paymentId,
+    order_id: created.body.checkout.providerOrderId,
+    amount: order.amountPaise,
+    currency: order.currency,
+    status: 'captured',
+    captured: true,
+  }, 'evt_test_academic_webhook_unpublished_1');
+
+  assert.equal(webhook.response.status, 409);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.providerPaymentId, paymentId);
+  assert.ok(order.paymentVerifiedAt instanceof Date);
+  assert.equal(order.accessGrantedAt, null);
+  assert.equal(accesses.length, 0);
+  assert.equal(webhookEvents.get('evt_test_academic_webhook_unpublished_1').status, 'received', 'failed eligibility leaves the signed event retryable');
+});
+
+test('a pending checkout is not resumed after a required product record is removed', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('missing-academic-product@example.com');
+  const first = await checkout(cookie, product._id, 'missing_academic_product_checkout');
+  assert.equal(first.response.status, 201);
+  assert.equal(gatewayCreateCount, 1);
+
+  academicProducts.splice(0, academicProducts.length);
+  const resumed = await checkout(cookie, product._id, 'missing_academic_product_checkout');
+  assert.equal(resumed.response.status, 409);
   assert.equal(gatewayCreateCount, 1);
 });
 

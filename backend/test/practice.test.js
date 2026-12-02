@@ -19,10 +19,15 @@ const examId = '507f1f77bcf86cd799439101';
 const subjectId = '507f1f77bcf86cd799439102';
 const topicId = '507f1f77bcf86cd799439103';
 const chapterId = '507f1f77bcf86cd799439108';
+const otherSubjectId = '507f1f77bcf86cd799439109';
+const otherBankId = '507f1f77bcf86cd799439110';
+const otherMockTestId = '507f1f77bcf86cd799439114';
 const bankId = '507f1f77bcf86cd799439104';
 const mockTestId = '507f1f77bcf86cd799439105';
 const freeProductId = '507f1f77bcf86cd799439106';
 const paidProductId = '507f1f77bcf86cd799439107';
+const programId = '507f1f77bcf86cd799439115';
+const semesterId = '507f1f77bcf86cd799439116';
 const questionIds = ['507f1f77bcf86cd799439111', '507f1f77bcf86cd799439112', '507f1f77bcf86cd799439113'];
 
 class FakeQuery {
@@ -45,12 +50,14 @@ const demoQuestions = [
   { _id: questionIds[2], prompt: 'Example question three?', options: ['Option A', 'Option B'], correctAnswerIndex: 1, explanation: 'Example explanation three.', topic: topicId },
 ];
 const bank = { _id: bankId, title: 'Original demonstration practice set', exam: examId, subject: subjectId, publicationStatus: 'published', questions: demoQuestions };
+const otherBank = { _id: otherBankId, title: 'Other subject practice set', exam: examId, subject: otherSubjectId, publicationStatus: 'published', questions: demoQuestions };
 const products = [
-  { _id: freeProductId, title: 'Free mock test', publicationStatus: 'published', currentPricePaise: 0 },
-  { _id: paidProductId, title: 'Paid mock test', publicationStatus: 'published', currentPricePaise: 15000 },
+  { _id: freeProductId, title: 'Free mock test', resourceType: 'mock-test', exam: examId, publicationStatus: 'published', currentPricePaise: 0 },
+  { _id: paidProductId, title: 'Paid mock test', resourceType: 'mock-test', exam: examId, publicationStatus: 'published', currentPricePaise: 15000 },
 ];
 const mockTests = [
   { _id: mockTestId, product: freeProductId, exam: examId, title: 'Configured example mock test', description: 'A configurable example test description.', instructions: 'Read each question carefully.', questionBanks: [bankId], durationMinutes: 10, questionCount: 3, marksPerQuestion: 2, totalMarks: 6, negativeMarkingEnabled: true, negativeMarksPerQuestion: 0.5, allowAnswerReview: true, revealExplanations: true, publicationStatus: 'published' },
+  { _id: otherMockTestId, product: freeProductId, exam: examId, title: 'Other subject mock test', questionBanks: [otherBankId], durationMinutes: 10, questionCount: 3, marksPerQuestion: 2, totalMarks: 6, negativeMarkingEnabled: false, negativeMarksPerQuestion: 0, allowAnswerReview: true, revealExplanations: true, publicationStatus: 'published' },
   { _id: paidProductId, product: paidProductId, exam: examId, title: 'Paid example mock test', questionBanks: [bankId], durationMinutes: 5, questionCount: 3, marksPerQuestion: 1, totalMarks: 3, negativeMarkingEnabled: false, negativeMarksPerQuestion: 0, allowAnswerReview: false, revealExplanations: false, publicationStatus: 'published' },
 ];
 
@@ -79,11 +86,15 @@ class FakeUserModel {
 }
 
 class FakeQuestionBankModel {
-  static findOne(filter) { return new FakeQuery(String(filter._id) === bankId && (!filter.publicationStatus || filter.publicationStatus === 'published') ? bank : null); }
+  static findOne(filter) { return new FakeQuery([bank, otherBank].find((item) => String(item._id) === String(filter._id) && (!filter.publicationStatus || item.publicationStatus === filter.publicationStatus)) ?? null); }
   static find(filter = {}) {
-    const rows = [bank].filter((item) => (!filter.publicationStatus || item.publicationStatus === filter.publicationStatus)
+    const matchesParent = (item) => !filter.$or || filter.$or.some((clause) => String(clause.subject) === String(item.subject)
+      && String(clause.exam ?? '') === String(item.exam ?? ''));
+    const rows = [bank, otherBank].filter((item) => (!filter.publicationStatus || item.publicationStatus === filter.publicationStatus)
+      && (!filter._id?.$in || filter._id.$in.some((id) => String(id) === String(item._id)))
       && (!filter.exam || String(item.exam) === String(filter.exam))
       && (!filter.subject || String(item.subject) === String(filter.subject))
+      && matchesParent(item)
       && (!filter['questions.topic'] || item.questions.some((question) => String(question.topic) === String(filter['questions.topic']))));
     return new FakeQuery(rows);
   }
@@ -93,7 +104,10 @@ class FakeQuestionBankModel {
 class FakeMockTestModel {
   static findOne(filter) { return new FakeQuery(mockTests.find((item) => String(item._id) === String(filter._id) && item.publicationStatus === filter.publicationStatus) ?? null); }
   static findById(id) { return new FakeQuery(mockTests.find((item) => String(item._id) === String(id)) ?? null); }
-  static find(filter = {}) { return new FakeQuery(mockTests.filter((item) => !filter.publicationStatus || item.publicationStatus === filter.publicationStatus)); }
+  static find(filter = {}) { return new FakeQuery(mockTests.filter((item) => (!filter.publicationStatus || item.publicationStatus === filter.publicationStatus)
+    && (!filter.exam || String(item.exam) === String(filter.exam))
+    && (!filter.$or || filter.$or.some((clause) => String(clause.exam ?? '') === String(item.exam ?? '') && String(clause.academicSemester ?? '') === String(item.academicSemester ?? '')))
+    && (!filter.questionBanks?.$in || filter.questionBanks.$in.some((id) => item.questionBanks.map(String).includes(String(id)))))); }
 }
 
 class FakeProductModel {
@@ -110,11 +124,21 @@ class FakeTopicModel {
 }
 
 class FakeSubjectModel {
+  static findOne(filter = {}) { return new FakeQuery(String(filter._id) === subjectId && filter.publicationStatus === 'published' ? { _id: subjectId, exam: examId } : null); }
   static find(filter = {}) {
     const ids = filter._id?.$in?.map(String) ?? [];
-    return new FakeQuery(ids.includes(subjectId) ? [{ _id: subjectId, name: 'Biology' }] : []);
+    const examIds = filter.exam?.$in?.map(String) ?? [];
+    return new FakeQuery(ids.includes(subjectId) || examIds.includes(examId) ? [{ _id: subjectId, name: 'Biology', exam: examId }] : []);
   }
 }
+
+class FakeExamModel {
+  static find(filter = {}) { return new FakeQuery(filter.publicationStatus === 'published' ? [{ _id: examId }] : []); }
+  static findOne(filter = {}) { return new FakeQuery(String(filter._id) === examId && filter.publicationStatus === 'published' ? { _id: examId } : null); }
+}
+
+class FakeAcademicProgramModel { static find() { return new FakeQuery([]); } }
+class FakeAcademicSemesterModel { static find() { return new FakeQuery([]); } }
 
 class FakeChapterModel {
   static find(filter = {}) {
@@ -205,6 +229,9 @@ beforeEach(async () => {
     ProductAccessRevocationModel: FakeProductAccessRevocationModel,
     OrderModel: FakeOrderModel,
     TestAttemptModel: FakeTestAttemptModel,
+    ExamModel: FakeExamModel,
+    AcademicProgramModel: FakeAcademicProgramModel,
+    AcademicSemesterModel: FakeAcademicSemesterModel,
     TopicModel: FakeTopicModel,
     SubjectModel: FakeSubjectModel,
     ChapterModel: FakeChapterModel,
@@ -401,6 +428,19 @@ test('paid mock tests reject students without active purchased access', async ()
   const submitted = await request(`/api/student/practice/attempts/${allowed.payload.attempt.id}/submit`, { method: 'POST', cookie, body: {} });
   assert.equal(submitted.response.status, 200);
   assert.equal(submitted.payload.attempt.questions[0].review, undefined);
+});
+
+test('mock-test filters restrict results to the selected published subject question banks', async () => {
+  const cookie = await register('Semester Filter Student', 'semester-filter@example.com');
+  const filtered = await request(`/api/student/practice/mock-tests?examId=${examId}&subjectId=${subjectId}`, { cookie });
+  assert.equal(filtered.response.status, 200);
+  assert.deepEqual(filtered.payload.items.map((item) => item.id), [mockTestId, paidProductId]);
+  assert.equal(filtered.payload.items.some((item) => item.id === otherMockTestId), false);
+
+  const withoutExam = await request(`/api/student/practice/mock-tests?subjectId=${subjectId}`, { cookie });
+  assert.equal(withoutExam.response.status, 400);
+  const invalid = await request('/api/student/practice/mock-tests?examId=invalid', { cookie });
+  assert.equal(invalid.response.status, 400);
 });
 
 test('full refund blocks paid mock-test start, resume, answer, review, and submit while entitlement is stale-active', async () => {

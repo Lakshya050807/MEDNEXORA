@@ -12,6 +12,7 @@ import PracticePage from '../pages/PracticePage.jsx';
 import CourseCatalogPage from '../pages/CourseCatalogPage.jsx';
 import CourseDetailPage from '../pages/CourseDetailPage.jsx';
 import CourseLearningPage from '../pages/CourseLearningPage.jsx';
+import NursingSemesterPage from '../pages/NursingSemesterPage.jsx';
 import FlagshipCourseOverviewPage from '../pages/FlagshipCourseOverviewPage.jsx';
 import MyCoursesPage from '../pages/MyCoursesPage.jsx';
 import CartPage from '../pages/CartPage.jsx';
@@ -64,6 +65,8 @@ export default function AppRoutes() {
   }
   if (path === '/study-material') return <StudyMaterialPage />;
   if (path === '/target-exams') return <TargetExamsPage />;
+  const academicSemesterPath = path.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/semester-(\d+)$/u);
+  if (academicSemesterPath) return <NursingSemesterPage programSlug={academicSemesterPath[1]} semesterNumber={Number(academicSemesterPath[2])} />;
   if (path === '/products' || path.startsWith('/products/')) {
     const encodedId = path.startsWith('/products/') ? path.slice('/products/'.length) : '';
     let productId = null;

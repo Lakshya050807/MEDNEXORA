@@ -1329,6 +1329,18 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
 .learning-lesson-details .eyebrow { margin: 0 0 5px; color: var(--teal-dark); font-size: 8px; }
 .learning-lesson-details h2 { margin: 0 0 8px; color: var(--navy); font-size: 18px; }
 .learning-lesson-details > p:not(.eyebrow) { color: var(--muted); font-size: 10px; line-height: 1.6; }
+.learning-material-list { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e8eef0; }
+.learning-material-list h3 { margin: 0 0 8px; color: var(--navy); font-size: 12px; }
+.learning-material-list ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.learning-material-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid #e5ecef; border-radius: 8px; background: #fbfcfc; }
+.learning-material-list li > span { display: grid; min-width: 0; gap: 4px; }
+.learning-material-list strong { color: var(--navy); font-size: 10px; }
+.learning-material-list small { color: #8491a0; font-size: 8px; }
+.learning-material-list a { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; color: var(--teal-dark); font-size: 9px; font-weight: 750; }
+.learning-text-content { box-sizing: border-box; min-height: 325px; max-height: 70vh; overflow: auto; padding: 28px clamp(20px, 5vw, 56px); color: #24332f; background: #fff; }
+.learning-text-content .eyebrow { margin: 0 0 8px; color: var(--teal-dark); font-size: 9px; }
+.learning-text-content h2 { margin: 0 0 20px; color: var(--navy); font-size: clamp(19px, 3vw, 25px); }
+.learning-text-content > div { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.8; }
 .learning-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 13px; }
 .lesson-complete-label { display: inline-flex; align-items: center; gap: 6px; color: #30755d; font-size: 10px; font-weight: 700; }
 .progress-save-message, .progress-save-error { font-size: 9px; }
@@ -1389,6 +1401,7 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
   .course-learning-layout { grid-template-columns: 1fr; }
   .learning-outline-panel { grid-row: 2; max-height: 500px; }
   .learning-player-placeholder { min-height: 210px; }
+  .learning-text-content { min-height: 210px; max-height: 65vh; padding: 22px 18px; }
 }
 @media (max-width: 420px) {
   .course-module-card li { gap: 7px; padding: 10px 8px; }

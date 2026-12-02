@@ -2,6 +2,8 @@ import express from 'express';
 import session from 'express-session';
 import User from './models/User.js';
 import Exam from './models/Exam.js';
+import AcademicProgram from './models/AcademicProgram.js';
+import AcademicSemester from './models/AcademicSemester.js';
 import Subject from './models/Subject.js';
 import Topic from './models/Topic.js';
 import Chapter from './models/Chapter.js';
@@ -37,6 +39,8 @@ export function createApp({
   sessionStore,
   UserModel = User,
   ExamModel = Exam,
+  AcademicProgramModel: providedAcademicProgramModel,
+  AcademicSemesterModel: providedAcademicSemesterModel,
   SubjectModel = Subject,
   TopicModel = Topic,
   ChapterModel = Chapter,
@@ -84,6 +88,8 @@ export function createApp({
   },
   paymentGateway,
 } = {}) {
+  const AcademicProgramModel = providedAcademicProgramModel ?? (ExamModel === Exam ? AcademicProgram : undefined);
+  const AcademicSemesterModel = providedAcademicSemesterModel ?? (ExamModel === Exam ? AcademicSemester : undefined);
   if (!sessionStore && env.nodeEnv === 'test') sessionStore = new session.MemoryStore();
   if (!sessionStore) throw new Error('A persistent session store is required outside tests.');
   const effectiveEmailProvider = registrationEmailProvider ?? passwordResetEmailProvider ?? createResendEmailProvider({
@@ -172,12 +178,12 @@ export function createApp({
     passwordResetNow,
     backgroundTaskScheduler,
   }));
-  const practiceModels = { UserModel, QuestionBankModel, MockTestModel, ProductModel, PurchasedAccessModel, OrderModel, ProductAccessRevocationModel, TestAttemptModel, ExamModel, SubjectModel, TopicModel, ChapterModel };
+  const practiceModels = { UserModel, QuestionBankModel, MockTestModel, ProductModel, PurchasedAccessModel, OrderModel, ProductAccessRevocationModel, TestAttemptModel, ExamModel, AcademicProgramModel, AcademicSemesterModel, SubjectModel, TopicModel, ChapterModel };
   app.use('/api/student/practice', (_request, response, next) => {
     response.set('Cache-Control', 'no-store');
     next();
   }, studentSession, createPracticeRoutes(practiceModels));
-  const courseModels = { CourseModel, ProductModel, ExamModel, CourseProgressModel, PurchasedAccessModel, OrderModel, ProductAccessRevocationModel };
+  const courseModels = { CourseModel, ProductModel, ExamModel, AcademicProgramModel, AcademicSemesterModel, SubjectModel, CourseProgressModel, PurchasedAccessModel, OrderModel, ProductAccessRevocationModel };
   app.use('/api/student/courses', (_request, response, next) => {
     response.set('Cache-Control', 'no-store');
     next();
@@ -209,6 +215,10 @@ export function createApp({
     UserModel,
     OrderModel,
     ProductModel,
+    CourseModel,
+    SubjectModel,
+    AcademicProgramModel,
+    AcademicSemesterModel,
     PurchasedAccessModel,
     WebhookEventModel,
     RefundModel,
@@ -217,7 +227,7 @@ export function createApp({
     paidPurchasesEnabled: launchConfig.paidPurchasesEnabled === true,
     gateway: paymentGateway ?? createRazorpayGateway({ keyId: paymentConfig.keyId, keySecret: paymentConfig.keySecret }),
   }));
-  const catalogueModels = { ProductModel, ExamModel, SubjectModel, ChapterModel, TopicModel, CourseModel, QuestionBankModel, MockTestModel, TestAttemptModel };
+  const catalogueModels = { ProductModel, ExamModel, AcademicProgramModel, AcademicSemesterModel, SubjectModel, ChapterModel, TopicModel, CourseModel, QuestionBankModel, MockTestModel, TestAttemptModel };
   app.use('/api/courses', createCourseRoutes(courseModels));
   app.use('/api', createCatalogRoutes(catalogueModels));
   app.use('/api/admin', (_request, response, next) => {

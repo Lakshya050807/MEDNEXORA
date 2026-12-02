@@ -22,6 +22,8 @@ const freeCourseId = '507f1f77bcf86cd799439205';
 const freeProductId = '507f1f77bcf86cd799439206';
 const draftCourseId = '507f1f77bcf86cd799439207';
 const draftProductId = '507f1f77bcf86cd799439208';
+const lessonPdfId = '507f1f77bcf86cd799439209';
+const draftLessonPdfId = '507f1f77bcf86cd799439210';
 const lessonOneId = '507f1f77bcf86cd799439211';
 const lessonTwoId = '507f1f77bcf86cd799439212';
 const freeLessonId = '507f1f77bcf86cd799439213';
@@ -46,17 +48,19 @@ class FakeQuery {
 const exam = { _id: examId, name: 'B.Sc. Nursing Entrance Examination', region: '', publicationStatus: 'published' };
 const subject = { _id: subjectId, name: 'Biology', exam: examId, publicationStatus: 'published' };
 const products = [
-  { _id: paidProductId, title: 'Biology recorded course', slug: 'biology-course', description: 'A configured entrance preparation course.', resourceType: 'video-course', publicationStatus: 'published', pricePaise: 120000, discountPaise: 20000, currentPricePaise: 100000, thumbnailUrl: '', contentUrl: 'private://paid.pdf' },
-  { _id: freeProductId, title: 'Free chemistry crash course', slug: 'free-chemistry', description: 'A free configured crash course.', resourceType: 'crash-course', publicationStatus: 'published', pricePaise: 0, discountPaise: 0, currentPricePaise: 0, thumbnailUrl: '' },
+  { _id: paidProductId, title: 'Biology recorded course', slug: 'biology-course', description: 'A configured entrance preparation course.', resourceType: 'video-course', exam: examId, academicSemester: null, publicationStatus: 'published', pricePaise: 120000, discountPaise: 20000, currentPricePaise: 100000, thumbnailUrl: '', contentUrl: 'private://paid.pdf' },
+  { _id: freeProductId, title: 'Free chemistry crash course', slug: 'free-chemistry', description: 'A free configured crash course.', resourceType: 'crash-course', exam: examId, academicSemester: null, publicationStatus: 'published', pricePaise: 0, discountPaise: 0, currentPricePaise: 0, thumbnailUrl: '' },
   { _id: draftProductId, title: 'B.Sc. Nursing Entrance Preparation', slug: 'bsc-nursing-entrance-preparation', description: 'A structured learning programme covering Physics, Chemistry and Biology to help students prepare for B.Sc. Nursing entrance examinations.', resourceType: 'video-course', publicationStatus: 'draft', pricePaise: null, contentUrl: 'private://draft-content-must-not-leak.pdf' },
+  { _id: lessonPdfId, title: 'Biology lesson notes', slug: 'biology-lesson-notes', description: 'A private PDF linked to the course lesson.', resourceType: 'notes', publicationStatus: 'published', currentPricePaise: 2500, course: paidCourseId, exam: examId, subject: { _id: subjectId, name: 'Biology', exam: examId, publicationStatus: 'published' }, contentUrl: 'private://lesson-notes.pdf' },
+  { _id: draftLessonPdfId, title: 'Draft Biology lesson notes', slug: 'draft-biology-lesson-notes', description: 'An unpublished private PDF linked to the course lesson.', resourceType: 'notes', publicationStatus: 'draft', currentPricePaise: 2500, course: paidCourseId, exam: examId, subject: { _id: subjectId, name: 'Biology', exam: examId, publicationStatus: 'published' }, contentUrl: 'private://draft-lesson-notes.pdf' },
 ];
 const courses = [
   {
     _id: paidCourseId, product: products[0], exam, subjects: [subject, { _id: '507f1f77bcf86cd799439242', name: 'Unpublished subject', exam: examId, publicationStatus: 'draft' }], courseType: 'video-course', category: 'Government Competitive Exam Preparation', targetAudience: 'Configured test audience.', durationMinutes: 90, lessonCount: 2,
     outline: ['Original configured course outline'], publicationStatus: 'published', createdAt: new Date('2026-10-01T00:00:00Z'), updatedAt: new Date('2026-10-02T00:00:00Z'),
     modules: [{ _id: '507f1f77bcf86cd799439221', title: 'Biology foundations', subject, chapter: { _id: '507f1f77bcf86cd799439231', name: 'Published foundations', slug: 'published-foundations', exam: examId, subject, publicationStatus: 'published' }, sortOrder: 0, lessons: [
-      { _id: lessonOneId, title: 'Free example preview', description: 'Sample lesson.', durationMinutes: 10, videoProvider: 'youtube', videoAssetId: 'dQw4w9WgXcQ', isPreview: true, sortOrder: 0, topic: { _id: '507f1f77bcf86cd799439251', name: 'Published topic', slug: 'published-topic', exam: examId, subject: subjectId, chapter: '507f1f77bcf86cd799439231', publicationStatus: 'published' } },
-      { _id: lessonTwoId, title: 'Paid lesson', description: '', durationMinutes: 20, videoProvider: 'youtube', videoAssetId: 'jNQXAC9IVRw', isPreview: false, sortOrder: 1 },
+      { _id: lessonOneId, title: 'Free example preview', description: 'Sample lesson.', contentText: 'Authorized lesson notes stay private from catalogue responses.', durationMinutes: 10, videoProvider: 'youtube', videoAssetId: 'dQw4w9WgXcQ', isPreview: true, sortOrder: 0, topic: { _id: '507f1f77bcf86cd799439251', name: 'Published topic', slug: 'published-topic', exam: examId, subject: subjectId, chapter: '507f1f77bcf86cd799439231', publicationStatus: 'published' } },
+      { _id: lessonTwoId, title: 'Paid lesson', description: '', contentText: 'This protected material is only for verified course owners.', durationMinutes: 20, videoProvider: 'youtube', videoAssetId: 'jNQXAC9IVRw', isPreview: false, sortOrder: 1, studyMaterials: [lessonPdfId, draftLessonPdfId] },
       { _id: '507f1f77bcf86cd799439252', title: 'Draft lesson', publicationStatus: 'draft', sortOrder: 2 },
       { _id: '507f1f77bcf86cd799439253', title: 'Lesson under unpublished topic', publicationStatus: 'published', sortOrder: 3, topic: { _id: '507f1f77bcf86cd799439254', name: 'Private topic', slug: 'private-topic', exam: examId, subject: subjectId, chapter: '507f1f77bcf86cd799439231', publicationStatus: 'draft' } },
     ] },
@@ -67,7 +71,7 @@ const courses = [
     _id: freeCourseId, product: products[1], exam, subjects: [subject], courseType: 'crash-course', durationMinutes: 30, lessonCount: 1,
     outline: [], publicationStatus: 'published', createdAt: new Date('2026-10-03T00:00:00Z'), updatedAt: new Date('2026-10-03T00:00:00Z'),
     modules: [{ _id: '507f1f77bcf86cd799439222', title: 'Chemistry sample module', subject, sortOrder: 0, lessons: [
-      { _id: freeLessonId, title: 'Free lesson', description: '', durationMinutes: 30, videoProvider: 'vimeo', videoAssetId: '76979871', isPreview: false, sortOrder: 0 },
+      { _id: freeLessonId, title: 'Free lesson', description: '', contentText: 'A free learner-facing lesson text.', durationMinutes: 30, videoProvider: 'vimeo', videoAssetId: '76979871', isPreview: false, sortOrder: 0 },
     ] }],
   },
   {
@@ -87,6 +91,7 @@ let paidOrders;
 let paidOrderCounter;
 let savedProgress;
 let nextUserId;
+let academicDashboardFixture;
 let server;
 let baseUrl;
 
@@ -112,9 +117,14 @@ class FakeProductModel {
     return new FakeQuery(products.find((item) => Object.entries(filter).every(([key, value]) => String(item[key]) === String(value))) ?? null);
   }
   static find(filter = {}) {
-    const rows = products.filter((item) => (!filter.publicationStatus || item.publicationStatus === filter.publicationStatus)
+    const candidateProducts = academicDashboardFixture
+      ? [...products, academicDashboardFixture.product, ...(academicDashboardFixture.materials ?? [])]
+      : products;
+    const rows = candidateProducts.filter((item) => (!filter.publicationStatus || item.publicationStatus === filter.publicationStatus)
       && (!filter.resourceType || filter.resourceType.$in?.includes(item.resourceType))
       && (!Object.hasOwn(filter, 'currentPricePaise') || item.currentPricePaise === filter.currentPricePaise)
+      && (!filter.course || String(item.course?._id ?? item.course) === String(filter.course?._id ?? filter.course))
+      && (!filter.exam || String(item.exam?._id ?? item.exam) === String(filter.exam?._id ?? filter.exam))
       && (!filter._id || filter._id.$in?.some((id) => String(id) === String(item._id))));
     return new FakeQuery(rows);
   }
@@ -132,10 +142,10 @@ function matchCourse(course, filter = {}) {
 }
 
 class FakeCourseModel {
-  static find(filter = {}) { return new FakeQuery(courses.filter((course) => matchCourse(course, filter))); }
-  static findOne(filter = {}) { return new FakeQuery(courses.find((course) => matchCourse(course, filter)) ?? null); }
-  static async countDocuments(filter = {}) { return courses.filter((course) => matchCourse(course, filter)).length; }
-  static async distinct(field, filter = {}) { return [...new Set(courses.filter((course) => matchCourse(course, filter)).map((course) => field === 'product' ? course.product._id : course[field]))]; }
+  static find(filter = {}) { return new FakeQuery((academicDashboardFixture ? [...courses, academicDashboardFixture.course] : courses).filter((course) => matchCourse(course, filter))); }
+  static findOne(filter = {}) { return new FakeQuery((academicDashboardFixture ? [...courses, academicDashboardFixture.course] : courses).find((course) => matchCourse(course, filter)) ?? null); }
+  static async countDocuments(filter = {}) { return (academicDashboardFixture ? [...courses, academicDashboardFixture.course] : courses).filter((course) => matchCourse(course, filter)).length; }
+  static async distinct(field, filter = {}) { return [...new Set((academicDashboardFixture ? [...courses, academicDashboardFixture.course] : courses).filter((course) => matchCourse(course, filter)).map((course) => field === 'product' ? course.product._id : course[field]))]; }
 }
 
 class FakePurchasedAccessModel {
@@ -200,6 +210,7 @@ beforeEach(async () => {
   paidOrderCounter = 1;
   savedProgress = [];
   nextUserId = 1;
+  academicDashboardFixture = null;
   const app = createApp({
     ...registrationTestAppOptions(),
     sessionStore: new session.MemoryStore(),
@@ -258,6 +269,9 @@ test('public courses list and detail return published course data without privat
   assert.equal(serialized.includes('dQw4w9WgXcQ'), false);
   assert.equal(serialized.includes('private://paid.pdf'), false);
   assert.equal(serialized.includes('videoAssetId'), false);
+  assert.equal(serialized.includes('studyMaterials'), false, 'private lesson-resource references are omitted from public course data');
+  assert.equal(serialized.includes('Authorized lesson notes stay private from catalogue responses.'), false);
+  assert.equal(serialized.includes('This protected material is only for verified course owners.'), false);
   const priceAscending = await request('/api/courses?sort=price-asc&limit=1');
   assert.equal(priceAscending.payload.items[0].id, freeCourseId);
   assert.equal(priceAscending.payload.pagination.total, 2);
@@ -275,6 +289,60 @@ test('lesson topic mapping is optional and embedded lesson IDs remain enabled fo
   const legacyLesson = legacyCourse.modules[0].lessons[0];
   assert.ok(legacyLesson._id);
   assert.equal(legacyLesson.topic, undefined);
+  assert.equal(legacyLesson.contentText, '');
+  assert.deepEqual(legacyLesson.studyMaterials, [], 'older lessons remain compatible with the optional resource-reference array');
+
+  const oversizedLesson = new Course({ product: paidProductId, exam: examId, courseType: 'video-course', modules: [{ title: 'Module', lessons: [{ title: 'Lesson with oversized content', contentText: 'x'.repeat(50001) }] }] });
+  await assert.rejects(oversizedLesson.validate(), /contentText/u);
+});
+
+test('lesson text is delivered no-store only to authenticated students with verified course access', async () => {
+  const anonymous = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/content`);
+  assert.equal(anonymous.response.status, 401);
+
+  const cookie = await register('lesson-text-access@example.com');
+  const denied = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/content`, { cookie });
+  assert.equal(denied.response.status, 403);
+
+  const studentId = usersByEmail.get('lesson-text-access@example.com')._id;
+  const purchase = grantPurchaseAccess(studentId, paidProductId);
+  const allowed = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/content`, { cookie });
+  assert.equal(allowed.response.status, 200);
+  assert.equal(allowed.response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(allowed.payload, { contentText: 'This protected material is only for verified course owners.' });
+  assert.equal(JSON.stringify(allowed.payload).includes('jNQXAC9IVRw'), false);
+
+  grantPurchaseAccess(studentId, lessonPdfId);
+  grantPurchaseAccess(studentId, draftLessonPdfId);
+  const withPdf = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/content`, { cookie });
+  assert.equal(withPdf.response.status, 200);
+  assert.deepEqual(withPdf.payload.materials, [{
+    id: lessonPdfId,
+    title: 'Biology lesson notes',
+    resourceType: 'notes',
+    downloadUrl: `/api/student/resources/${lessonPdfId}/download`,
+  }]);
+  assert.equal(JSON.stringify(withPdf.payload).includes('private://'), false, 'private storage references never leave the backend');
+  assert.equal(JSON.stringify(withPdf.payload).includes('Draft Biology lesson notes'), false, 'unpublished linked resources stay hidden even if stale access exists');
+
+  products.find((product) => product._id === lessonPdfId).subject.publicationStatus = 'draft';
+  const unpublishedSubjectResource = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/content`, { cookie });
+  assert.equal(unpublishedSubjectResource.response.status, 200);
+  assert.deepEqual(unpublishedSubjectResource.payload.materials ?? [], [], 'resources under an unpublished subject are not listed from lesson content');
+
+  purchase.order.status = 'refunded';
+  const afterRefund = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/content`, { cookie });
+  assert.equal(afterRefund.response.status, 403);
+});
+
+test('free lesson text is available to enrolled students and unpublished lesson text remains hidden', async () => {
+  const cookie = await register('free-lesson-text@example.com');
+  const freeText = await request(`/api/student/courses/${freeCourseId}/lessons/${freeLessonId}/content`, { cookie });
+  assert.equal(freeText.response.status, 200);
+  assert.deepEqual(freeText.payload, { contentText: 'A free learner-facing lesson text.' });
+
+  const hiddenDraft = await request(`/api/student/courses/${paidCourseId}/lessons/507f1f77bcf86cd799439252/content`, { cookie });
+  assert.equal(hiddenDraft.response.status, 404);
 });
 
 test('legacy lessons without topics remain visible while unpublished mapped lessons cannot be opened', async () => {
@@ -398,9 +466,11 @@ test('a fully refunded order cannot authorize course content while its entitleme
   const progress = await request(`/api/student/courses/${paidCourseId}/progress`, { cookie });
   const playback = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/playback`, { cookie });
   const completion = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/complete`, { method: 'POST', cookie, body: {} });
+  const lessonText = await request(`/api/student/courses/${paidCourseId}/lessons/${lessonTwoId}/content`, { cookie });
   assert.equal(progress.response.status, 403);
   assert.equal(playback.response.status, 403);
   assert.equal(completion.response.status, 403);
+  assert.equal(lessonText.response.status, 403);
 
   const myCourses = await request('/api/student/courses', { cookie });
   assert.equal(myCourses.response.status, 200);
@@ -421,4 +491,132 @@ test('free course video plays only with a valid configured provider ID and publi
   assert.equal(saved.payload.progress.percent, 100);
   const savedSchema = CourseProgress.schema;
   assert.ok(savedSchema.indexes().some(([keys, options]) => keys.student === 1 && keys.course === 1 && options.unique === true));
+});
+
+test('student dashboard omits a published academic course when any mapped subject is unpublished', async () => {
+  const semesterId = '507f1f77bcf86cd799439271';
+  const programId = '507f1f77bcf86cd799439272';
+  const subjectId = '507f1f77bcf86cd799439273';
+  const courseId = '507f1f77bcf86cd799439274';
+  const productId = '507f1f77bcf86cd799439275';
+  const academicSemester = {
+    _id: semesterId,
+    name: 'Semester One',
+    semesterNumber: 1,
+    publicationStatus: 'published',
+    academicProgram: { _id: programId, publicationStatus: 'published', name: 'Configured programme', slug: 'configured-programme' },
+  };
+  const product = {
+    _id: productId,
+    title: 'Configured academic course',
+    slug: 'configured-academic-course',
+    resourceType: 'video-course',
+    publicationStatus: 'published',
+    currentPricePaise: 0,
+    academicSemester: semesterId,
+    exam: null,
+  };
+  const subject = { _id: subjectId, name: 'Unpublished subject', publicationStatus: 'draft', academicSemester: semesterId, exam: null };
+  const course = {
+    _id: courseId,
+    product,
+    exam: null,
+    academicSemester,
+    subjects: [subject],
+    courseType: 'video-course',
+    publicationStatus: 'published',
+    modules: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  academicDashboardFixture = { product, course };
+  const cookie = await register('unpublished-academic-subject@example.com');
+  const dashboard = await request('/api/student/courses', { cookie });
+  assert.equal(dashboard.response.status, 200);
+  assert.equal(dashboard.payload.items.some((item) => item.id === courseId), false);
+});
+
+test('direct academic course detail and lesson content fail closed for missing or mismatched parents', async () => {
+  const semesterId = '507f1f77bcf86cd799439281';
+  const programId = '507f1f77bcf86cd799439282';
+  const subjectId = '507f1f77bcf86cd799439283';
+  const courseId = '507f1f77bcf86cd799439284';
+  const productId = '507f1f77bcf86cd799439285';
+  const lessonId = '507f1f77bcf86cd799439286';
+  const materialId = '507f1f77bcf86cd799439289';
+  const semester = {
+    _id: semesterId,
+    name: 'Configured semester',
+    semesterNumber: 1,
+    publicationStatus: 'published',
+    academicProgram: { _id: programId, name: 'Configured programme', slug: 'configured-programme', publicationStatus: 'published' },
+  };
+  const mappedSubject = { _id: subjectId, name: 'Configured subject', publicationStatus: 'published', academicSemester: semesterId, exam: null };
+  const product = { _id: productId, title: 'Configured academic course', resourceType: 'video-course', publicationStatus: 'published', currentPricePaise: 0, academicSemester: semesterId, exam: null };
+  const materialSubject = { ...mappedSubject };
+  const material = { _id: materialId, title: 'Configured academic notes', resourceType: 'notes', publicationStatus: 'published', course: courseId, academicSemester: semesterId, subject: materialSubject, exam: null, contentUrl: 'private://academic-notes.pdf' };
+  const course = {
+    _id: courseId,
+    product,
+    exam: null,
+    academicSemester: semester,
+    subjects: [mappedSubject],
+    courseType: 'video-course',
+    publicationStatus: 'published',
+    modules: [{ _id: '507f1f77bcf86cd799439287', title: 'Configured module', subject: mappedSubject, lessons: [{ _id: lessonId, title: 'Configured lesson', publicationStatus: 'published', contentText: 'Protected academic lesson text.', studyMaterials: [materialId] }] }],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  academicDashboardFixture = { product, course, materials: [material] };
+  const cookie = await register('academic-direct-access@example.com');
+  const studentId = usersByEmail.get('academic-direct-access@example.com')._id;
+  grantPurchaseAccess(studentId, materialId);
+  const publicDetail = await request(`/api/courses/${courseId}`);
+  const protectedContent = await request(`/api/student/courses/${courseId}/lessons/${lessonId}/content`, { cookie });
+  assert.equal(publicDetail.response.status, 200);
+  assert.equal(protectedContent.response.status, 200);
+  assert.equal(protectedContent.payload.contentText, 'Protected academic lesson text.');
+  assert.deepEqual(protectedContent.payload.materials, [{
+    id: materialId,
+    title: 'Configured academic notes',
+    resourceType: 'notes',
+    downloadUrl: `/api/student/resources/${materialId}/download`,
+  }]);
+  const myCourses = await request('/api/student/courses', { cookie });
+  assert.equal(myCourses.payload.items.some((item) => item.id === courseId), true);
+
+  semester.academicProgram.publicationStatus = 'draft';
+  assert.equal((await request(`/api/courses/${courseId}`)).response.status, 404);
+  assert.equal((await request(`/api/student/courses/${courseId}/lessons/${lessonId}/content`, { cookie })).response.status, 404);
+  assert.equal((await request('/api/student/courses', { cookie })).payload.items.some((item) => item.id === courseId), false);
+
+  semester.academicProgram.publicationStatus = 'published';
+  semester.publicationStatus = 'draft';
+  assert.equal((await request(`/api/courses/${courseId}`)).response.status, 404);
+  assert.equal((await request(`/api/student/courses/${courseId}/lessons/${lessonId}/content`, { cookie })).response.status, 404);
+
+  semester.publicationStatus = 'published';
+  product.exam = examId;
+  assert.equal((await request(`/api/courses/${courseId}`)).response.status, 404);
+  assert.equal((await request(`/api/student/courses/${courseId}/lessons/${lessonId}/content`, { cookie })).response.status, 404);
+
+  product.exam = null;
+  mappedSubject.academicSemester = '507f1f77bcf86cd799439288';
+  assert.equal((await request(`/api/courses/${courseId}`)).response.status, 404);
+  assert.equal((await request(`/api/student/courses/${courseId}/lessons/${lessonId}/content`, { cookie })).response.status, 404);
+
+  mappedSubject.academicSemester = semesterId;
+  mappedSubject.exam = examId;
+  assert.equal((await request(`/api/courses/${courseId}`)).response.status, 404);
+  assert.equal((await request(`/api/student/courses/${courseId}/lessons/${lessonId}/content`, { cookie })).response.status, 404);
+
+  mappedSubject.exam = null;
+  materialSubject.publicationStatus = 'draft';
+  const unpublishedLinkedMaterial = await request(`/api/student/courses/${courseId}/lessons/${lessonId}/content`, { cookie });
+  assert.equal(unpublishedLinkedMaterial.response.status, 200);
+  assert.deepEqual(unpublishedLinkedMaterial.payload.materials ?? [], []);
+  materialSubject.publicationStatus = 'published';
+  course.subjects = [];
+  assert.equal((await request(`/api/courses/${courseId}`)).response.status, 404);
+  assert.equal((await request(`/api/student/courses/${courseId}/lessons/${lessonId}/content`, { cookie })).response.status, 404);
 });

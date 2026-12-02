@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../Icon.jsx';
 import { adminApi } from '../../services/adminApi.js';
+import CourseLessonEditor from './CourseLessonEditor.jsx';
 
 const subjectSlots = [
   { slug: 'physics', label: 'Physics' },
@@ -105,6 +106,7 @@ export default function AdminCurriculumPanel({ exams = [], subjects = [], chapte
   const [editor, setEditor] = useState(null);
   const [saving, setSaving] = useState(false);
   const [savingLessonId, setSavingLessonId] = useState('');
+  const [lessonEditor, setLessonEditor] = useState(null);
   const [publishingKey, setPublishingKey] = useState('');
   const [mappingSelections, setMappingSelections] = useState({});
   const [error, setError] = useState('');
@@ -131,6 +133,11 @@ export default function AdminCurriculumPanel({ exams = [], subjects = [], chapte
   const course = courseOverride ?? configuredCourse;
   const courseId = idOf(course);
   const examId = idOf(course?.exam);
+  const lessonStudyMaterials = useMemo(() => products.filter((product) => (
+    idOf(product.course) === courseId
+    && idOf(product.exam) === examId
+    && ['notes', 'practice-paper', 'previous-year-paper'].includes(product.resourceType)
+  )), [products, courseId, examId]);
   const courseExam = exams.find((exam) => idOf(exam) === examId);
   const courseSubjectIds = useMemo(() => new Set((course?.subjects ?? []).map(idOf)), [course]);
   const courseSubjects = useMemo(() => adminSubjects.filter((subject) => courseSubjectIds.has(idOf(subject)) && idOf(subject.exam) === examId), [adminSubjects, courseSubjectIds, examId]);
@@ -210,6 +217,55 @@ export default function AdminCurriculumPanel({ exams = [], subjects = [], chapte
       onSaved?.();
     } catch (requestError) { setError(requestError.message || 'The lesson topic mapping could not be saved.'); }
     finally { setSavingLessonId(''); }
+  };
+
+  const persistCourseModules = async (modules, busyId, successMessage) => {
+    if (!courseId) return;
+    setSavingLessonId(busyId);
+    setError(''); setNotice('');
+    try {
+      const response = await adminApi.update('courses', courseId, { modules });
+      if (response.course) setCourseOverride(response.course);
+      setNotice(successMessage);
+      onSaved?.();
+      return true;
+    } catch (requestError) {
+      setError(requestError.message || 'The lesson could not be saved.');
+      return false;
+    } finally { setSavingLessonId(''); }
+  };
+
+  const saveLesson = async (module, lessonPayload) => {
+    const moduleId = idOf(module);
+    const requestedLessonId = idOf(lessonPayload._id ?? lessonPayload.id);
+    const modules = (course.modules ?? []).map((item) => ({
+      ...item,
+      subject: idOf(item.subject) || null,
+      chapter: idOf(item.chapter) || null,
+      lessons: (item.lessons ?? []).map((lesson) => (
+        idOf(item) === moduleId && requestedLessonId && idOf(lesson) === requestedLessonId
+          ? { ...lesson, ...lessonPayload, _id: lesson._id ?? lesson.id }
+          : lesson
+      )).concat(idOf(item) === moduleId && !requestedLessonId ? [lessonPayload] : []),
+    }));
+    const saved = await persistCourseModules(modules, `lesson:${moduleId}`, lessonPayload._id ? 'Lesson changes saved.' : 'Lesson created as configured.');
+    if (saved) setLessonEditor(null);
+  };
+
+  const reorderLesson = async (module, index, direction) => {
+    const moduleId = idOf(module);
+    const lessons = [...(module.lessons ?? [])];
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= lessons.length) return;
+    [lessons[index], lessons[nextIndex]] = [lessons[nextIndex], lessons[index]];
+    const orderedLessons = lessons.map((lesson, sortOrder) => ({ ...lesson, _id: lesson._id ?? lesson.id, sortOrder }));
+    const modules = (course.modules ?? []).map((item) => ({
+      ...item,
+      subject: idOf(item.subject) || null,
+      chapter: idOf(item.chapter) || null,
+      lessons: idOf(item) === moduleId ? orderedLessons : item.lessons,
+    }));
+    await persistCourseModules(modules, `lesson-order:${moduleId}`, 'Lesson order saved.');
   };
 
   const getLessonSelection = (lesson) => Object.hasOwn(mappingSelections, idOf(lesson)) ? mappingSelections[idOf(lesson)] : idOf(lesson.topic);
@@ -293,8 +349,9 @@ export default function AdminCurriculumPanel({ exams = [], subjects = [], chapte
           const moduleSubject = subjects.find((subject) => idOf(subject) === moduleSubjectId);
           const moduleChapter = courseChapters.find((chapter) => idOf(chapter) === moduleChapterId);
           const eligibleTopics = courseTopics.filter((topic) => idOf(topic.subject) === moduleSubjectId && idOf(topic.chapter) === moduleChapterId);
-          return <section className="curriculum-module" key={idOf(module) || `${module.title}-${moduleIndex}`}><header><div><h4>{module.title}</h4><p>{moduleSubject?.name || 'Subject not mapped'}{moduleChapter ? ` · ${moduleChapter.name}` : ' · Chapter not mapped'}</p></div><span>{(module.lessons ?? []).length} lessons</span></header>
-            {(module.lessons ?? []).length ? <div className="curriculum-lesson-list">{module.lessons.map((lesson) => {
+          return <section className="curriculum-module" key={idOf(module) || `${module.title}-${moduleIndex}`}><header><div><h4>{module.title}</h4><p>{moduleSubject?.name || 'Subject not mapped'}{moduleChapter ? ` · ${moduleChapter.name}` : ' · Chapter not mapped'}</p></div><span>{(module.lessons ?? []).length} lessons</span><button type="button" className="admin-primary-button" disabled={!moduleSubjectId || !moduleChapterId || Boolean(savingLessonId)} onClick={() => setLessonEditor({ moduleId: idOf(module), module, lesson: null })}>Add lesson</button></header>
+            {lessonEditor?.moduleId === idOf(module) && <CourseLessonEditor key={`${idOf(module)}-${idOf(lessonEditor.lesson) || 'new'}`} lesson={lessonEditor.lesson} topics={eligibleTopics} studyMaterials={lessonStudyMaterials} initialOrder={(module.lessons ?? []).length} saving={savingLessonId === `lesson:${idOf(module)}`} onCancel={() => setLessonEditor(null)} onSave={(payload) => void saveLesson(module, payload)} />}
+            {(module.lessons ?? []).length ? <div className="curriculum-lesson-list">{module.lessons.map((lesson, index) => {
               const lessonId = idOf(lesson);
               const selectedTopicId = getLessonSelection(lesson);
               const currentTopic = courseTopics.find((topic) => idOf(topic) === selectedTopicId);
@@ -303,7 +360,7 @@ export default function AdminCurriculumPanel({ exams = [], subjects = [], chapte
                 : eligibleTopics;
               const mappingOptions = currentTopic && !options.some((topic) => idOf(topic) === selectedTopicId) ? [...options, currentTopic] : options;
               const canMap = Boolean(moduleSubjectId && moduleChapterId && activeSubjectIds.has(moduleSubjectId));
-              return <div className="curriculum-lesson-row" key={lessonId || lesson.title}><div className="curriculum-lesson-info"><strong>{lesson.title}</strong><small>{lesson.publicationStatus || 'legacy published'}{currentTopic ? ` · ${currentTopic.name}` : ' · No topic mapping'}</small></div><label className="admin-field curriculum-lesson-select"><span className="sr-only">Topic for {lesson.title}</span><select aria-label={`Topic for ${lesson.title}`} value={selectedTopicId} disabled={!canMap || Boolean(savingLessonId)} onChange={(event) => setMappingSelections((current) => ({ ...current, [lessonId]: event.target.value }))}><option value="">No topic mapping</option>{mappingOptions.map((topic) => <option key={idOf(topic)} value={idOf(topic)}>{topic.name} · {topic.publicationStatus}</option>)}</select></label><button type="button" className="admin-primary-button" disabled={!canMap || Boolean(savingLessonId) || selectedTopicId === idOf(lesson.topic)} onClick={() => void saveLessonTopic(module, moduleIndex, lesson, selectedTopicId)}>{savingLessonId === lessonId ? 'Saving…' : 'Save mapping'}</button>{!canMap && <small className="curriculum-mapping-warning">Choose a configured course subject and chapter in Courses before mapping a lesson.</small>}</div>;
+              return <div className="curriculum-lesson-row" key={lessonId || lesson.title}><div className="curriculum-lesson-info"><strong>{lesson.title}</strong><small>{lesson.publicationStatus || 'legacy published'}{currentTopic ? ` · ${currentTopic.name}` : ' · No topic mapping'}</small><div className="curriculum-record-actions"><button type="button" className="admin-quiet-button" aria-label={`Edit lesson ${lesson.title}`} disabled={Boolean(savingLessonId)} onClick={() => setLessonEditor({ moduleId: idOf(module), module, lesson })}>Edit lesson</button><button type="button" className="admin-quiet-button" aria-label={`Move lesson ${lesson.title} up`} disabled={index === 0 || Boolean(savingLessonId)} onClick={() => void reorderLesson(module, index, -1)}>Move up</button><button type="button" className="admin-quiet-button" aria-label={`Move lesson ${lesson.title} down`} disabled={index === (module.lessons ?? []).length - 1 || Boolean(savingLessonId)} onClick={() => void reorderLesson(module, index, 1)}>Move down</button></div></div><label className="admin-field curriculum-lesson-select"><span className="sr-only">Topic for {lesson.title}</span><select aria-label={`Topic for ${lesson.title}`} value={selectedTopicId} disabled={!canMap || Boolean(savingLessonId)} onChange={(event) => setMappingSelections((current) => ({ ...current, [lessonId]: event.target.value }))}><option value="">No topic mapping</option>{mappingOptions.map((topic) => <option key={idOf(topic)} value={idOf(topic)}>{topic.name} · {topic.publicationStatus}</option>)}</select></label><button type="button" className="admin-primary-button" disabled={!canMap || Boolean(savingLessonId) || selectedTopicId === idOf(lesson.topic)} onClick={() => void saveLessonTopic(module, moduleIndex, lesson, selectedTopicId)}>{savingLessonId === lessonId ? 'Saving…' : 'Save mapping'}</button>{!canMap && <small className="curriculum-mapping-warning">Choose a configured course subject and chapter in Courses before mapping a lesson.</small>}</div>;
             })}</div> : <p className="curriculum-no-topics">No lessons exist in this module. Add lessons from the existing Courses section.</p>}
           </section>;
         })}</div> : <div className="admin-state"><Icon name="play" size={22} /><p>No lessons are configured yet. This editor will not create lessons automatically.</p></div>}
