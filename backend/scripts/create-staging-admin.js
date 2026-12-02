@@ -19,6 +19,7 @@ const approvedTarget = Object.freeze({
   environmentName: 'staging',
   serviceName: 'MEDNEXORA-STAGING-API',
   databaseName: 'mednexora_staging',
+  databaseHostname: 'cluster0.ccfmuuq.mongodb.net',
 });
 
 export function assertStagingAdminTarget(target = {}) {
@@ -48,9 +49,11 @@ export function assertStagingAdminTarget(target = {}) {
   } catch {
     throw new AdminAccountError('The configured Staging database target is invalid.', 'STAGING_DATABASE_INVALID');
   }
-  if (!['mongodb:', 'mongodb+srv:'].includes(parsed.protocol)
-    || !parsed.hostname
-    || databaseName !== approvedTarget.databaseName) {
+  if (parsed.protocol !== 'mongodb+srv:'
+    || parsed.hostname !== approvedTarget.databaseHostname) {
+    throw new AdminAccountError('The configured Staging database host is not approved.', 'STAGING_DATABASE_HOST_MISMATCH');
+  }
+  if (databaseName !== approvedTarget.databaseName) {
     throw new AdminAccountError('The configured database is not the approved MEDNEXORA Staging database.', 'STAGING_DATABASE_MISMATCH');
   }
   return true;

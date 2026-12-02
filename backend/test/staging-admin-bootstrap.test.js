@@ -5,7 +5,7 @@ import { validateAdminAccountInput } from '../scripts/create-admin.js';
 
 const stagingTarget = Object.freeze({
   appEnv: 'staging',
-  mongoUri: 'mongodb+srv://test-user:test-password@staging.example.test/mednexora_staging?retryWrites=true',
+  mongoUri: 'mongodb+srv://test-user:test-password@cluster0.ccfmuuq.mongodb.net/mednexora_staging?retryWrites=true',
   railwayProjectId: '99479a36-f669-461f-ab58-38275adcf2f1',
   railwayEnvironmentId: '72547f66-1e75-438d-a7e8-3e1cb3bda23d',
   railwayServiceId: '4cbd6830-66ae-403c-a53d-8d00239d8d31',
@@ -63,6 +63,32 @@ test('only the exact Railway Staging API target and mednexora_staging database a
   ]) {
     assert.throws(() => assertStagingAdminTarget({ ...stagingTarget, ...override }));
   }
+});
+
+test('approved Atlas SRV hostname is required', () => {
+  assert.equal(assertStagingAdminTarget(stagingTarget), true);
+  assert.throws(
+    () => assertStagingAdminTarget({
+      ...stagingTarget,
+      mongoUri: stagingTarget.mongoUri.replace('cluster0.ccfmuuq.mongodb.net', 'other-cluster.mongodb.net'),
+    }),
+    { code: 'STAGING_DATABASE_HOST_MISMATCH' },
+  );
+});
+
+test('malformed and non-SRV MongoDB URIs are rejected', () => {
+  assert.throws(
+    () => assertStagingAdminTarget({ ...stagingTarget, mongoUri: 'mongodb+srv://[invalid/mednexora_staging' }),
+    { code: 'STAGING_DATABASE_INVALID' },
+  );
+  assert.throws(() => assertStagingAdminTarget({ ...stagingTarget, mongoUri: 'mongodb+srv:///mednexora_staging' }));
+  assert.throws(
+    () => assertStagingAdminTarget({
+      ...stagingTarget,
+      mongoUri: stagingTarget.mongoUri.replace('mongodb+srv://', 'mongodb://'),
+    }),
+    { code: 'STAGING_DATABASE_HOST_MISMATCH' },
+  );
 });
 
 test('wrong or incomplete target is rejected before any database connection', async () => {
