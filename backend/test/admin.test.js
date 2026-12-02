@@ -8,7 +8,8 @@ import { FakeProductAccessRevocationModel, clearFakeProductAccessRevocations } f
 
 process.env.NODE_ENV = 'test';
 process.env.SESSION_SECRET = 'test-session-secret-with-at-least-32-bytes';
-process.env.APP_ORIGIN = 'http://localhost:5173';
+const stagingFrontendOrigin = 'https://mednexora-shk6.vercel.app';
+process.env.APP_ORIGIN = stagingFrontendOrigin;
 
 const [{ createApp }, session, bcrypt] = await Promise.all([
   import('../src/app.js'),
@@ -335,10 +336,11 @@ afterEach(async () => {
   if (privateStorageDir) await rm(privateStorageDir, { recursive: true, force: true });
 });
 
-async function request(path, { method = 'GET', body, cookie } = {}) {
+async function request(path, { method = 'GET', body, cookie, origin = stagingFrontendOrigin, fetchSite } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (method !== 'GET') headers.Origin = 'http://localhost:5173';
+  if (method !== 'GET') headers.Origin = origin;
+  if (fetchSite !== undefined) headers['Sec-Fetch-Site'] = fetchSite;
   if (cookie) headers.Cookie = cookie;
   const response = await fetch(`${baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const contentType = response.headers.get('content-type') ?? '';
@@ -348,7 +350,7 @@ async function request(path, { method = 'GET', body, cookie } = {}) {
 }
 
 async function uploadPdf(content, { cookie, contentType = 'application/pdf' } = {}) {
-  const headers = { 'Content-Type': contentType, Origin: 'http://localhost:5173' };
+  const headers = { 'Content-Type': contentType, Origin: stagingFrontendOrigin };
   if (cookie) headers.Cookie = cookie;
   const response = await fetch(`${baseUrl}/api/admin/uploads/pdf`, { method: 'POST', headers, body: content });
   return { response, payload: await response.json() };
@@ -376,6 +378,18 @@ test('admin login requires a provisioned database role and every admin API check
   assert.equal(profile.response.status, 200);
   assert.equal(profile.payload.user.email, 'admin@example.com');
   assert.equal('passwordHash' in profile.payload.user, false);
+});
+
+test('same-origin Staging Vercel admin login reaches the authentication handler', async () => {
+  const result = await request('/api/admin/login', {
+    method: 'POST',
+    origin: 'https://mednexora-shk6.vercel.app',
+    fetchSite: 'same-origin',
+    body: { username: 'nonexistent-staging-test-account', password: 'nonexistent-staging-test-password' },
+  });
+
+  assert.equal(result.response.status, 401);
+  assert.deepEqual(result.payload, { message: 'Username or password is incorrect.' });
 });
 
 test('student session-version changes do not invalidate administrator sessions', async () => {

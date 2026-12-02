@@ -37,6 +37,7 @@ const paidPurchasesRequested = readBooleanSetting('PUBLIC_BETA_PAID_PURCHASES_EN
 const passwordResetEmailEnabled = readBooleanSetting('PASSWORD_RESET_EMAIL_ENABLED', false);
 const registrationEmailVerificationEnabled = readBooleanSetting('REGISTRATION_EMAIL_VERIFICATION_ENABLED', false);
 const stagingRestrictedRegistrationEnabled = readBooleanSetting('STAGING_RESTRICTED_REGISTRATION_ENABLED', false);
+const stagingOriginGuardDiagnosticsRequested = readBooleanSetting('STAGING_ORIGIN_GUARD_DIAGNOSTICS_ENABLED', false);
 const mongoStartupRejectionDiagnosticsEnabled = appEnv === 'staging'
   && readBooleanSetting('MONGODB_STARTUP_REJECTION_DIAGNOSTICS_ENABLED', false);
 const stagingRegistrationInvitationTtlMinutes = Number(process.env.STAGING_REGISTRATION_INVITATION_TTL_MINUTES ?? '120');
@@ -80,6 +81,10 @@ if (nodeEnv === 'production' && !['staging', 'production'].includes(appEnv)) {
 if (['staging', 'production'].includes(appEnv) && nodeEnv !== 'production') {
   throw new Error('NODE_ENV=production is required when APP_ENV=staging or production.');
 }
+if (stagingOriginGuardDiagnosticsRequested && appEnv !== 'staging') {
+  throw new Error('STAGING_ORIGIN_GUARD_DIAGNOSTICS_ENABLED may only be enabled when APP_ENV=staging.');
+}
+const stagingOriginGuardDiagnosticsEnabled = appEnv === 'staging' && stagingOriginGuardDiagnosticsRequested;
 if (appEnv === 'staging' && (registrationRequested || paidPurchasesRequested)) {
   throw new Error('Public registration and paid purchases must remain disabled in staging.');
 }
@@ -238,6 +243,7 @@ export const env = Object.freeze({
   passwordResetEmailEnabled,
   registrationEmailVerificationEnabled,
   stagingRestrictedRegistrationEnabled,
+  stagingOriginGuardDiagnosticsEnabled,
   mongoStartupRejectionDiagnosticsEnabled,
   stagingRegistrationInvitationTtlMinutes,
   registrationOtpPepper,
