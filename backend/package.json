@@ -10,6 +10,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "admin:create": "node scripts/create-admin.js",
+    "admin:create:staging": "node scripts/create-staging-admin.js",
     "admin:promote": "node scripts/promote-admin.js",
     "exam:configure-primary": "node scripts/configure-primary-exam.js",
     "course:setup-flagship": "node scripts/create-flagship-course.js",
