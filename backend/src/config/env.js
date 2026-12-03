@@ -103,14 +103,26 @@ const stagingOriginGuardDiagnosticsEnabled = appEnv === 'staging' && stagingOrig
 if (stagingControlledRegistrationEnabled && appEnv !== 'staging') {
   throw new Error('STAGING_CONTROLLED_REGISTRATION_ENABLED may only be enabled when APP_ENV=staging.');
 }
-if (appEnv === 'staging' && (registrationRequested || paidPurchasesRequested)) {
-  throw new Error('Public registration and paid purchases must remain disabled in staging.');
+if (appEnv === 'staging' && paidPurchasesRequested) {
+  throw new Error('Paid purchases must remain disabled in staging.');
 }
+const stagingRailwayRuntime = {
+  appEnv,
+  projectId: process.env.RAILWAY_PROJECT_ID,
+  environmentId: process.env.RAILWAY_ENVIRONMENT_ID,
+  serviceId: process.env.RAILWAY_SERVICE_ID,
+  projectName: process.env.RAILWAY_PROJECT_NAME,
+  environmentName: process.env.RAILWAY_ENVIRONMENT_NAME,
+  serviceName: process.env.RAILWAY_SERVICE_NAME,
+};
 if (stagingRestrictedRegistrationEnabled && appEnv !== 'staging') {
   throw new Error('STAGING_RESTRICTED_REGISTRATION_ENABLED may only be enabled when APP_ENV=staging.');
 }
 if (stagingRestrictedRegistrationEnabled && !registrationEmailVerificationEnabled) {
   throw new Error('REGISTRATION_EMAIL_VERIFICATION_ENABLED must be true when restricted staging registration is enabled.');
+}
+if (stagingRestrictedRegistrationEnabled && registrationRequested) {
+  throw new Error('Public registration cannot be enabled while invitation-restricted Staging registration is active.');
 }
 if (stagingControlledRegistrationEnabled) {
   if (registrationRequested || paidPurchasesRequested) {
@@ -119,15 +131,7 @@ if (stagingControlledRegistrationEnabled) {
   if (stagingRestrictedRegistrationEnabled || registrationEmailVerificationEnabled) {
     throw new Error('Controlled Staging registration cannot be combined with OTP, email verification, or invitations.');
   }
-  if (!isApprovedStagingRailwayRuntime({
-    appEnv,
-    projectId: process.env.RAILWAY_PROJECT_ID,
-    environmentId: process.env.RAILWAY_ENVIRONMENT_ID,
-    serviceId: process.env.RAILWAY_SERVICE_ID,
-    projectName: process.env.RAILWAY_PROJECT_NAME,
-    environmentName: process.env.RAILWAY_ENVIRONMENT_NAME,
-    serviceName: process.env.RAILWAY_SERVICE_NAME,
-  })) {
+  if (!isApprovedStagingRailwayRuntime(stagingRailwayRuntime)) {
     throw new Error('Controlled registration is restricted to the verified MEDNEXORA Staging API Railway service.');
   }
   if (uniqueStagingRegistrationEmailAllowlist.length === 0) {
@@ -135,6 +139,14 @@ if (stagingControlledRegistrationEnabled) {
   }
   if (!isApprovedStagingMongoUri(configuredMongoUri)) {
     throw new Error('MONGODB_URI must target the approved Staging database to enable controlled registration.');
+  }
+}
+if (appEnv === 'staging' && registrationRequested && !stagingRestrictedRegistrationEnabled) {
+  if (!isApprovedStagingRailwayRuntime(stagingRailwayRuntime)) {
+    throw new Error('Public Staging registration is restricted to the verified MEDNEXORA Staging API Railway service.');
+  }
+  if (!isApprovedStagingMongoUri(configuredMongoUri)) {
+    throw new Error('MONGODB_URI must target the approved Staging database to enable public Staging registration.');
   }
 }
 if (!Number.isSafeInteger(stagingRegistrationInvitationTtlMinutes)
@@ -153,7 +165,7 @@ if (nodeEnv === 'production' && !configuredMongoUri) {
 if (configuredMongoUri && !/^mongodb(?:\+srv)?:\/\//u.test(configuredMongoUri)) {
   throw new Error('MONGODB_URI must use the mongodb:// or mongodb+srv:// scheme.');
 }
-if (productionRuntime && (registrationRequested || paidPurchasesRequested) && !launchApprovalsComplete) {
+if (appEnv === 'production' && (registrationRequested || paidPurchasesRequested) && !launchApprovalsComplete) {
   throw new Error('Public registration and paid purchases require all six owner-approved public information and policy pages.');
 }
 if (productionRuntime && paidPurchasesRequested && appEnv !== 'production') {
@@ -281,8 +293,8 @@ export const env = Object.freeze({
   port,
   nodeEnv,
   appEnv,
-  publicRegistrationEnabled: registrationRequested && (!productionRuntime || launchApprovalsComplete),
-  paidPurchasesEnabled: paidPurchasesRequested && (!productionRuntime || launchApprovalsComplete),
+  publicRegistrationEnabled: registrationRequested && (appEnv !== 'production' || launchApprovalsComplete),
+  paidPurchasesEnabled: paidPurchasesRequested && (appEnv !== 'production' || launchApprovalsComplete),
   passwordResetEmailEnabled,
   registrationEmailVerificationEnabled,
   stagingRestrictedRegistrationEnabled,

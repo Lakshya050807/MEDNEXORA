@@ -169,17 +169,24 @@ test('restricted registration accepts complete OTP configuration in staging whil
   assert.equal(result.stdout.includes(validProvider.RESEND_API_KEY), false);
 });
 
-test('restricted invitation testing cannot override the staging public registration or paid purchase gates', () => {
-  for (const gate of ['PUBLIC_BETA_REGISTRATION_ENABLED', 'PUBLIC_BETA_PAID_PURCHASES_ENABLED']) {
-    const result = readConfig({
-      STAGING_RESTRICTED_REGISTRATION_ENABLED: 'true',
-      ...providerAndRegistration,
-      [gate]: 'true',
-    }, stagingBase);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Public registration and paid purchases must remain disabled in staging/u);
-    assert.equal(result.stderr.includes(validPepper), false);
-  }
+test('restricted invitation testing cannot enable the public gate or paid purchases', () => {
+  const publicRegistration = readConfig({
+    STAGING_RESTRICTED_REGISTRATION_ENABLED: 'true',
+    ...providerAndRegistration,
+    PUBLIC_BETA_REGISTRATION_ENABLED: 'true',
+  }, stagingBase);
+  assert.notEqual(publicRegistration.status, 0);
+  assert.match(publicRegistration.stderr, /Public registration cannot be enabled while invitation-restricted Staging registration is active/u);
+  assert.equal(publicRegistration.stderr.includes(validPepper), false);
+
+  const paidPurchases = readConfig({
+    STAGING_RESTRICTED_REGISTRATION_ENABLED: 'true',
+    ...providerAndRegistration,
+    PUBLIC_BETA_PAID_PURCHASES_ENABLED: 'true',
+  }, stagingBase);
+  assert.notEqual(paidPurchases.status, 0);
+  assert.match(paidPurchases.stderr, /Paid purchases must remain disabled in staging/u);
+  assert.equal(paidPurchases.stderr.includes(validPepper), false);
 });
 
 test('restricted staging registration requires OTP configuration and cannot be enabled outside staging', () => {
