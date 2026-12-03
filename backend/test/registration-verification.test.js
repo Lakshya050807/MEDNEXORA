@@ -99,6 +99,8 @@ class ChallengeModel {
 
 class UserModel {
   static async exists({ email }) { return users.has(email) ? { _id: email } : null; }
+  static findOne({ email }) { return { select: async () => users.get(email) ?? null }; }
+  static async findById(id) { return users.get(String(id)) ?? null; }
   static async create(data) {
     if (users.has(data.email)) {
       const error = new Error('duplicate');
@@ -152,7 +154,7 @@ async function post(base, path, body, origin = true, { drain = true } = {}) {
     headers: { 'Content-Type': 'application/json', ...(typeof origin === 'string' ? { Origin: origin } : origin ? { Origin: 'http://localhost:5173' } : {}) },
     body: JSON.stringify(body),
   });
-  const result = { response, body: await response.json() };
+  const result = { response, body: await response.json(), cookie: response.headers.get('set-cookie') };
   if (drain && path === '/api/auth/registration/request-otp') await drainBackgroundTasks();
   return result;
 }
@@ -223,9 +225,22 @@ test('email OTP proof is required before account creation and successful registr
     verificationToken: verified.body.verificationToken,
   });
   assert.equal(registered.response.status, 201);
+  assert.equal(registered.body.authenticated, true);
+  assert.ok(registered.cookie);
   assert.equal(users.get('student@example.test').emailVerified, true);
   assert.equal(users.get('student@example.test').role, 'student');
   assert.equal(docs.get('student@example.test').status, 'consumed');
+
+  const profile = await fetch(base + '/api/auth/me', { headers: { Cookie: registered.cookie } });
+  assert.equal(profile.status, 200);
+  const login = await post(base, '/api/auth/login', {
+    email: 'student@example.test',
+    password: 'safe-student-password-2026',
+  });
+  assert.equal(login.response.status, 200);
+  assert.ok(login.cookie);
+  const loggedInProfile = await fetch(base + '/api/auth/me', { headers: { Cookie: login.cookie } });
+  assert.equal(loggedInProfile.status, 200);
 });
 
 test('generic registration response completes while eligible-account and invitation checks remain in background', async () => {

@@ -182,13 +182,18 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
 
     setSubmitting(true);
     try {
-      await register({
+      const result = await register({
         name: trimmedName,
         email: normalizedEmail,
         password,
         ...(emailVerificationRequired ? { verificationToken } : {}),
         ...(invitationToken.trim() ? { invitationToken: invitationToken.trim() } : {}),
       });
+      if (result?.authenticated !== true) {
+        setStage('created-unverified');
+        setNotice(result?.message || 'Your account was created, but your email is unverified. You are not signed in and cannot access student features.');
+        return;
+      }
       setStage('success');
       navigate('/student/dashboard');
     } catch (requestError) {
@@ -222,13 +227,15 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
   return (
     <AuthPageShell
       eyebrow="GOVERNMENT COMPETITIVE EXAM PREPARATION"
-      title={stage === 'details' ? (emailVerificationRequired ? 'Create your candidate account.' : 'Create your student account.') : stage === 'success' ? 'Your account is ready.' : 'Verify your email to begin.'}
+      title={stage === 'details' ? (emailVerificationRequired ? 'Create your candidate account.' : 'Create your student account.') : stage === 'success' ? 'Your account is ready.' : stage === 'created-unverified' ? 'Account created, but you are not signed in.' : 'Verify your email to begin.'}
       description={stage === 'details'
         ? emailVerificationRequired
           ? 'Your email is verified. Add your account details to finish registration.'
           : 'Enter your email and choose a password to create your student account.'
         : stage === 'success'
           ? 'Your MEDNEXORA student account has been created.'
+          : stage === 'created-unverified'
+            ? 'This account has no authenticated student session because its email address is unverified.'
           : 'Confirm your email address before creating a student account.'}
       footer={<span>Already have an account? <a href="/login">Log in</a></span>}
     >

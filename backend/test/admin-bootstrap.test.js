@@ -60,7 +60,7 @@ class FakeUserModel {
     if (users.some((user) => user.email === data.email)) throw duplicateKeyError();
     if (users.some((user) => user.adminUsername === data.adminUsername)) throw duplicateUsernameError();
     const id = (nextId++).toString(16).padStart(24, '0');
-    const user = { ...data, _id: id, id, createdAt: new Date(), updatedAt: new Date() };
+    const user = { emailVerified: true, ...data, _id: id, id, createdAt: new Date(), updatedAt: new Date() };
     users.push(user);
     return user;
   }
@@ -80,6 +80,7 @@ beforeEach(async () => {
     name: 'Existing Student',
     email: 'student@example.com',
     role: 'student',
+    emailVerified: true,
     passwordHash: await bcrypt.hash(studentPassword, 4),
   }];
   const app = createApp({

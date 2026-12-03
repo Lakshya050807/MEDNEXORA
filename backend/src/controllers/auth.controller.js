@@ -183,8 +183,17 @@ export function createAuthController({
           role: 'student',
           emailVerified: emailVerificationRequired,
         });
-        await regenerateStudentSession(request, user._id ?? user.id, user.studentSessionVersion);
-        return response.status(201).json({ user: toStudentProfile(user) });
+        const authenticated = user.emailVerified === true;
+        if (authenticated) {
+          await regenerateStudentSession(request, user._id ?? user.id, user.studentSessionVersion);
+        }
+        return response.status(201).json({
+          user: toStudentProfile(user),
+          authenticated,
+          ...(authenticated ? {} : {
+            message: 'Account created, but its email address is not verified. No student session was created.',
+          }),
+        });
       } catch (error) {
         if (duplicateEmailError(error)) {
           return response.status(400).json({ message: registrationRejectedMessage });
@@ -205,7 +214,7 @@ export function createAuthController({
         const user = await UserModel.findOne({ email }).select('+passwordHash +studentSessionVersion');
         const passwordHash = user?.passwordHash ?? dummyPasswordHash;
         const passwordMatches = await bcrypt.compare(password, passwordHash);
-        if (!user || !passwordMatches || user.role !== 'student') {
+        if (!user || !passwordMatches || user.role !== 'student' || user.emailVerified !== true) {
           return response.status(401).json({ message: 'Email or password is incorrect.' });
         }
 

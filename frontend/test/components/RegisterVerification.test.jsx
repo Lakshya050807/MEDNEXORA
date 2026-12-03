@@ -124,7 +124,7 @@ describe('student registration email verification flow', () => {
     const navigate = vi.fn();
     authApi.requestRegistrationOtp.mockResolvedValue({ message: genericRequestMessage });
     authApi.verifyRegistrationOtp.mockResolvedValue({ verificationToken: token });
-    authState.register.mockResolvedValue({ id: 'student-1' });
+    authState.register.mockResolvedValue({ id: 'student-1', authenticated: true });
     await renderEmailVerificationPage({ navigate });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
     fireEvent.click(screen.getByRole('button', { name: /Send Verification Code/u }));
@@ -154,7 +154,7 @@ describe('student registration email verification flow', () => {
     const invitationToken = 'B'.repeat(43);
     authApi.requestRegistrationOtp.mockResolvedValue({ message: genericRequestMessage });
     authApi.verifyRegistrationOtp.mockResolvedValue({ verificationToken: token });
-    authState.register.mockResolvedValue({ id: 'invited-student' });
+    authState.register.mockResolvedValue({ id: 'invited-student', authenticated: true });
     await renderEmailVerificationPage({ navigate });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
     fireEvent.change(screen.getByLabelText('Administrator invitation code'), { target: { value: invitationToken } });
@@ -206,7 +206,7 @@ describe('student registration email verification flow', () => {
   it('creates an account with email and password directly when the server does not require email verification', async () => {
     const navigate = vi.fn();
     authApi.registrationConfig.mockResolvedValue(passwordOnlyConfig);
-    authState.register.mockResolvedValue({ id: 'student-direct' });
+    authState.register.mockResolvedValue({ id: 'student-direct', authenticated: false });
     render(<RegisterPage navigate={navigate} />);
     expect(await screen.findByRole('heading', { name: 'Create your student account.' })).toBeTruthy();
     expect(screen.getByLabelText('Full name')).toBeTruthy();
@@ -226,7 +226,9 @@ describe('student registration email verification flow', () => {
     }));
     expect(authApi.requestRegistrationOtp).not.toHaveBeenCalled();
     expect(authApi.verifyRegistrationOtp).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/student/dashboard');
+    expect(await screen.findByRole('heading', { name: 'Account created, but you are not signed in.' })).toBeTruthy();
+    expect((await screen.findByRole('status')).textContent).toContain('email is unverified');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('shows password-only registration for the controlled Staging mode and keeps the allowlist private', async () => {
@@ -237,7 +239,11 @@ describe('student registration email verification flow', () => {
       emailVerificationRequired: false,
       invitationRequired: false,
     });
-    authState.register.mockResolvedValue({ id: 'controlled-student' });
+    authState.register.mockResolvedValue({
+      user: { id: 'controlled-student' },
+      authenticated: false,
+      message: 'Account created, but its email address is not verified. No student session was created.',
+    });
     render(<RegisterPage navigate={navigate} />);
 
     expect(await screen.findByRole('heading', { name: 'Create your student account.' })).toBeTruthy();
@@ -259,7 +265,9 @@ describe('student registration email verification flow', () => {
     }));
     expect(authApi.requestRegistrationOtp).not.toHaveBeenCalled();
     expect(authApi.verifyRegistrationOtp).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/student/dashboard');
+    expect(await screen.findByRole('heading', { name: 'Account created, but you are not signed in.' })).toBeTruthy();
+    expect((await screen.findByRole('status')).textContent).toContain('No student session was created');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('shows a generic safe server rejection for a non-allowlisted Staging registration', async () => {

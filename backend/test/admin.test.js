@@ -231,7 +231,7 @@ class FakeUserModel {
   static async exists({ email, adminUsername }) { return users.some((user) => (email && user.email === email) || (adminUsername && user.adminUsername === adminUsername)) ? { _id: users.find((user) => (email && user.email === email) || (adminUsername && user.adminUsername === adminUsername))._id } : null; }
   static findOne(filter = {}) { return { select: async () => users.find((user) => Object.entries(filter).every(([key, value]) => user[key] === value)) ?? null }; }
   static async create(data) {
-    const user = new FakeRecord({ _id: nextId(), ...data, role: 'student', createdAt: new Date(), updatedAt: new Date() }, 'User');
+    const user = new FakeRecord({ _id: nextId(), emailVerified: true, ...data, role: 'student', createdAt: new Date(), updatedAt: new Date() }, 'User');
     users.push(user);
     return user;
   }
@@ -293,7 +293,7 @@ beforeEach(async () => {
   const studentHash = await bcrypt.hash('student-secret-password-123', 4);
   users = [
     new FakeRecord({ _id: adminId, name: 'Catalogue Admin', email: 'admin@example.com', role: 'admin', passwordHash: adminHash }, 'User'),
-    new FakeRecord({ _id: '507f1f77bcf86cd799439010', name: 'Student Reader', email: 'student@example.com', role: 'student', passwordHash: studentHash }, 'User'),
+    new FakeRecord({ _id: '507f1f77bcf86cd799439010', name: 'Student Reader', email: 'student@example.com', role: 'student', emailVerified: true, passwordHash: studentHash }, 'User'),
   ];
   collections.Exam.push(new FakeRecord({ _id: examId, name: 'Configured competitive examination', region: '', publicationStatus: 'published' }, 'Exam'));
   collections.Subject.push(new FakeRecord({ _id: subjectId, name: 'Biology', exam: examId, publicationStatus: 'published' }, 'Subject'));

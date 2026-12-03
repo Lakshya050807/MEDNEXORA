@@ -21,6 +21,11 @@ export function requireStudentAuth({ UserModel }) {
       if (user.role !== 'student') {
         return response.status(403).json({ message: 'Student access is required.' });
       }
+      if (user.emailVerified !== true) {
+        request.session.destroy(() => {});
+        clearSessionCookie(response);
+        return response.status(401).json({ message: 'Please log in to continue.' });
+      }
       const storedSessionVersion = request.session.studentSessionVersion === undefined
         ? 0
         : Number(request.session.studentSessionVersion);

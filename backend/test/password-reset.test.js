@@ -73,6 +73,7 @@ class FakeUserModel {
     const id = String(nextId++);
     const user = {
       studentSessionVersion: 0,
+      emailVerified: true,
       passwordResetOtpAttempts: 0,
       passwordResetOtpResendCount: 0,
       role: 'student',
