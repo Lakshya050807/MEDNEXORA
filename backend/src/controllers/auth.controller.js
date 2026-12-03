@@ -37,6 +37,8 @@ export function createAuthController({
   RegistrationVerificationChallengeModel,
   registrationEnabled = false,
   stagingRestrictedRegistrationEnabled = false,
+  stagingControlledRegistrationEnabled = false,
+  stagingRegistrationEmailAllowlist = [],
   registrationEmailVerificationEnabled = false,
   registrationOtpPepper = '',
   registrationNow = () => new Date(),
@@ -46,10 +48,23 @@ export function createAuthController({
   now = () => new Date(),
   emailOutbox,
 }) {
+  const controlledRegistrationEmails = new Set(Array.isArray(stagingRegistrationEmailAllowlist)
+    ? stagingRegistrationEmailAllowlist.map((email) => normalizeEmail(email))
+    : []);
+
   return {
     register: async (request, response, next) => {
       const emailVerificationRequired = registrationEmailVerificationEnabled === true;
-      if (!registrationEnabled && !stagingRestrictedRegistrationEnabled) {
+      if (stagingControlledRegistrationEnabled && (registrationEnabled
+        || stagingRestrictedRegistrationEnabled
+        || emailVerificationRequired
+        || controlledRegistrationEmails.size === 0)) {
+        return response.status(503).json({
+          code: 'STAGING_CONTROLLED_REGISTRATION_UNAVAILABLE',
+          message: 'Controlled Staging registration is temporarily unavailable.',
+        });
+      }
+      if (!registrationEnabled && !stagingRestrictedRegistrationEnabled && !stagingControlledRegistrationEnabled) {
         return response.status(503).json({
           code: 'PUBLIC_LAUNCH_GATE_CLOSED',
           message: 'New student registration is temporarily unavailable.',
@@ -92,6 +107,9 @@ export function createAuthController({
       }
       const passwordError = passwordValidationMessage(password);
       if (passwordError) return response.status(400).json({ message: passwordError });
+      if (stagingControlledRegistrationEnabled && !controlledRegistrationEmails.has(email)) {
+        return response.status(400).json({ message: registrationRejectedMessage });
+      }
       if (emailVerificationRequired && !/^[A-Za-z0-9_-]{43}$/u.test(verificationToken)) {
         return response.status(400).json({ message: registrationProofInvalidMessage });
       }

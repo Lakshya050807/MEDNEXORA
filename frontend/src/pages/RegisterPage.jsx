@@ -37,10 +37,14 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
         || typeof config?.invitationRequired !== 'boolean') {
         throw new Error('Registration configuration is unavailable.');
       }
+      if (config.controlledRegistrationAvailable !== undefined
+        && typeof config.controlledRegistrationAvailable !== 'boolean') {
+        throw new Error('Registration configuration is unavailable.');
+      }
       if (!active) return;
       setRegistrationConfig(config);
       setConfigStatus('ready');
-      setStage(!config.registrationAvailable
+      setStage(!config.registrationAvailable && config.controlledRegistrationAvailable !== true
         ? 'unavailable'
         : config.emailVerificationRequired ? 'email' : 'details');
     }).catch(() => {
@@ -228,6 +232,9 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
           : 'Confirm your email address before creating a student account.'}
       footer={<span>Already have an account? <a href="/login">Log in</a></span>}
     >
+      {registrationConfig?.controlledRegistrationAvailable === true && (
+        <p className="auth-privacy-note">Staging test registration is limited to pre-approved email addresses.</p>
+      )}
       {error && <div className="auth-error" role="alert">{error}</div>}
       {notice && <p className="auth-feedback" role="status">{notice}</p>}
 

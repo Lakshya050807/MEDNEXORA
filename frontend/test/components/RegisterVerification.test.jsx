@@ -229,9 +229,68 @@ describe('student registration email verification flow', () => {
     expect(navigate).toHaveBeenCalledWith('/student/dashboard');
   });
 
+  it('shows password-only registration for the controlled Staging mode and keeps the allowlist private', async () => {
+    const navigate = vi.fn();
+    authApi.registrationConfig.mockResolvedValue({
+      registrationAvailable: false,
+      controlledRegistrationAvailable: true,
+      emailVerificationRequired: false,
+      invitationRequired: false,
+    });
+    authState.register.mockResolvedValue({ id: 'controlled-student' });
+    render(<RegisterPage navigate={navigate} />);
+
+    expect(await screen.findByRole('heading', { name: 'Create your student account.' })).toBeTruthy();
+    expect(screen.getByText('Staging test registration is limited to pre-approved email addresses.')).toBeTruthy();
+    expect(screen.getByLabelText('Email address')).toBeTruthy();
+    expect(screen.queryByLabelText(/verification code/u)).toBeNull();
+    expect(screen.queryByLabelText(/invitation code/u)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Approved Student' } });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText(/^Password/u), { target: { value: 'safe-controlled-student-password-2026' } });
+    fireEvent.change(screen.getByLabelText(/^Confirm password/u), { target: { value: 'safe-controlled-student-password-2026' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => expect(authState.register).toHaveBeenCalledWith({
+      name: 'Approved Student',
+      email,
+      password: 'safe-controlled-student-password-2026',
+    }));
+    expect(authApi.requestRegistrationOtp).not.toHaveBeenCalled();
+    expect(authApi.verifyRegistrationOtp).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith('/student/dashboard');
+  });
+
+  it('shows a generic safe server rejection for a non-allowlisted Staging registration', async () => {
+    authApi.registrationConfig.mockResolvedValue({
+      registrationAvailable: false,
+      controlledRegistrationAvailable: true,
+      emailVerificationRequired: false,
+      invitationRequired: false,
+    });
+    authState.register.mockRejectedValue(new AuthApiError(
+      'Account creation could not be completed. Check your details or sign in if you already have an account.',
+      400,
+    ));
+    render(<RegisterPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Create your student account.' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Other Student' } });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'not-approved@example.test' } });
+    fireEvent.change(screen.getByLabelText(/^Password/u), { target: { value: 'safe-controlled-student-password-2026' } });
+    fireEvent.change(screen.getByLabelText(/^Confirm password/u), { target: { value: 'safe-controlled-student-password-2026' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Account creation could not be completed');
+    expect(screen.queryByText('not-approved@example.test')).toBeNull();
+    expect(window.localStorage.length).toBe(0);
+  });
+
   it('keeps the registration page closed when the server reports the launch gate is closed', async () => {
     authApi.registrationConfig.mockResolvedValue({
       registrationAvailable: false,
+      controlledRegistrationAvailable: false,
       emailVerificationRequired: false,
       invitationRequired: false,
     });

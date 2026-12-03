@@ -169,6 +169,23 @@ async function listen(app) {
   return instance;
 }
 
+async function withControlledRegistrationServer(run, allowlist = ['approved@example.test']) {
+  const controlledServer = await listen(createAuthTestApp({
+    launchConfig: { registrationEnabled: false, paidPurchasesEnabled: false },
+    stagingRestrictedRegistrationEnabled: false,
+    stagingControlledRegistrationEnabled: true,
+    stagingRegistrationEmailAllowlist: allowlist,
+    registrationEmailVerificationEnabled: false,
+    registrationOtpPepper: '',
+  }));
+  const url = `http://127.0.0.1:${controlledServer.address().port}`;
+  try {
+    return await run(url);
+  } finally {
+    await new Promise((resolve, reject) => controlledServer.close((error) => error ? reject(error) : resolve()));
+  }
+}
+
 function sessionIdFromCookie(cookie) {
   const pair = cookie.split(';', 1)[0];
   const signedValue = decodeURIComponent(pair.slice(pair.indexOf('=') + 1));
@@ -260,10 +277,11 @@ test('registration configuration reports only safe availability flags without ca
   assert.equal(response.response.headers.get('cache-control'), 'no-store');
   assert.deepEqual(response.body, {
     registrationAvailable: true,
+    controlledRegistrationAvailable: false,
     emailVerificationRequired: true,
     invitationRequired: false,
   });
-  assert.deepEqual(Object.keys(response.body).sort(), ['emailVerificationRequired', 'invitationRequired', 'registrationAvailable']);
+  assert.deepEqual(Object.keys(response.body).sort(), ['controlledRegistrationAvailable', 'emailVerificationRequired', 'invitationRequired', 'registrationAvailable']);
 });
 
 test('password-only registration hashes the password, creates only a student, and allows normal login without OTP', async () => {
@@ -277,6 +295,7 @@ test('password-only registration hashes the password, creates only a student, an
     const config = await requestAt(url, '/api/auth/registration/config');
     assert.deepEqual(config.body, {
       registrationAvailable: true,
+      controlledRegistrationAvailable: false,
       emailVerificationRequired: false,
       invitationRequired: false,
     });
@@ -352,6 +371,88 @@ test('password-only registration rejects duplicate email without creating a seco
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+test('controlled Staging config reports allowlist mode separately while public gates stay closed', async () => {
+  await withControlledRegistrationServer(async (url) => {
+    const config = await requestAt(url, '/api/auth/registration/config');
+    assert.equal(config.response.status, 200);
+    assert.deepEqual(config.body, {
+      registrationAvailable: false,
+      controlledRegistrationAvailable: true,
+      emailVerificationRequired: false,
+      invitationRequired: false,
+    });
+    const launchStatus = await requestAt(url, '/api/launch/status');
+    assert.deepEqual(launchStatus.body, { registrationEnabled: false, paidPurchasesEnabled: false });
+  });
+});
+
+test('allowlisted Staging registration creates only a student session that can log in but cannot access admin APIs', async () => {
+  const password = 'controlled-staging-student-password-2026';
+  await withControlledRegistrationServer(async (url) => {
+    const registration = await requestAt(url, '/api/auth/register', {
+      method: 'POST',
+      verifiedRegistration: false,
+      body: { name: 'Staging Student', email: ' APPROVED@example.test ', password, role: 'admin' },
+    });
+    assert.equal(registration.response.status, 201);
+    assert.ok(registration.cookie);
+    assert.equal(registration.body.user.email, 'approved@example.test');
+    assert.equal(registration.body.user.role, undefined);
+    assert.equal('passwordHash' in registration.body.user, false);
+    const saved = usersByEmail.get('approved@example.test');
+    assert.equal(saved.role, 'student');
+    assert.equal(saved.emailVerified, false);
+    assert.equal(await bcrypt.compare(password, saved.passwordHash), true);
+    assert.equal('entitlements' in saved, false);
+    assert.equal((await requestAt(url, '/api/auth/me', { cookie: registration.cookie })).response.status, 200);
+
+    const login = await requestAt(url, '/api/auth/login', { method: 'POST', body: { email: 'approved@example.test', password } });
+    assert.equal(login.response.status, 200);
+    assert.ok(login.cookie);
+    assert.notEqual(login.cookie, registration.cookie);
+    assert.equal((await requestAt(url, '/api/auth/me', { cookie: login.cookie })).response.status, 200);
+
+    const deniedAdmin = await requestAt(url, '/api/admin/overview', { cookie: login.cookie });
+    assert.equal(deniedAdmin.response.status, 401);
+  });
+});
+
+test('controlled Staging registration rejects addresses outside the allowlist without exposing the list', async () => {
+  await withControlledRegistrationServer(async (url) => {
+    const rejected = await requestAt(url, '/api/auth/register', {
+      method: 'POST',
+      verifiedRegistration: false,
+      body: { name: 'Other Student', email: 'not-approved@example.test', password: 'controlled-staging-student-password-2026' },
+    });
+    assert.equal(rejected.response.status, 400);
+    assert.deepEqual(rejected.body, {
+      message: 'Account creation could not be completed. Check your details or sign in if you already have an account.',
+    });
+    assert.equal(usersByEmail.size, 0);
+    assert.equal(JSON.stringify(rejected.body).includes('approved@example.test'), false);
+  });
+});
+
+test('controlled Staging registration rejects duplicates and invalid passwords', async () => {
+  await withControlledRegistrationServer(async (url) => {
+    const invalidPassword = await requestAt(url, '/api/auth/register', {
+      method: 'POST',
+      verifiedRegistration: false,
+      body: { name: 'Approved Student', email: 'approved@example.test', password: 'short' },
+    });
+    assert.equal(invalidPassword.response.status, 400);
+    assert.deepEqual(invalidPassword.body, { message: 'Password must be at least 12 characters.' });
+    assert.equal(usersByEmail.size, 0);
+
+    const details = { name: 'Approved Student', email: 'approved@example.test', password: 'controlled-staging-student-password-2026' };
+    const first = await requestAt(url, '/api/auth/register', { method: 'POST', verifiedRegistration: false, body: details });
+    const duplicate = await requestAt(url, '/api/auth/register', { method: 'POST', verifiedRegistration: false, body: details });
+    assert.equal(first.response.status, 201);
+    assert.equal(duplicate.response.status, 400);
+    assert.equal(usersByEmail.size, 1);
+  });
 });
 
 test('closed public launch gates block only new registration and leave login, profile, logout, and safe launch status available', async () => {

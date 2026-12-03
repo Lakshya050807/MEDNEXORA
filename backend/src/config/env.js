@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { isIP } from 'node:net';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isApprovedStagingMongoUri, isApprovedStagingRailwayRuntime } from './stagingDatabaseTarget.js';
 
 const port = Number(process.env.PORT ?? '5000');
 const sessionSecret = process.env.SESSION_SECRET ?? '';
@@ -37,6 +38,20 @@ const paidPurchasesRequested = readBooleanSetting('PUBLIC_BETA_PAID_PURCHASES_EN
 const passwordResetEmailEnabled = readBooleanSetting('PASSWORD_RESET_EMAIL_ENABLED', false);
 const registrationEmailVerificationEnabled = readBooleanSetting('REGISTRATION_EMAIL_VERIFICATION_ENABLED', false);
 const stagingRestrictedRegistrationEnabled = readBooleanSetting('STAGING_RESTRICTED_REGISTRATION_ENABLED', false);
+const stagingControlledRegistrationEnabled = readBooleanSetting('STAGING_CONTROLLED_REGISTRATION_ENABLED', false);
+const stagingRegistrationEmailAllowlistValue = process.env.STAGING_REGISTRATION_EMAIL_ALLOWLIST;
+const stagingRegistrationEmailAllowlist = stagingRegistrationEmailAllowlistValue === undefined
+  || stagingRegistrationEmailAllowlistValue.trim() === ''
+  ? []
+  : stagingRegistrationEmailAllowlistValue.split(',').map((entry) => entry.trim().toLowerCase());
+const stagingRegistrationEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
+if (stagingRegistrationEmailAllowlist.some((email) => email.length > 254
+  || !stagingRegistrationEmailPattern.test(email)
+  || email.includes('*')
+  || email.includes('?'))) {
+  throw new Error('STAGING_REGISTRATION_EMAIL_ALLOWLIST must contain comma-separated valid email addresses.');
+}
+const uniqueStagingRegistrationEmailAllowlist = [...new Set(stagingRegistrationEmailAllowlist)];
 const stagingOriginGuardDiagnosticsRequested = readBooleanSetting('STAGING_ORIGIN_GUARD_DIAGNOSTICS_ENABLED', false);
 const mongoStartupRejectionDiagnosticsEnabled = appEnv === 'staging'
   && readBooleanSetting('MONGODB_STARTUP_REJECTION_DIAGNOSTICS_ENABLED', false);
@@ -85,6 +100,9 @@ if (stagingOriginGuardDiagnosticsRequested && appEnv !== 'staging') {
   throw new Error('STAGING_ORIGIN_GUARD_DIAGNOSTICS_ENABLED may only be enabled when APP_ENV=staging.');
 }
 const stagingOriginGuardDiagnosticsEnabled = appEnv === 'staging' && stagingOriginGuardDiagnosticsRequested;
+if (stagingControlledRegistrationEnabled && appEnv !== 'staging') {
+  throw new Error('STAGING_CONTROLLED_REGISTRATION_ENABLED may only be enabled when APP_ENV=staging.');
+}
 if (appEnv === 'staging' && (registrationRequested || paidPurchasesRequested)) {
   throw new Error('Public registration and paid purchases must remain disabled in staging.');
 }
@@ -93,6 +111,31 @@ if (stagingRestrictedRegistrationEnabled && appEnv !== 'staging') {
 }
 if (stagingRestrictedRegistrationEnabled && !registrationEmailVerificationEnabled) {
   throw new Error('REGISTRATION_EMAIL_VERIFICATION_ENABLED must be true when restricted staging registration is enabled.');
+}
+if (stagingControlledRegistrationEnabled) {
+  if (registrationRequested || paidPurchasesRequested) {
+    throw new Error('Controlled Staging registration requires public registration and paid purchases to remain disabled.');
+  }
+  if (stagingRestrictedRegistrationEnabled || registrationEmailVerificationEnabled) {
+    throw new Error('Controlled Staging registration cannot be combined with OTP, email verification, or invitations.');
+  }
+  if (!isApprovedStagingRailwayRuntime({
+    appEnv,
+    projectId: process.env.RAILWAY_PROJECT_ID,
+    environmentId: process.env.RAILWAY_ENVIRONMENT_ID,
+    serviceId: process.env.RAILWAY_SERVICE_ID,
+    projectName: process.env.RAILWAY_PROJECT_NAME,
+    environmentName: process.env.RAILWAY_ENVIRONMENT_NAME,
+    serviceName: process.env.RAILWAY_SERVICE_NAME,
+  })) {
+    throw new Error('Controlled registration is restricted to the verified MEDNEXORA Staging API Railway service.');
+  }
+  if (uniqueStagingRegistrationEmailAllowlist.length === 0) {
+    throw new Error('STAGING_REGISTRATION_EMAIL_ALLOWLIST must contain at least one address when controlled registration is enabled.');
+  }
+  if (!isApprovedStagingMongoUri(configuredMongoUri)) {
+    throw new Error('MONGODB_URI must target the approved Staging database to enable controlled registration.');
+  }
 }
 if (!Number.isSafeInteger(stagingRegistrationInvitationTtlMinutes)
   || stagingRegistrationInvitationTtlMinutes < 5 || stagingRegistrationInvitationTtlMinutes > 1440) {
@@ -243,6 +286,8 @@ export const env = Object.freeze({
   passwordResetEmailEnabled,
   registrationEmailVerificationEnabled,
   stagingRestrictedRegistrationEnabled,
+  stagingControlledRegistrationEnabled,
+  stagingRegistrationEmailAllowlist: uniqueStagingRegistrationEmailAllowlist,
   stagingOriginGuardDiagnosticsEnabled,
   mongoStartupRejectionDiagnosticsEnabled,
   stagingRegistrationInvitationTtlMinutes,

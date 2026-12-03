@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import User from '../src/models/User.js';
+import { STAGING_DATABASE_HOSTNAME, STAGING_DATABASE_NAME, STAGING_RAILWAY_TARGET } from '../src/config/stagingDatabaseTarget.js';
 import {
   AdminAccountError,
   assertInteractiveTerminal,
@@ -12,14 +13,14 @@ import {
 } from './create-admin.js';
 
 const approvedTarget = Object.freeze({
-  projectId: '99479a36-f669-461f-ab58-38275adcf2f1',
-  environmentId: '72547f66-1e75-438d-a7e8-3e1cb3bda23d',
-  serviceId: '4cbd6830-66ae-403c-a53d-8d00239d8d31',
-  projectName: 'steadfast-energy',
-  environmentName: 'staging',
-  serviceName: 'MEDNEXORA-STAGING-API',
-  databaseName: 'mednexora_staging',
-  databaseHostname: 'cluster0.ccfmuuq.mongodb.net',
+  projectId: STAGING_RAILWAY_TARGET.projectId,
+  environmentId: STAGING_RAILWAY_TARGET.environmentId,
+  serviceId: STAGING_RAILWAY_TARGET.serviceId,
+  projectName: STAGING_RAILWAY_TARGET.projectName,
+  environmentName: STAGING_RAILWAY_TARGET.environmentName,
+  serviceName: STAGING_RAILWAY_TARGET.serviceName,
+  databaseName: STAGING_DATABASE_NAME,
+  databaseHostname: STAGING_DATABASE_HOSTNAME,
 });
 
 export function assertStagingAdminTarget(target = {}) {

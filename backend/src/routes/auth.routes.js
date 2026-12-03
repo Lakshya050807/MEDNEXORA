@@ -13,6 +13,8 @@ export function createAuthRoutes({
   PasswordResetRateLimitModel,
   registrationEnabled = false,
   stagingRestrictedRegistrationEnabled = false,
+  stagingControlledRegistrationEnabled = false,
+  stagingRegistrationEmailAllowlist = [],
   registrationEmailVerificationEnabled = false,
   registrationOtpPepper = '',
   registrationEmailProvider,
@@ -31,6 +33,8 @@ export function createAuthRoutes({
     RegistrationVerificationChallengeModel,
     registrationEnabled,
     stagingRestrictedRegistrationEnabled,
+    stagingControlledRegistrationEnabled,
+    stagingRegistrationEmailAllowlist,
     registrationEmailVerificationEnabled,
     registrationOtpPepper,
     registrationNow,
@@ -102,7 +106,7 @@ export function createAuthRoutes({
   });
 
   const requireRegistrationEnabled = (request, response, next) => {
-    if (!registrationEnabled && !stagingRestrictedRegistrationEnabled) {
+    if (!registrationEnabled && !stagingRestrictedRegistrationEnabled && !stagingControlledRegistrationEnabled) {
       return response.status(503).json({
         code: 'PUBLIC_LAUNCH_GATE_CLOSED',
         message: 'New student registration is temporarily unavailable.',
@@ -125,6 +129,7 @@ export function createAuthRoutes({
     response.set('Cache-Control', 'no-store');
     return response.status(200).json({
       registrationAvailable: registrationEnabled === true || stagingRestrictedRegistrationEnabled === true,
+      controlledRegistrationAvailable: stagingControlledRegistrationEnabled === true,
       emailVerificationRequired: registrationEmailVerificationEnabled === true,
       invitationRequired: stagingRestrictedRegistrationEnabled === true,
     });
