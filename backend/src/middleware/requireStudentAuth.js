@@ -1,5 +1,6 @@
 import { clearSessionCookie } from '../utils/session.js';
 import { toStudentProfile } from '../utils/student.js';
+import { isStudentEmailEligible } from '../utils/studentEmailEligibility.js';
 
 export function requireStudentAuth({ UserModel }) {
   return async function studentAuthentication(request, response, next) {
@@ -21,7 +22,7 @@ export function requireStudentAuth({ UserModel }) {
       if (user.role !== 'student') {
         return response.status(403).json({ message: 'Student access is required.' });
       }
-      if (user.emailVerified !== true) {
+      if (!isStudentEmailEligible(user)) {
         request.session.destroy(() => {});
         clearSessionCookie(response);
         return response.status(401).json({ message: 'Please log in to continue.' });

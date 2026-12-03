@@ -6,6 +6,13 @@ import { authApi } from '../services/authApi.js';
 import { registrationErrorMessage, validateRegistration } from '../utils/registrationValidation.js';
 
 const cooldownSeconds = 60;
+const otpRegistrationModes = new Set(['email_verification', 'invitation_email_verification']);
+const usableRegistrationModes = new Set([
+  'password_only',
+  'email_verification',
+  'invitation_email_verification',
+  'controlled_password_only',
+]);
 
 export default function RegisterPage({ navigate = (path) => window.location.assign(path) } = {}) {
   const { user, register } = useAuth();
@@ -32,21 +39,28 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
     let active = true;
     setConfigStatus('loading');
     authApi.registrationConfig().then((config) => {
-      if (typeof config?.registrationAvailable !== 'boolean'
+      if (!['closed', ...usableRegistrationModes].includes(config?.registrationMode)
+        || typeof config?.registrationAvailable !== 'boolean'
         || typeof config?.emailVerificationRequired !== 'boolean'
         || typeof config?.invitationRequired !== 'boolean') {
         throw new Error('Registration configuration is unavailable.');
       }
-      if (config.controlledRegistrationAvailable !== undefined
-        && typeof config.controlledRegistrationAvailable !== 'boolean') {
+      const expected = {
+        registrationAvailable: usableRegistrationModes.has(config.registrationMode)
+          && config.registrationMode !== 'controlled_password_only',
+        controlledRegistrationAvailable: config.registrationMode === 'controlled_password_only',
+        emailVerificationRequired: otpRegistrationModes.has(config.registrationMode),
+        invitationRequired: config.registrationMode === 'invitation_email_verification',
+      };
+      if (Object.entries(expected).some(([key, value]) => config[key] !== value)) {
         throw new Error('Registration configuration is unavailable.');
       }
       if (!active) return;
       setRegistrationConfig(config);
       setConfigStatus('ready');
-      setStage(!config.registrationAvailable && config.controlledRegistrationAvailable !== true
+      setStage(config.registrationMode === 'closed'
         ? 'unavailable'
-        : config.emailVerificationRequired ? 'email' : 'details');
+        : otpRegistrationModes.has(config.registrationMode) ? 'email' : 'details');
     }).catch(() => {
       if (!active) return;
       setRegistrationConfig(null);
@@ -76,7 +90,10 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
   }
 
   const normalizedEmail = email.trim();
-  const emailVerificationRequired = registrationConfig?.emailVerificationRequired === true;
+  const registrationMode = registrationConfig?.registrationMode;
+  const emailVerificationRequired = otpRegistrationModes.has(registrationMode);
+  const passwordOnlyRegistration = registrationMode === 'password_only'
+    || registrationMode === 'controlled_password_only';
 
   const handleRequestOtp = async (event) => {
     event.preventDefault();
@@ -235,12 +252,15 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
         : stage === 'success'
           ? 'Your MEDNEXORA student account has been created.'
           : stage === 'created-unverified'
-            ? 'This account has no authenticated student session because its email address is unverified.'
+            ? 'The server did not create an authenticated student session for this account.'
           : 'Confirm your email address before creating a student account.'}
       footer={<span>Already have an account? <a href="/login">Log in</a></span>}
     >
-      {registrationConfig?.controlledRegistrationAvailable === true && (
+      {registrationMode === 'controlled_password_only' && (
         <p className="auth-privacy-note">Staging test registration is limited to pre-approved email addresses.</p>
+      )}
+      {passwordOnlyRegistration && (
+        <p className="auth-privacy-note" role="note">This address will not be verified. Email password recovery is unavailable during the initial launch, so use an address you can continue to access and keep your password safe.</p>
       )}
       {error && <div className="auth-error" role="alert">{error}</div>}
       {notice && <p className="auth-feedback" role="status">{notice}</p>}
@@ -368,7 +388,7 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
           <button className="auth-submit" type="submit" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Create account'} <Icon name="arrow" size={17} />
           </button>
-          <p className="auth-privacy-note">Your password is securely hashed and never returned by the API.{emailVerificationRequired ? '' : ' Email verification is not part of this initial registration flow.'}</p>
+          <p className="auth-privacy-note">Your password is securely hashed and never returned by the API.{passwordOnlyRegistration ? ' Email verification is not part of this initial registration flow.' : ''}</p>
         </form>
       )}
     </AuthPageShell>

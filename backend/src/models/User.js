@@ -31,6 +31,14 @@ const userSchema = new mongoose.Schema({
   // Historical records without this field remain treated as verified; public
   // registration explicitly sets true only after consuming a server proof.
   emailVerified: { type: Boolean, default: true },
+  // Missing legacy values default to the safer verification-required policy.
+  // The registration controller sets this from server configuration only.
+  emailVerificationPolicy: {
+    type: String,
+    enum: ['required', 'password_only'],
+    default: 'required',
+    immutable: true,
+  },
   passwordResetOtpHash: { type: String, select: false },
   passwordResetOtpExpiresAt: { type: Date, select: false },
   passwordResetOtpStatus: { type: String, enum: ['pending', 'active'], select: false },
@@ -62,6 +70,7 @@ const userSchema = new mongoose.Schema({
       delete returned.passwordHash;
       delete returned.adminSessionVersion;
       delete returned.studentSessionVersion;
+      delete returned.emailVerificationPolicy;
       delete returned.passwordResetOtpHash;
       delete returned.passwordResetOtpExpiresAt;
       delete returned.passwordResetOtpStatus;

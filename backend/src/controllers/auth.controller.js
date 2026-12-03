@@ -4,6 +4,8 @@ import { clearSessionCookie, destroyStudentSession, regenerateStudentSession } f
 import { toStudentProfile } from '../utils/student.js';
 import { hashPassword, normalizeEmail, passwordValidationMessage, validEmail } from '../utils/credentials.js';
 import { passwordResetOtpLifetimeMs } from '../services/emailDeliveryOutbox.js';
+import { isStudentEmailEligible } from '../utils/studentEmailEligibility.js';
+import { registrationMode as registrationModes, resolveRegistrationMode } from '../utils/registrationMode.js';
 import {
   registrationInvitationDigest,
   registrationInvitationRetentionMs,
@@ -54,24 +56,39 @@ export function createAuthController({
 
   return {
     register: async (request, response, next) => {
-      const emailVerificationRequired = registrationEmailVerificationEnabled === true;
-      if (stagingControlledRegistrationEnabled && (registrationEnabled
-        || stagingRestrictedRegistrationEnabled
-        || emailVerificationRequired
-        || controlledRegistrationEmails.size === 0)) {
-        return response.status(503).json({
-          code: 'STAGING_CONTROLLED_REGISTRATION_UNAVAILABLE',
-          message: 'Controlled Staging registration is temporarily unavailable.',
-        });
-      }
-      if (!registrationEnabled && !stagingRestrictedRegistrationEnabled && !stagingControlledRegistrationEnabled) {
+      const mode = resolveRegistrationMode({
+        registrationEnabled,
+        stagingRestrictedRegistrationEnabled,
+        stagingControlledRegistrationEnabled,
+        registrationEmailVerificationEnabled,
+        stagingRegistrationEmailAllowlist: [...controlledRegistrationEmails],
+      });
+      if (mode === registrationModes.CLOSED
+        && !registrationEnabled && !stagingRestrictedRegistrationEnabled && !stagingControlledRegistrationEnabled) {
         return response.status(503).json({
           code: 'PUBLIC_LAUNCH_GATE_CLOSED',
           message: 'New student registration is temporarily unavailable.',
         });
       }
+      if (mode === registrationModes.CLOSED && stagingControlledRegistrationEnabled) {
+        return response.status(503).json({
+          code: 'STAGING_CONTROLLED_REGISTRATION_UNAVAILABLE',
+          message: 'Controlled Staging registration is temporarily unavailable.',
+        });
+      }
+      if (mode === registrationModes.CLOSED) {
+        return response.status(503).json({
+          code: 'REGISTRATION_VERIFICATION_UNAVAILABLE',
+          message: 'Student registration is temporarily unavailable.',
+        });
+      }
+
+      const emailVerificationRequired = mode === registrationModes.EMAIL_VERIFICATION
+        || mode === registrationModes.INVITATION_EMAIL_VERIFICATION;
+      const restrictedRegistration = mode === registrationModes.INVITATION_EMAIL_VERIFICATION;
+      const controlledRegistration = mode === registrationModes.CONTROLLED_PASSWORD_ONLY;
       if ((emailVerificationRequired && !validOtpPepper(registrationOtpPepper))
-        || (stagingRestrictedRegistrationEnabled && !emailVerificationRequired)) {
+        || (controlledRegistration && controlledRegistrationEmails.size === 0)) {
         return response.status(503).json({
           code: 'REGISTRATION_VERIFICATION_UNAVAILABLE',
           message: 'Student registration is temporarily unavailable.',
@@ -86,7 +103,6 @@ export function createAuthController({
         ? body.verificationToken
         : '';
       const invitationToken = typeof body.invitationToken === 'string' ? body.invitationToken.trim() : '';
-      const restrictedRegistration = stagingRestrictedRegistrationEnabled;
       const registrationRejectedMessage = emailVerificationRequired
         ? registrationProofInvalidMessage
         : 'Account creation could not be completed. Check your details or sign in if you already have an account.';
@@ -107,7 +123,7 @@ export function createAuthController({
       }
       const passwordError = passwordValidationMessage(password);
       if (passwordError) return response.status(400).json({ message: passwordError });
-      if (stagingControlledRegistrationEnabled && !controlledRegistrationEmails.has(email)) {
+      if (controlledRegistration && !controlledRegistrationEmails.has(email)) {
         return response.status(400).json({ message: registrationRejectedMessage });
       }
       if (emailVerificationRequired && !/^[A-Za-z0-9_-]{43}$/u.test(verificationToken)) {
@@ -182,8 +198,9 @@ export function createAuthController({
           passwordHash,
           role: 'student',
           emailVerified: emailVerificationRequired,
+          emailVerificationPolicy: emailVerificationRequired ? 'required' : 'password_only',
         });
-        const authenticated = user.emailVerified === true;
+        const authenticated = user.role === 'student' && isStudentEmailEligible(user);
         if (authenticated) {
           await regenerateStudentSession(request, user._id ?? user.id, user.studentSessionVersion);
         }
@@ -214,7 +231,7 @@ export function createAuthController({
         const user = await UserModel.findOne({ email }).select('+passwordHash +studentSessionVersion');
         const passwordHash = user?.passwordHash ?? dummyPasswordHash;
         const passwordMatches = await bcrypt.compare(password, passwordHash);
-        if (!user || !passwordMatches || user.role !== 'student' || user.emailVerified !== true) {
+        if (!user || !passwordMatches || user.role !== 'student' || !isStudentEmailEligible(user)) {
           return response.status(401).json({ message: 'Email or password is incorrect.' });
         }
 

@@ -223,6 +223,8 @@ test('registration and login create a safe profile, access dashboard, and logout
   assert.equal(registration.response.headers.get('x-frame-options'), 'DENY');
   assert.equal(registration.response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(usersByEmail.get('asha@example.com').role, 'student');
+  assert.equal(usersByEmail.get('asha@example.com').emailVerified, true);
+  assert.equal(usersByEmail.get('asha@example.com').emailVerificationPolicy, 'required');
   assert.notEqual(usersByEmail.get('asha@example.com').passwordHash, 'careful-study-pass-42');
   assert.equal(await bcrypt.compare('careful-study-pass-42', usersByEmail.get('asha@example.com').passwordHash), true);
   assert.equal((await readStoredSession(sessionStore, registration.cookie)).studentSessionVersion, 0);
@@ -277,15 +279,16 @@ test('registration configuration reports only safe availability flags without ca
   assert.equal(response.response.status, 200);
   assert.equal(response.response.headers.get('cache-control'), 'no-store');
   assert.deepEqual(response.body, {
+    registrationMode: 'email_verification',
     registrationAvailable: true,
     controlledRegistrationAvailable: false,
     emailVerificationRequired: true,
     invitationRequired: false,
   });
-  assert.deepEqual(Object.keys(response.body).sort(), ['controlledRegistrationAvailable', 'emailVerificationRequired', 'invitationRequired', 'registrationAvailable']);
+  assert.deepEqual(Object.keys(response.body).sort(), ['controlledRegistrationAvailable', 'emailVerificationRequired', 'invitationRequired', 'registrationAvailable', 'registrationMode']);
 });
 
-test('password-only registration creates an unverified student without a session and login rejects it generically', async () => {
+test('password-only registration creates an unverified student session and login remains available', async () => {
   const password = 'safe-password-only-student-2026';
   const server = await listen(createAuthTestApp({
     registrationEmailVerificationEnabled: false,
@@ -295,6 +298,7 @@ test('password-only registration creates an unverified student without a session
   try {
     const config = await requestAt(url, '/api/auth/registration/config');
     assert.deepEqual(config.body, {
+      registrationMode: 'password_only',
       registrationAvailable: true,
       controlledRegistrationAvailable: false,
       emailVerificationRequired: false,
@@ -309,28 +313,43 @@ test('password-only registration creates an unverified student without a session
         email: ' ASHA@example.com ',
         password,
         role: 'admin',
+        emailVerified: true,
+        emailVerificationPolicy: 'required',
       },
     });
     assert.equal(registration.response.status, 201);
-    assert.equal(registration.body.authenticated, false);
-    assert.match(registration.body.message, /email address is not verified/u);
-    assert.equal(registration.cookie, null);
+    assert.equal(registration.body.authenticated, true);
+    assert.ok(registration.cookie);
     assert.equal(registration.body.user.email, 'asha@example.com');
     assert.equal(registration.body.user.role, undefined);
     assert.equal('passwordHash' in registration.body.user, false);
     const savedUser = usersByEmail.get('asha@example.com');
     assert.equal(savedUser.role, 'student');
     assert.equal(savedUser.emailVerified, false);
+    assert.equal(savedUser.emailVerificationPolicy, 'password_only');
+    assert.equal(registration.body.user.emailVerificationPolicy, undefined);
     assert.notEqual(savedUser.passwordHash, password);
     assert.equal(await bcrypt.compare(password, savedUser.passwordHash), true);
+
+    const profile = await requestAt(url, '/api/auth/me', { cookie: registration.cookie });
+    assert.equal(profile.response.status, 200);
+    assert.equal(profile.body.user.email, 'asha@example.com');
 
     const login = await requestAt(url, '/api/auth/login', {
       method: 'POST',
       body: { email: 'asha@example.com', password },
     });
-    assert.equal(login.response.status, 401);
-    assert.deepEqual(login.body, { message: 'Email or password is incorrect.' });
-    assert.equal(login.cookie, null);
+    assert.equal(login.response.status, 200);
+    assert.ok(login.cookie);
+    assert.equal((await requestAt(url, '/api/auth/me', { cookie: login.cookie })).response.status, 200);
+    const deniedAdmin = await requestAt(url, '/api/admin/overview', { cookie: login.cookie });
+    assert.equal(deniedAdmin.response.status, 401);
+    const checkout = await requestAt(url, '/api/payments/orders', {
+      method: 'POST', cookie: login.cookie, origin: 'http://localhost:5173',
+      body: { idempotencyKey: 'password-only-checkout-1', items: [] },
+    });
+    assert.equal(checkout.response.status, 503);
+    assert.equal(checkout.body.code, 'PUBLIC_LAUNCH_GATE_CLOSED');
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -352,6 +371,27 @@ test('an existing student session is destroyed and its cookie cleared if the acc
   assert.match(dashboard.setCookie, /(?:Max-Age=0|Expires=Thu, 01 Jan 1970)/i);
   const profile = await request('/api/auth/me', { cookie: registration.cookie });
   assert.equal(profile.response.status, 401);
+});
+
+test('an unverified legacy account without a policy fails closed and its restored session is invalidated', async () => {
+  const registration = await request('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Legacy Student', email: 'legacy-unverified@example.com', password: 'safe-legacy-student-password-2026' },
+  });
+  assert.equal(registration.response.status, 201);
+  const legacy = usersByEmail.get('legacy-unverified@example.com');
+  legacy.emailVerified = false;
+  delete legacy.emailVerificationPolicy;
+
+  const dashboard = await request('/api/student/dashboard', { cookie: registration.cookie });
+  assert.equal(dashboard.response.status, 401);
+  assert.match(dashboard.setCookie, /(?:Max-Age=0|Expires=Thu, 01 Jan 1970)/i);
+  const login = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: legacy.email, password: 'safe-legacy-student-password-2026' },
+  });
+  assert.equal(login.response.status, 401);
+  assert.deepEqual(login.body, { message: 'Email or password is incorrect.' });
 });
 
 test('password-only registration keeps email verification endpoints unavailable and does not create an account by OTP', async () => {
@@ -398,6 +438,7 @@ test('controlled Staging config reports allowlist mode separately while public g
     const config = await requestAt(url, '/api/auth/registration/config');
     assert.equal(config.response.status, 200);
     assert.deepEqual(config.body, {
+      registrationMode: 'controlled_password_only',
       registrationAvailable: false,
       controlledRegistrationAvailable: true,
       emailVerificationRequired: false,
@@ -408,35 +449,47 @@ test('controlled Staging config reports allowlist mode separately while public g
   });
 });
 
-test('allowlisted Staging registration creates an unverified student without a session or student access', async () => {
+test('allowlisted Staging password-only registration creates an unverified student session without admin or paid access', async () => {
   const password = 'controlled-staging-student-password-2026';
   await withControlledRegistrationServer(async (url) => {
     const registration = await requestAt(url, '/api/auth/register', {
       method: 'POST',
       verifiedRegistration: false,
-      body: { name: 'Staging Student', email: ' APPROVED@example.test ', password, role: 'admin' },
+      body: {
+        name: 'Staging Student', email: ' APPROVED@example.test ', password, role: 'admin',
+        emailVerified: true, emailVerificationPolicy: 'required',
+      },
     });
     assert.equal(registration.response.status, 201);
-    assert.equal(registration.body.authenticated, false);
-    assert.equal(registration.cookie, null);
+    assert.equal(registration.body.authenticated, true);
+    assert.ok(registration.cookie);
     assert.equal(registration.body.user.email, 'approved@example.test');
     assert.equal(registration.body.user.role, undefined);
     assert.equal('passwordHash' in registration.body.user, false);
     const saved = usersByEmail.get('approved@example.test');
     assert.equal(saved.role, 'student');
     assert.equal(saved.emailVerified, false);
+    assert.equal(saved.emailVerificationPolicy, 'password_only');
     assert.equal(await bcrypt.compare(password, saved.passwordHash), true);
     assert.equal('entitlements' in saved, false);
-    const unavailableProfile = await requestAt(url, '/api/auth/me', { cookie: registration.cookie });
-    assert.equal(unavailableProfile.response.status, 401);
+    const availableProfile = await requestAt(url, '/api/auth/me', { cookie: registration.cookie });
+    assert.equal(availableProfile.response.status, 200);
+    assert.equal(availableProfile.body.user.email, 'approved@example.test');
 
     const login = await requestAt(url, '/api/auth/login', { method: 'POST', body: { email: 'approved@example.test', password } });
-    assert.equal(login.response.status, 401);
-    assert.deepEqual(login.body, { message: 'Email or password is incorrect.' });
-    assert.equal(login.cookie, null);
+    assert.equal(login.response.status, 200);
+    assert.ok(login.cookie);
 
     const deniedAdmin = await requestAt(url, '/api/admin/overview', { cookie: login.cookie });
     assert.equal(deniedAdmin.response.status, 401);
+    const launchStatus = await requestAt(url, '/api/launch/status');
+    assert.deepEqual(launchStatus.body, { registrationEnabled: false, paidPurchasesEnabled: false });
+    const checkout = await requestAt(url, '/api/payments/orders', {
+      method: 'POST', cookie: login.cookie, origin: 'http://localhost:5173',
+      body: { idempotencyKey: 'controlled-checkout-1', items: [] },
+    });
+    assert.equal(checkout.response.status, 503);
+    assert.equal(checkout.body.code, 'PUBLIC_LAUNCH_GATE_CLOSED');
   });
 });
 

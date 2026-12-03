@@ -6,6 +6,7 @@ import { verifyOrigin } from '../middleware/verifyOrigin.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { createMongoRateLimiter } from '../middleware/mongoRateLimit.js';
 import { normalizeEmail } from '../utils/credentials.js';
+import { registrationMode as registrationModes, resolveRegistrationMode } from '../utils/registrationMode.js';
 
 export function createAuthRoutes({
   UserModel,
@@ -28,6 +29,13 @@ export function createAuthRoutes({
   backgroundTaskScheduler,
 }) {
   const router = Router();
+  const configuredRegistrationMode = () => resolveRegistrationMode({
+    registrationEnabled,
+    stagingRestrictedRegistrationEnabled,
+    stagingControlledRegistrationEnabled,
+    registrationEmailVerificationEnabled,
+    stagingRegistrationEmailAllowlist,
+  });
   const controller = createAuthController({
     UserModel,
     RegistrationVerificationChallengeModel,
@@ -106,7 +114,7 @@ export function createAuthRoutes({
   });
 
   const requireRegistrationEnabled = (request, response, next) => {
-    if (!registrationEnabled && !stagingRestrictedRegistrationEnabled && !stagingControlledRegistrationEnabled) {
+    if (configuredRegistrationMode() === registrationModes.CLOSED) {
       return response.status(503).json({
         code: 'PUBLIC_LAUNCH_GATE_CLOSED',
         message: 'New student registration is temporarily unavailable.',
@@ -127,11 +135,15 @@ export function createAuthRoutes({
 
   router.get('/registration/config', (_request, response) => {
     response.set('Cache-Control', 'no-store');
+    const mode = configuredRegistrationMode();
+    const verificationRequired = mode === registrationModes.EMAIL_VERIFICATION
+      || mode === registrationModes.INVITATION_EMAIL_VERIFICATION;
     return response.status(200).json({
-      registrationAvailable: registrationEnabled === true || stagingRestrictedRegistrationEnabled === true,
-      controlledRegistrationAvailable: stagingControlledRegistrationEnabled === true,
-      emailVerificationRequired: registrationEmailVerificationEnabled === true,
-      invitationRequired: stagingRestrictedRegistrationEnabled === true,
+      registrationMode: mode,
+      registrationAvailable: mode !== registrationModes.CLOSED && mode !== registrationModes.CONTROLLED_PASSWORD_ONLY,
+      controlledRegistrationAvailable: mode === registrationModes.CONTROLLED_PASSWORD_ONLY,
+      emailVerificationRequired: verificationRequired,
+      invitationRequired: mode === registrationModes.INVITATION_EMAIL_VERIFICATION,
     });
   });
 
