@@ -89,6 +89,22 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     expect(screen.queryByText('Anatomy')).toBeNull();
   });
 
+  it('shows the content-preparation empty state when the programme or semester is not published', async () => {
+    catalogApi.getSemesterCatalog.mockRejectedValueOnce({
+      name: 'CatalogApiError',
+      status: 404,
+      message: 'The semester catalogue was not found.',
+    });
+    window.history.replaceState({}, '', '/bsc-nursing/semester-1');
+    render(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: 'Subject details are being prepared' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'No published courses yet' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('The semester catalogue was not found.')).toBeNull();
+    expect(screen.queryByText('Anatomy')).toBeNull();
+  });
+
   it('shows a safe error state and allows retry', async () => {
     catalogApi.getSemesterCatalog.mockRejectedValueOnce(new Error('Catalogue service unavailable.'));
     window.history.replaceState({}, '', '/bsc-nursing/semester-1');

@@ -55,10 +55,16 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
     const controller = new AbortController();
     setState('loading');
     setError('');
+    setCatalogue({ subjects: [], courses: [], program: null, semester: null });
     catalogApi.getSemesterCatalog(programSlug, semesterNumber, { signal: controller.signal })
       .then((result) => { setCatalogue(result); setState('ready'); })
       .catch((caught) => {
         if (caught?.name === 'AbortError') return;
+        if (caught?.status === 404 && caught?.message === 'The semester catalogue was not found.') {
+          setCatalogue({ subjects: [], courses: [], program: null, semester: null });
+          setState('ready');
+          return;
+        }
         setError(caught?.message || 'Published semester content could not be loaded.');
         setState('error');
       });
