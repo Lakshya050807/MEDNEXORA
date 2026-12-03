@@ -72,18 +72,21 @@ describe('student forgot-password experience', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows the Forgot password link on the existing login route', async () => {
+  it('clearly states that password recovery is unavailable during initial launch', async () => {
     window.history.replaceState({}, '', '/login');
     render(<AuthProvider><AppRoutes /></AuthProvider>);
 
-    const link = screen.getByRole('link', { name: 'Forgot password?' });
-    expect(link.getAttribute('href')).toBe('/forgot-password');
+    expect(await screen.findByText('Password recovery is not available during the initial launch.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Forgot password?' })).toBeNull();
   });
 
-  it('registers /forgot-password as an explicit application route', () => {
+  it('keeps the direct recovery route unavailable and never calls the reset API', () => {
     render(<AuthProvider><AppRoutes /></AuthProvider>);
-    expect(screen.getByRole('heading', { name: 'Reset your password.' })).toBeTruthy();
-    expect(screen.getByLabelText('Email address')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Password recovery is not available.' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Password recovery will be available in a later release.');
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    expect(authApi.requestPasswordReset).not.toHaveBeenCalled();
+    expect(authApi.completePasswordReset).not.toHaveBeenCalled();
   });
 
   it('submits email and displays the generic backend response before showing the OTP stage', async () => {

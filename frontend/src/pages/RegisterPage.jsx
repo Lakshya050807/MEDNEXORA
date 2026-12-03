@@ -9,7 +9,10 @@ const cooldownSeconds = 60;
 
 export default function RegisterPage({ navigate = (path) => window.location.assign(path) } = {}) {
   const { user, register } = useAuth();
-  const [stage, setStage] = useState('email');
+  const [stage, setStage] = useState('loading');
+  const [registrationConfig, setRegistrationConfig] = useState(null);
+  const [configStatus, setConfigStatus] = useState('loading');
+  const [configAttempt, setConfigAttempt] = useState(0);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [invitationToken, setInvitationToken] = useState('');
@@ -24,6 +27,30 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
   const [resendSeconds, setResendSeconds] = useState(0);
   const emailRef = useRef(null);
   const otpRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    setConfigStatus('loading');
+    authApi.registrationConfig().then((config) => {
+      if (typeof config?.registrationAvailable !== 'boolean'
+        || typeof config?.emailVerificationRequired !== 'boolean'
+        || typeof config?.invitationRequired !== 'boolean') {
+        throw new Error('Registration configuration is unavailable.');
+      }
+      if (!active) return;
+      setRegistrationConfig(config);
+      setConfigStatus('ready');
+      setStage(!config.registrationAvailable
+        ? 'unavailable'
+        : config.emailVerificationRequired ? 'email' : 'details');
+    }).catch(() => {
+      if (!active) return;
+      setRegistrationConfig(null);
+      setConfigStatus('error');
+      setStage('configuration-error');
+    });
+    return () => { active = false; };
+  }, [configAttempt]);
 
   useEffect(() => {
     if (!resendSeconds) return undefined;
@@ -45,14 +72,18 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
   }
 
   const normalizedEmail = email.trim();
+  const emailVerificationRequired = registrationConfig?.emailVerificationRequired === true;
 
   const handleRequestOtp = async (event) => {
     event.preventDefault();
     setError('');
     setNotice('');
     const emailError = validateRegistration({ name: 'Candidate', email, password: '', confirmPassword: '' }).email;
-    if (emailError) {
-      setFieldErrors({ email: emailError });
+    const invitationError = registrationConfig?.invitationRequired && !invitationToken.trim()
+      ? 'Enter the administrator invitation code.'
+      : '';
+    if (emailError || invitationError) {
+      setFieldErrors({ ...(emailError ? { email: emailError } : {}), ...(invitationError ? { invitationToken: invitationError } : {}) });
       return;
     }
 
@@ -139,7 +170,7 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
     const nextErrors = validateRegistration({ name, email, password, confirmPassword });
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
-    if (!verificationToken) {
+    if (emailVerificationRequired && !verificationToken) {
       setStage('email');
       setError('Verify your email address before creating an account.');
       return;
@@ -151,7 +182,7 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
         name: trimmedName,
         email: normalizedEmail,
         password,
-        verificationToken,
+        ...(emailVerificationRequired ? { verificationToken } : {}),
         ...(invitationToken.trim() ? { invitationToken: invitationToken.trim() } : {}),
       });
       setStage('success');
@@ -163,12 +194,35 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
     }
   };
 
+  if (configStatus === 'loading') {
+    return <AuthPageShell title="Checking registration availability." description="Loading the current student registration options." footer={<span>Already have an account? <a href="/login">Log in</a></span>} />;
+  }
+
+  if (configStatus === 'error') {
+    return (
+      <AuthPageShell title="Registration is temporarily unavailable." description="We could not confirm the current registration options. Please try again shortly." footer={<span>Already have an account? <a href="/login">Log in</a></span>}>
+        <div className="auth-error" role="alert">Student registration options could not be loaded.</div>
+        <button className="auth-submit" type="button" onClick={() => setConfigAttempt((attempt) => attempt + 1)}>Try again <Icon name="arrow" size={17} /></button>
+      </AuthPageShell>
+    );
+  }
+
+  if (stage === 'unavailable') {
+    return (
+      <AuthPageShell title="Student registration is closed." description="New student accounts are not being accepted right now." footer={<span>Already have an account? <a href="/login">Log in</a></span>}>
+        <p className="auth-privacy-note" role="status">Registration will be available after the MEDNEXORA team opens the student launch.</p>
+      </AuthPageShell>
+    );
+  }
+
   return (
     <AuthPageShell
       eyebrow="GOVERNMENT COMPETITIVE EXAM PREPARATION"
-      title={stage === 'details' ? 'Create your candidate account.' : stage === 'success' ? 'Your account is ready.' : 'Verify your email to begin.'}
+      title={stage === 'details' ? (emailVerificationRequired ? 'Create your candidate account.' : 'Create your student account.') : stage === 'success' ? 'Your account is ready.' : 'Verify your email to begin.'}
       description={stage === 'details'
-        ? 'Your email is verified. Add your account details to finish registration.'
+        ? emailVerificationRequired
+          ? 'Your email is verified. Add your account details to finish registration.'
+          : 'Enter your email and choose a password to create your student account.'
         : stage === 'success'
           ? 'Your MEDNEXORA student account has been created.'
           : 'Confirm your email address before creating a student account.'}
@@ -177,7 +231,7 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
       {error && <div className="auth-error" role="alert">{error}</div>}
       {notice && <p className="auth-feedback" role="status">{notice}</p>}
 
-      {stage === 'email' && (
+      {stage === 'email' && emailVerificationRequired && (
         <form className="auth-form" onSubmit={handleRequestOtp} noValidate>
           <label className="auth-field" htmlFor="register-email">
             <span>Email address</span>
@@ -199,7 +253,7 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
             {fieldErrors.email && <small id="register-email-error" className="field-error">{fieldErrors.email}</small>}
           </label>
           <label className="auth-field" htmlFor="register-invitation-code">
-            <span>Administrator invitation code <small>if provided</small></span>
+            <span>Administrator invitation code <small>{registrationConfig.invitationRequired ? 'required' : 'if provided'}</small></span>
             <input
               id="register-invitation-code"
               aria-label="Administrator invitation code"
@@ -209,9 +263,13 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
               autoCapitalize="none"
               spellCheck="false"
               maxLength={64}
+              required={registrationConfig.invitationRequired}
               value={invitationToken}
               onChange={(event) => setInvitationToken(event.target.value.trim())}
+              aria-invalid={Boolean(fieldErrors.invitationToken)}
+              aria-describedby={fieldErrors.invitationToken ? 'register-invitation-error' : undefined}
             />
+            {fieldErrors.invitationToken && <small id="register-invitation-error" className="field-error">{fieldErrors.invitationToken}</small>}
           </label>
           <button className="auth-submit" type="submit" disabled={submitting}>
             {submitting ? 'Sending code…' : 'Send Verification Code'} <Icon name="arrow" size={17} />
@@ -264,10 +322,24 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
             <input id="register-name" aria-label="Full name" name="name" type="text" autoComplete="name" maxLength={80} required value={name} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? 'register-name-error' : undefined} />
             {fieldErrors.name && <small id="register-name-error" className="field-error">{fieldErrors.name}</small>}
           </label>
-          <label className="auth-field" htmlFor="register-verified-email">
-            <span>Verified email address</span>
-            <input id="register-verified-email" aria-label="Verified email address" name="email" type="email" autoComplete="email" value={normalizedEmail} readOnly aria-describedby="register-verified-email-hint" />
-            <small id="register-verified-email-hint" className="auth-field-hint">This address was verified for this registration.</small>
+          <label className="auth-field" htmlFor={emailVerificationRequired ? 'register-verified-email' : 'register-details-email'}>
+            <span>{emailVerificationRequired ? 'Verified email address' : 'Email address'}</span>
+            <input
+              id={emailVerificationRequired ? 'register-verified-email' : 'register-details-email'}
+              aria-label={emailVerificationRequired ? 'Verified email address' : 'Email address'}
+              name="email"
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              value={emailVerificationRequired ? normalizedEmail : email}
+              readOnly={emailVerificationRequired}
+              onChange={(event) => { if (!emailVerificationRequired) setEmail(event.target.value); }}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? 'register-details-email-error' : emailVerificationRequired ? 'register-verified-email-hint' : undefined}
+            />
+            {fieldErrors.email
+              ? <small id="register-details-email-error" className="field-error">{fieldErrors.email}</small>
+              : emailVerificationRequired && <small id="register-verified-email-hint" className="auth-field-hint">This address was verified for this registration.</small>}
           </label>
           <label className="auth-field" htmlFor="register-password">
             <span>Password <small>12+ characters</small></span>
@@ -282,7 +354,7 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
           <button className="auth-submit" type="submit" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Create account'} <Icon name="arrow" size={17} />
           </button>
-          <p className="auth-privacy-note">Your password is securely hashed and never returned by the API.</p>
+          <p className="auth-privacy-note">Your password is securely hashed and never returned by the API.{emailVerificationRequired ? '' : ' Email verification is not part of this initial registration flow.'}</p>
         </form>
       )}
     </AuthPageShell>

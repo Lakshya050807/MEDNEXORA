@@ -17,6 +17,7 @@ vi.mock('../../src/services/authApi.js', () => {
   return {
     AuthApiError: MockAuthApiError,
     authApi: {
+      registrationConfig: vi.fn(),
       register: vi.fn(),
       requestRegistrationOtp: vi.fn(),
       verifyRegistrationOtp: vi.fn(),
@@ -34,11 +35,20 @@ vi.mock('../../src/services/authApi.js', () => {
 const email = 'student@example.test';
 const token = 'A'.repeat(43);
 const genericRequestMessage = 'If this email address can be used for registration, a verification code will be sent.';
+const emailVerificationConfig = { registrationAvailable: true, emailVerificationRequired: true, invitationRequired: false };
+const passwordOnlyConfig = { registrationAvailable: true, emailVerificationRequired: false, invitationRequired: false };
+
+async function renderEmailVerificationPage(props = {}) {
+  render(<RegisterPage {...props} />);
+  await screen.findByRole('button', { name: /Send Verification Code/u });
+}
 
 describe('student registration email verification flow', () => {
   beforeEach(() => {
     authState.user = null;
     authState.register.mockReset();
+    authApi.registrationConfig.mockReset();
+    authApi.registrationConfig.mockResolvedValue(emailVerificationConfig);
     authApi.requestRegistrationOtp.mockReset();
     authApi.verifyRegistrationOtp.mockReset();
     window.history.replaceState({}, '', '/register');
@@ -52,16 +62,16 @@ describe('student registration email verification flow', () => {
     vi.restoreAllMocks();
   });
 
-  it('registers /register explicitly and begins with an email-only step', () => {
+  it('registers /register explicitly and begins with an email-only step when verification is required', async () => {
     render(<AppRoutes />);
-    expect(screen.getByRole('heading', { name: 'Verify your email to begin.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Verify your email to begin.' })).toBeTruthy();
     expect(screen.getByLabelText('Email address')).toBeTruthy();
     expect(screen.queryByLabelText('Full name')).toBeNull();
   });
 
   it('validates email before requesting a code and shows a generic response', async () => {
     authApi.requestRegistrationOtp.mockResolvedValue({ message: genericRequestMessage });
-    render(<RegisterPage />);
+    await renderEmailVerificationPage();
     fireEvent.click(screen.getByRole('button', { name: /Send Verification Code/u }));
     expect(await screen.findByText('Email address is required.')).toBeTruthy();
     expect(authApi.requestRegistrationOtp).not.toHaveBeenCalled();
@@ -76,7 +86,7 @@ describe('student registration email verification flow', () => {
   it('prevents duplicate request submissions while a request is pending', async () => {
     let resolveRequest;
     authApi.requestRegistrationOtp.mockReturnValue(new Promise((resolve) => { resolveRequest = resolve; }));
-    render(<RegisterPage />);
+    await renderEmailVerificationPage();
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
     const button = screen.getByRole('button', { name: /Send Verification Code/u });
     fireEvent.click(button);
@@ -92,7 +102,7 @@ describe('student registration email verification flow', () => {
     authApi.verifyRegistrationOtp
       .mockRejectedValueOnce(new AuthApiError('The code is invalid or expired. Request a new code and try again.', 400))
       .mockResolvedValueOnce({ message: 'Email verified. Continue creating your student account.', verificationToken: token });
-    render(<RegisterPage />);
+    await renderEmailVerificationPage();
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
     fireEvent.click(screen.getByRole('button', { name: /Send Verification Code/u }));
     const otpInput = await screen.findByLabelText(/^Six-digit verification code/u);
@@ -115,7 +125,7 @@ describe('student registration email verification flow', () => {
     authApi.requestRegistrationOtp.mockResolvedValue({ message: genericRequestMessage });
     authApi.verifyRegistrationOtp.mockResolvedValue({ verificationToken: token });
     authState.register.mockResolvedValue({ id: 'student-1' });
-    render(<RegisterPage navigate={navigate} />);
+    await renderEmailVerificationPage({ navigate });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
     fireEvent.click(screen.getByRole('button', { name: /Send Verification Code/u }));
     fireEvent.change(await screen.findByLabelText(/^Six-digit verification code/u), { target: { value: '123456' } });
@@ -145,7 +155,7 @@ describe('student registration email verification flow', () => {
     authApi.requestRegistrationOtp.mockResolvedValue({ message: genericRequestMessage });
     authApi.verifyRegistrationOtp.mockResolvedValue({ verificationToken: token });
     authState.register.mockResolvedValue({ id: 'invited-student' });
-    render(<RegisterPage navigate={navigate} />);
+    await renderEmailVerificationPage({ navigate });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
     fireEvent.change(screen.getByLabelText('Administrator invitation code'), { target: { value: invitationToken } });
     fireEvent.click(screen.getByRole('button', { name: /Send Verification Code/u }));
@@ -167,10 +177,10 @@ describe('student registration email verification flow', () => {
   });
 
   it('enforces a 60-second resend cooldown and keeps the form usable on mobile', async () => {
-    vi.useFakeTimers();
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
     authApi.requestRegistrationOtp.mockResolvedValue({ message: genericRequestMessage });
-    render(<RegisterPage />);
+    await renderEmailVerificationPage();
+    vi.useFakeTimers();
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Send Verification Code/u }));
@@ -186,10 +196,60 @@ describe('student registration email verification flow', () => {
 
   it('shows a safe backend error and does not advance when delivery is unavailable', async () => {
     authApi.requestRegistrationOtp.mockRejectedValue(new AuthApiError('Student registration is temporarily unavailable.', 503));
-    render(<RegisterPage />);
+    await renderEmailVerificationPage();
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
     fireEvent.click(screen.getByRole('button', { name: /Send Verification Code/u }));
     expect((await screen.findByRole('alert')).textContent).toContain('Student registration is temporarily unavailable.');
     expect(screen.queryByLabelText('Six-digit verification code')).toBeNull();
+  });
+
+  it('creates an account with email and password directly when the server does not require email verification', async () => {
+    const navigate = vi.fn();
+    authApi.registrationConfig.mockResolvedValue(passwordOnlyConfig);
+    authState.register.mockResolvedValue({ id: 'student-direct' });
+    render(<RegisterPage navigate={navigate} />);
+    expect(await screen.findByRole('heading', { name: 'Create your student account.' })).toBeTruthy();
+    expect(screen.getByLabelText('Full name')).toBeTruthy();
+    expect(screen.getByLabelText('Email address')).toBeTruthy();
+    expect(screen.queryByLabelText('Six-digit verification code')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Asha Student' } });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: ` ${email} ` } });
+    fireEvent.change(screen.getByLabelText(/^Password/u), { target: { value: 'safe-password-only-student-2026' } });
+    fireEvent.change(screen.getByLabelText(/^Confirm password/u), { target: { value: 'safe-password-only-student-2026' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => expect(authState.register).toHaveBeenCalledWith({
+      name: 'Asha Student',
+      email,
+      password: 'safe-password-only-student-2026',
+    }));
+    expect(authApi.requestRegistrationOtp).not.toHaveBeenCalled();
+    expect(authApi.verifyRegistrationOtp).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith('/student/dashboard');
+  });
+
+  it('keeps the registration page closed when the server reports the launch gate is closed', async () => {
+    authApi.registrationConfig.mockResolvedValue({
+      registrationAvailable: false,
+      emailVerificationRequired: false,
+      invitationRequired: false,
+    });
+    render(<RegisterPage />);
+    expect(await screen.findByRole('heading', { name: 'Student registration is closed.' })).toBeTruthy();
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(authState.register).not.toHaveBeenCalled();
+  });
+
+  it('fails closed and offers a retry if registration configuration cannot be loaded', async () => {
+    authApi.registrationConfig.mockRejectedValueOnce(new AuthApiError('private backend detail', 500));
+    render(<RegisterPage />);
+    expect(await screen.findByText('Student registration options could not be loaded.')).toBeTruthy();
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    authApi.registrationConfig.mockResolvedValueOnce(passwordOnlyConfig);
+    fireEvent.click(screen.getByRole('button', { name: /Try again/u }));
+    expect(await screen.findByRole('heading', { name: 'Create your student account.' })).toBeTruthy();
+    expect(screen.queryByText('private backend detail')).toBeNull();
   });
 });

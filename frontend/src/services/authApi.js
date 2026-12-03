@@ -42,6 +42,7 @@ function postJson(path, body) {
 }
 
 export const authApi = {
+  registrationConfig: () => request('/auth/registration/config'),
   register: (details) => postJson('/auth/register', details),
   requestRegistrationOtp: (details) => postJson('/auth/registration/request-otp', details),
   verifyRegistrationOtp: (details) => postJson('/auth/registration/verify-otp', details),

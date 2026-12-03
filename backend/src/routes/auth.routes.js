@@ -108,17 +108,30 @@ export function createAuthRoutes({
         message: 'New student registration is temporarily unavailable.',
       });
     }
+    return next();
+  };
+
+  const requireRegistrationEmailVerification = (request, response, next) => {
     if (!registrationEmailVerificationEnabled) {
       return response.status(503).json({
-        code: 'REGISTRATION_EMAIL_VERIFICATION_UNAVAILABLE',
+        code: 'REGISTRATION_VERIFICATION_UNAVAILABLE',
         message: 'Student registration is temporarily unavailable.',
       });
     }
     return next();
   };
 
-  router.post('/registration/request-otp', verifyOrigin, requireRegistrationEnabled, registrationRequestLimiter, registrationController.requestOtp);
-  router.post('/registration/verify-otp', verifyOrigin, requireRegistrationEnabled, registrationCompletionLimiter, registrationController.verifyOtp);
+  router.get('/registration/config', (_request, response) => {
+    response.set('Cache-Control', 'no-store');
+    return response.status(200).json({
+      registrationAvailable: registrationEnabled === true || stagingRestrictedRegistrationEnabled === true,
+      emailVerificationRequired: registrationEmailVerificationEnabled === true,
+      invitationRequired: stagingRestrictedRegistrationEnabled === true,
+    });
+  });
+
+  router.post('/registration/request-otp', verifyOrigin, requireRegistrationEnabled, requireRegistrationEmailVerification, registrationRequestLimiter, registrationController.requestOtp);
+  router.post('/registration/verify-otp', verifyOrigin, requireRegistrationEnabled, requireRegistrationEmailVerification, registrationCompletionLimiter, registrationController.verifyOtp);
   router.post('/register', verifyOrigin, requireRegistrationEnabled, registrationCompletionLimiter, controller.register);
   router.post('/login', verifyOrigin, studentLoginIpLimiter, studentLoginAccountLimiter, controller.login);
   router.post('/logout', verifyOrigin, controller.logout);

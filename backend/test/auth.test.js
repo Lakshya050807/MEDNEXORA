@@ -112,18 +112,18 @@ afterEach(async () => {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-async function request(path, { method = 'GET', body, cookie, origin, fetchSite } = {}) {
-  return requestAt(baseUrl, path, { method, body, cookie, origin, fetchSite });
+async function request(path, { method = 'GET', body, cookie, origin, fetchSite, verifiedRegistration = true } = {}) {
+  return requestAt(baseUrl, path, { method, body, cookie, origin, fetchSite, verifiedRegistration });
 }
 
-async function requestAt(url, path, { method = 'GET', body, cookie, origin, fetchSite, forwardedProto } = {}) {
+async function requestAt(url, path, { method = 'GET', body, cookie, origin, fetchSite, forwardedProto, verifiedRegistration = true } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   if (origin) headers.Origin = origin;
   if (fetchSite) headers['Sec-Fetch-Site'] = fetchSite;
   if (forwardedProto) headers['X-Forwarded-Proto'] = forwardedProto;
-  const requestBody = path === '/api/auth/register' && body && typeof body === 'object'
+  const requestBody = verifiedRegistration && path === '/api/auth/register' && body && typeof body === 'object'
     ? withVerifiedRegistration(body)
     : body;
   const response = await fetch(`${url}${path}`, {
@@ -252,6 +252,106 @@ test('shared registration fixture explicitly opens ordinary registration without
     registrationEnabled: true,
     paidPurchasesEnabled: false,
   });
+});
+
+test('registration configuration reports only safe availability flags without caching', async () => {
+  const response = await request('/api/auth/registration/config');
+  assert.equal(response.response.status, 200);
+  assert.equal(response.response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(response.body, {
+    registrationAvailable: true,
+    emailVerificationRequired: true,
+    invitationRequired: false,
+  });
+  assert.deepEqual(Object.keys(response.body).sort(), ['emailVerificationRequired', 'invitationRequired', 'registrationAvailable']);
+});
+
+test('password-only registration hashes the password, creates only a student, and allows normal login without OTP', async () => {
+  const password = 'safe-password-only-student-2026';
+  const server = await listen(createAuthTestApp({
+    registrationEmailVerificationEnabled: false,
+    registrationOtpPepper: '',
+  }));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const config = await requestAt(url, '/api/auth/registration/config');
+    assert.deepEqual(config.body, {
+      registrationAvailable: true,
+      emailVerificationRequired: false,
+      invitationRequired: false,
+    });
+
+    const registration = await requestAt(url, '/api/auth/register', {
+      method: 'POST',
+      verifiedRegistration: false,
+      body: {
+        name: 'Asha Student',
+        email: ' ASHA@example.com ',
+        password,
+        role: 'admin',
+      },
+    });
+    assert.equal(registration.response.status, 201);
+    assert.equal(registration.body.user.email, 'asha@example.com');
+    assert.equal(registration.body.user.role, undefined);
+    assert.equal('passwordHash' in registration.body.user, false);
+    assert.ok(registration.cookie);
+    const savedUser = usersByEmail.get('asha@example.com');
+    assert.equal(savedUser.role, 'student');
+    assert.equal(savedUser.emailVerified, false);
+    assert.notEqual(savedUser.passwordHash, password);
+    assert.equal(await bcrypt.compare(password, savedUser.passwordHash), true);
+
+    const login = await requestAt(url, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'asha@example.com', password },
+    });
+    assert.equal(login.response.status, 200);
+    assert.ok(login.cookie);
+    assert.notEqual(login.cookie, registration.cookie);
+    assert.equal((await requestAt(url, '/api/auth/me', { cookie: login.cookie })).response.status, 200);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('password-only registration keeps email verification endpoints unavailable and does not create an account by OTP', async () => {
+  const server = await listen(createAuthTestApp({
+    registrationEmailVerificationEnabled: false,
+    registrationOtpPepper: '',
+  }));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const requestOtp = await requestAt(url, '/api/auth/registration/request-otp', {
+      method: 'POST', body: { email: 'student@example.com' },
+    });
+    const verifyOtp = await requestAt(url, '/api/auth/registration/verify-otp', {
+      method: 'POST', body: { email: 'student@example.com', otp: '123456' },
+    });
+    assert.equal(requestOtp.response.status, 503);
+    assert.equal(verifyOtp.response.status, 503);
+    assert.equal(usersByEmail.size, 0);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('password-only registration rejects duplicate email without creating a second user', async () => {
+  const server = await listen(createAuthTestApp({ registrationEmailVerificationEnabled: false, registrationOtpPepper: '' }));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const details = { name: 'Mina Student', email: 'mina@example.com', password: 'safe-password-only-student-2026' };
+    const first = await requestAt(url, '/api/auth/register', { method: 'POST', verifiedRegistration: false, body: details });
+    const duplicate = await requestAt(url, '/api/auth/register', { method: 'POST', verifiedRegistration: false, body: details });
+    assert.equal(first.response.status, 201);
+    assert.equal(duplicate.response.status, 400);
+    assert.deepEqual(duplicate.body, {
+      message: 'Account creation could not be completed. Check your details or sign in if you already have an account.',
+    });
+    assert.equal(usersByEmail.size, 1);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
 
 test('closed public launch gates block only new registration and leave login, profile, logout, and safe launch status available', async () => {

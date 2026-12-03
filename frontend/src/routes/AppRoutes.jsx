@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import HomePage from '../pages/HomePage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
-import ForgotPasswordPage from '../pages/ForgotPasswordPage.jsx';
 import ProductDetailPage from '../pages/ProductDetailPage.jsx';
 import ProtectedStudentRoute from '../pages/ProtectedStudentRoute.jsx';
 import RegisterPage from '../pages/RegisterPage.jsx';
@@ -21,6 +20,7 @@ import TargetExamsPage from '../pages/TargetExamsPage.jsx';
 import InformationPage from '../pages/InformationPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 import { applyPageMetadata } from '../utils/pageMetadata.js';
+import AuthPageShell from '../components/AuthPageShell.jsx';
 
 export default function AppRoutes() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -30,7 +30,18 @@ export default function AppRoutes() {
   }, [path]);
 
   if (path === '/login') return <LoginPage />;
-  if (path === '/forgot-password') return <ForgotPasswordPage />;
+  if (path === '/forgot-password') {
+    return (
+      <AuthPageShell
+        eyebrow="STUDENT ACCOUNT"
+        title="Password recovery is not available."
+        description="Password recovery is not included in the initial launch."
+        footer={<span>Remember your password? <a href="/login">Log in</a></span>}
+      >
+        <p className="auth-privacy-note" role="status">Password recovery will be available in a later release.</p>
+      </AuthPageShell>
+    );
+  }
   if (path === '/register') return <RegisterPage />;
   if (path === '/about') return <InformationPage page="about" />;
   if (path === '/contact') return <InformationPage page="contact" />;

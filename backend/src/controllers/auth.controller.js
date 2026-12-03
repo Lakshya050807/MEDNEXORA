@@ -48,10 +48,18 @@ export function createAuthController({
 }) {
   return {
     register: async (request, response, next) => {
-      if (!registrationEmailVerificationEnabled || Buffer.byteLength(registrationOtpPepper, 'utf8') < 32) {
+      const emailVerificationRequired = registrationEmailVerificationEnabled === true;
+      if (!registrationEnabled && !stagingRestrictedRegistrationEnabled) {
         return response.status(503).json({
           code: 'PUBLIC_LAUNCH_GATE_CLOSED',
-          message: 'Student registration is temporarily unavailable until email verification is configured.',
+          message: 'New student registration is temporarily unavailable.',
+        });
+      }
+      if ((emailVerificationRequired && !validOtpPepper(registrationOtpPepper))
+        || (stagingRestrictedRegistrationEnabled && !emailVerificationRequired)) {
+        return response.status(503).json({
+          code: 'REGISTRATION_VERIFICATION_UNAVAILABLE',
+          message: 'Student registration is temporarily unavailable.',
         });
       }
 
@@ -59,9 +67,14 @@ export function createAuthController({
       const name = typeof body.name === 'string' ? body.name.trim() : '';
       const email = normalizeEmail(body.email);
       const password = typeof body.password === 'string' ? body.password : '';
-      const verificationToken = typeof body.verificationToken === 'string' ? body.verificationToken : '';
+      const verificationToken = emailVerificationRequired && typeof body.verificationToken === 'string'
+        ? body.verificationToken
+        : '';
       const invitationToken = typeof body.invitationToken === 'string' ? body.invitationToken.trim() : '';
       const restrictedRegistration = stagingRestrictedRegistrationEnabled;
+      const registrationRejectedMessage = emailVerificationRequired
+        ? registrationProofInvalidMessage
+        : 'Account creation could not be completed. Check your details or sign in if you already have an account.';
 
       const missingFields = [];
       if (!name) missingFields.push('name');
@@ -79,7 +92,7 @@ export function createAuthController({
       }
       const passwordError = passwordValidationMessage(password);
       if (passwordError) return response.status(400).json({ message: passwordError });
-      if (!/^[A-Za-z0-9_-]{43}$/u.test(verificationToken)) {
+      if (emailVerificationRequired && !/^[A-Za-z0-9_-]{43}$/u.test(verificationToken)) {
         return response.status(400).json({ message: registrationProofInvalidMessage });
       }
       if (restrictedRegistration && !/^[A-Za-z0-9_-]{43}$/u.test(invitationToken)) {
@@ -88,59 +101,61 @@ export function createAuthController({
 
       try {
         if (await UserModel.exists({ email })) {
-          return response.status(400).json({ message: registrationProofInvalidMessage });
+          return response.status(400).json({ message: registrationRejectedMessage });
         }
 
         const passwordHash = await hashPassword(password);
-        const consumedAt = registrationNow();
-        const proofDigest = registrationProofDigest(email, verificationToken, registrationOtpPepper);
-        const invitationDigest = restrictedRegistration ? registrationInvitationDigest(invitationToken) : null;
-        let verifiedChallenge = null;
-        const challengeQuery = {
-          email,
-          status: 'verified',
-          verificationProofDigest: proofDigest,
-          expiresAt: { $gt: consumedAt },
-        };
-        if (restrictedRegistration) {
-          const verifiedQuery = RegistrationVerificationChallengeModel.findOne(challengeQuery);
-          verifiedChallenge = await (typeof verifiedQuery?.select === 'function'
-            ? verifiedQuery.select('+invitationId')
-            : verifiedQuery);
-          if (!verifiedChallenge?.invitationId) {
+        if (emailVerificationRequired) {
+          const consumedAt = registrationNow();
+          const proofDigest = registrationProofDigest(email, verificationToken, registrationOtpPepper);
+          const invitationDigest = restrictedRegistration ? registrationInvitationDigest(invitationToken) : null;
+          let verifiedChallenge = null;
+          const challengeQuery = {
+            email,
+            status: 'verified',
+            verificationProofDigest: proofDigest,
+            expiresAt: { $gt: consumedAt },
+          };
+          if (restrictedRegistration) {
+            const verifiedQuery = RegistrationVerificationChallengeModel.findOne(challengeQuery);
+            verifiedChallenge = await (typeof verifiedQuery?.select === 'function'
+              ? verifiedQuery.select('+invitationId')
+              : verifiedQuery);
+            if (!verifiedChallenge?.invitationId) {
+              return response.status(400).json({ message: registrationProofInvalidMessage });
+            }
+            const invitation = verifiedChallenge.invitations?.find((entry) => String(entry._id) === String(verifiedChallenge.invitationId)
+              && entry.status === 'active' && entry.expiresAt > consumedAt);
+            if (!invitation) return response.status(400).json({ message: registrationProofInvalidMessage });
+            challengeQuery.invitationId = verifiedChallenge.invitationId;
+            challengeQuery.invitations = { $elemMatch: {
+              _id: verifiedChallenge.invitationId,
+              tokenDigest: invitationDigest,
+              status: 'active',
+              expiresAt: { $gt: consumedAt },
+            } };
+          }
+          const consumed = await RegistrationVerificationChallengeModel.updateOne({
+            ...challengeQuery,
+          }, {
+            $set: {
+              status: 'consumed',
+              ...(restrictedRegistration ? {
+                'invitations.$.status': 'consumed',
+                'invitations.$.consumedAt': consumedAt,
+                cleanupAt: new Date(verifiedChallenge.invitations.find((entry) => String(entry._id) === String(verifiedChallenge.invitationId)).expiresAt.getTime() + registrationInvitationRetentionMs),
+              } : {}),
+            },
+            $unset: {
+              verificationProofDigest: 1,
+              otpDigest: 1,
+              activationConfirmed: 1,
+              ...(restrictedRegistration ? { invitationId: 1 } : {}),
+            },
+          }, { runValidators: true, writeConcern: { w: 'majority' } });
+          if ((consumed?.matchedCount ?? consumed?.n ?? 0) === 0) {
             return response.status(400).json({ message: registrationProofInvalidMessage });
           }
-          const invitation = verifiedChallenge.invitations?.find((entry) => String(entry._id) === String(verifiedChallenge.invitationId)
-            && entry.status === 'active' && entry.expiresAt > consumedAt);
-          if (!invitation) return response.status(400).json({ message: registrationProofInvalidMessage });
-          challengeQuery.invitationId = verifiedChallenge.invitationId;
-          challengeQuery.invitations = { $elemMatch: {
-            _id: verifiedChallenge.invitationId,
-            tokenDigest: invitationDigest,
-            status: 'active',
-            expiresAt: { $gt: consumedAt },
-          } };
-        }
-        const consumed = await RegistrationVerificationChallengeModel.updateOne({
-          ...challengeQuery,
-        }, {
-          $set: {
-            status: 'consumed',
-            ...(restrictedRegistration ? {
-              'invitations.$.status': 'consumed',
-              'invitations.$.consumedAt': consumedAt,
-              cleanupAt: new Date(verifiedChallenge.invitations.find((entry) => String(entry._id) === String(verifiedChallenge.invitationId)).expiresAt.getTime() + registrationInvitationRetentionMs),
-            } : {}),
-          },
-          $unset: {
-            verificationProofDigest: 1,
-            otpDigest: 1,
-            activationConfirmed: 1,
-            ...(restrictedRegistration ? { invitationId: 1 } : {}),
-          },
-        }, { runValidators: true, writeConcern: { w: 'majority' } });
-        if ((consumed?.matchedCount ?? consumed?.n ?? 0) === 0) {
-          return response.status(400).json({ message: registrationProofInvalidMessage });
         }
 
         const user = await UserModel.create({
@@ -148,13 +163,13 @@ export function createAuthController({
           email,
           passwordHash,
           role: 'student',
-          emailVerified: true,
+          emailVerified: emailVerificationRequired,
         });
         await regenerateStudentSession(request, user._id ?? user.id, user.studentSessionVersion);
         return response.status(201).json({ user: toStudentProfile(user) });
       } catch (error) {
         if (duplicateEmailError(error)) {
-          return response.status(400).json({ message: registrationProofInvalidMessage });
+          return response.status(400).json({ message: registrationRejectedMessage });
         }
         return next(error);
       }
