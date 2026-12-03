@@ -76,6 +76,7 @@ export function serializeProduct(document) {
     ...product,
     id: String(product._id ?? product.id),
     exam: normalizedReference(product.exam),
+    academicSemester: normalizedReference(product.academicSemester),
     subject: normalizedReference(product.subject),
     chapter: normalizedReference(product.chapter),
     topic: normalizedReference(product.topic),
@@ -94,7 +95,8 @@ export function serializeProduct(document) {
 function populateProduct(query) {
   return query
     .populate({ path: 'exam', select: 'name slug region publicationStatus', match: publishedExamFilter() })
-    .populate({ path: 'subject', select: 'name slug publicationStatus', match: { publicationStatus: 'published' } })
+    .populate({ path: 'academicSemester', select: 'name semesterNumber publicationStatus academicProgram', populate: { path: 'academicProgram', select: 'name slug programType publicationStatus' } })
+    .populate({ path: 'subject', select: 'name slug publicationStatus academicSemester', match: { publicationStatus: 'published' }, populate: { path: 'academicSemester', select: 'name semesterNumber publicationStatus academicProgram', populate: { path: 'academicProgram', select: 'name slug publicationStatus' } } })
     .populate({ path: 'chapter', select: 'name slug publicationStatus', match: { publicationStatus: 'published' } })
     .populate({ path: 'topic', select: 'name slug', match: { publicationStatus: 'published' } })
     .populate({ path: 'topics', select: 'name slug', match: { publicationStatus: 'published' } })
@@ -112,42 +114,63 @@ function serializePublicExam(exam) {
   return publicExam;
 }
 
-async function publishedHierarchyClauses({ ExamModel, SubjectModel, ChapterModel, TopicModel, CourseModel }) {
+async function publishedHierarchyClauses({ ProductModel, ExamModel, AcademicProgramModel, AcademicSemesterModel, SubjectModel, ChapterModel, TopicModel, CourseModel }) {
   const exams = await ExamModel.find(publishedExamFilter()).select('_id').lean();
-  const examIds = exams.map((exam) => exam._id);
-  const subjects = examIds.length
-    ? await SubjectModel.find({ exam: { $in: examIds }, publicationStatus: 'published' }).select('_id').lean()
+  const programs = AcademicProgramModel?.find ? await AcademicProgramModel.find({ publicationStatus: 'published' }).select('_id').lean() : [];
+  const programIds = programs.map((program) => program._id);
+  const semesters = programIds.length && AcademicSemesterModel?.find
+    ? await AcademicSemesterModel.find({ academicProgram: { $in: programIds }, publicationStatus: 'published' }).select('_id academicProgram').lean()
     : [];
-  const subjectIds = subjects.map((subject) => subject._id);
-  const publishedSubjectIds = new Set(subjectIds.map(String));
-  const configuredCourses = CourseModel?.find && examIds.length
-    ? await CourseModel.find({ exam: { $in: examIds }, publicationStatus: 'published' }).select('product subjects').lean()
-    : [];
-  const multiSubjectCourseProductIds = configuredCourses
-    .filter((course) => Array.isArray(course.subjects) && course.subjects.length > 0
-      && course.subjects.every((subject) => publishedSubjectIds.has(String(subject?._id ?? subject))))
-    .map((course) => course.product?._id ?? course.product)
-    .filter(Boolean);
-  const chapters = examIds.length && subjectIds.length
-    ? await ChapterModel.find({ exam: { $in: examIds }, subject: { $in: subjectIds }, publicationStatus: 'published' }).select('_id').lean()
-    : [];
-  const configuredTopics = examIds.length && subjectIds.length
-    ? await TopicModel.find({ exam: { $in: examIds }, subject: { $in: subjectIds } }).select('_id publicationStatus chapter').lean()
-    : [];
-  const publishedChapterIds = new Set(chapters.map((chapter) => String(chapter._id)));
-  const unpublishedTopicIds = configuredTopics
-    .filter((topic) => topic.publicationStatus !== 'published' || (topic.chapter && !publishedChapterIds.has(String(topic.chapter))))
-    .map((topic) => topic._id);
-  return [
-    { exam: { $in: examIds } },
-    { $or: [
-      { subject: { $in: subjectIds } },
-      { resourceType: { $in: ['video-course', 'crash-course'] }, _id: { $in: multiSubjectCourseProductIds } },
-    ] },
-    { $or: [{ chapter: null }, { chapter: { $in: chapters.map((chapter) => chapter._id) } }] },
-    { $or: [{ topic: null }, { topic: { $nin: unpublishedTopicIds } }] },
-    { topics: { $nin: unpublishedTopicIds } },
+  const contexts = [
+    ...(exams ?? []).map((exam) => ({ examId: exam._id, semesterId: null })),
+    ...(semesters ?? []).map((semester) => ({ examId: null, semesterId: semester._id })),
   ];
+  const visibleParents = [];
+  for (const context of contexts) {
+    const subjectFilter = context.examId
+      ? { exam: context.examId, publicationStatus: 'published' }
+      : { academicSemester: context.semesterId, exam: null, publicationStatus: 'published' };
+    const subjects = await SubjectModel.find(subjectFilter).select('_id').lean();
+    const subjectIds = (subjects ?? []).map((subject) => subject._id);
+    if (!subjectIds.length) continue;
+    const childParent = context.examId ? { exam: context.examId } : { exam: null };
+    const chapters = await ChapterModel.find({ subject: { $in: subjectIds }, ...childParent, publicationStatus: 'published' }).select('_id').lean();
+    const chapterIds = (chapters ?? []).map((chapter) => chapter._id);
+    const topics = await TopicModel.find({ subject: { $in: subjectIds }, ...childParent }).select('_id publicationStatus chapter').lean();
+    const visibleChapterIds = new Set(chapterIds.map(String));
+    const visibleTopicIds = (topics ?? [])
+      .filter((topic) => topic.publicationStatus === 'published' && (!topic.chapter || visibleChapterIds.has(String(topic.chapter))))
+      .map((topic) => topic._id);
+    const childFilters = [
+      { $or: [{ chapter: null }, { chapter: { $in: chapterIds } }] },
+      { $or: [{ topic: null }, { topic: { $in: visibleTopicIds } }] },
+      ...(visibleTopicIds.length
+        ? [{ topics: { $not: { $elemMatch: { $nin: visibleTopicIds } } } }]
+        : [{ topics: { $size: 0 } }]),
+    ];
+    const parentFilter = context.examId
+      ? { exam: context.examId, academicSemester: null }
+      : { exam: null, academicSemester: context.semesterId };
+    const directSubjectClause = { ...parentFilter, subject: { $in: subjectIds }, $and: childFilters };
+    const courses = CourseModel?.find
+      ? await CourseModel.find({ ...parentFilter, publicationStatus: 'published' }).select('product subjects').lean()
+      : [];
+    const configuredProducts = (courses ?? [])
+      .filter((course) => Array.isArray(course.subjects) && course.subjects.length > 0
+        && (context.examId
+          ? course.subjects.every((subject) => subjectIds.some((id) => String(id) === String(subject?._id ?? subject)))
+          : course.subjects.every((subject) => subjectIds.some((id) => String(id) === String(subject?._id ?? subject)))))
+      .map((course) => course.product?._id ?? course.product).filter(Boolean);
+    const courseProducts = configuredProducts.length && ProductModel?.find
+      ? await ProductModel.find({ _id: { $in: configuredProducts }, ...parentFilter, publicationStatus: 'published', resourceType: { $in: ['video-course', 'crash-course'] } }).select('_id').lean()
+      : [];
+    const courseProductIds = (courseProducts ?? []).map((product) => product._id);
+    visibleParents.push({ $or: [
+      directSubjectClause,
+      ...(courseProductIds.length ? [{ ...parentFilter, resourceType: { $in: ['video-course', 'crash-course'] }, _id: { $in: courseProductIds }, $and: childFilters }] : []),
+    ] });
+  }
+  return visibleParents.length ? [{ $or: visibleParents }] : [{ _id: { $in: [] } }];
 }
 
 function badRequest(response, message) {
@@ -166,6 +189,9 @@ function duplicateMessage(kind, error) {
   if (kind === 'exam' && error?.keyPattern?.isPrimary) {
     return 'Only one examination can be primary. Clear the current primary selection first.';
   }
+  if (kind === 'academicProgram') return 'An academic programme with this slug already exists.';
+  if (kind === 'academicSemester') return 'This programme already has a semester with that number.';
+  if (kind === 'subject') return 'A subject with these identifiers already exists.';
   return 'A catalogue item with those identifiers already exists.';
 }
 
@@ -190,11 +216,17 @@ function logStudyMaterialMongoError(error, operation, Model) {
 
 function toAdminBody(body, fields) {
   const result = {};
-  const optionalReferences = new Set(['exam', 'subject', 'chapter', 'topic', 'product', 'course']);
+  const optionalReferences = new Set(['exam', 'subject', 'chapter', 'topic', 'product', 'course', 'academicProgram', 'academicSemester']);
   for (const field of fields) {
-    if (Object.hasOwn(body ?? {}, field)) result[field] = (optionalReferences.has(field) || ['category', 'difficultyLevel'].includes(field)) && body[field] === '' ? null : body[field];
+    if (Object.hasOwn(body ?? {}, field)) result[field] = (optionalReferences.has(field) || ['category', 'difficultyLevel', 'semesterNumber'].includes(field)) && body[field] === '' ? null : body[field];
   }
   return result;
+}
+
+export function isCurrentlyAvailableAcademicSemester(programSlug, semesterNumber) {
+  if (!programSlug) return semesterNumber === null || semesterNumber === undefined || semesterNumber === '';
+  const number = Number(semesterNumber);
+  return programSlug === 'bsc-nursing' && number === 1 && Number.isSafeInteger(number);
 }
 
 function relationError(message) {
@@ -255,14 +287,16 @@ function preserveCourseModules(existingModules = [], incomingModules = [], { all
 }
 
 const adminFields = {
+  academicProgram: ['name', 'slug', 'description', 'programType', 'publicationStatus', 'sortOrder'],
+  academicSemester: ['academicProgram', 'semesterNumber', 'name', 'description', 'publicationStatus', 'sortOrder'],
   exam: ['name', 'slug', 'region', 'description', 'eligibility', 'syllabus', 'pattern', 'isPrimary', 'publicationStatus'],
-  subject: ['exam', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
+  subject: ['exam', 'academicSemester', 'name', 'slug', 'programSlug', 'semesterNumber', 'description', 'sortOrder', 'publicationStatus'],
   chapter: ['exam', 'subject', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
   topic: ['exam', 'subject', 'chapter', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
-  product: ['exam', 'title', 'slug', 'description', 'detailedDescription', 'category', 'difficultyLevel', 'language', 'pricePaise', 'discountPaise', 'thumbnailUrl', 'subject', 'chapter', 'topic', 'topics', 'bundleItems', 'resourceType', 'publicationStatus', 'paperClassification', 'previousYearSource', 'format', 'fileSizeBytes', 'durationMinutes', 'course', 'keywords', 'learningOutcomes', 'preview', 'contentUrl'],
-  course: ['product', 'exam', 'category', 'targetAudience', 'subjects', 'courseType', 'durationMinutes', 'lessonCount', 'outline', 'modules', 'publicationStatus'],
+  product: ['exam', 'academicSemester', 'title', 'slug', 'description', 'detailedDescription', 'category', 'difficultyLevel', 'language', 'pricePaise', 'discountPaise', 'thumbnailUrl', 'subject', 'chapter', 'topic', 'topics', 'bundleItems', 'resourceType', 'publicationStatus', 'paperClassification', 'previousYearSource', 'format', 'fileSizeBytes', 'durationMinutes', 'course', 'keywords', 'learningOutcomes', 'preview', 'contentUrl'],
+  course: ['product', 'exam', 'academicSemester', 'category', 'targetAudience', 'subjects', 'courseType', 'durationMinutes', 'lessonCount', 'outline', 'modules', 'publicationStatus'],
   questionBank: ['exam', 'subject', 'product', 'title', 'questions', 'publicationStatus'],
-  mockTest: ['product', 'exam', 'title', 'description', 'instructions', 'questionBanks', 'durationMinutes', 'questionCount', 'marksPerQuestion', 'totalMarks', 'negativeMarkingEnabled', 'negativeMarksPerQuestion', 'patternVerified', 'allowAnswerReview', 'revealExplanations', 'publicationStatus'],
+  mockTest: ['product', 'exam', 'academicSemester', 'title', 'description', 'instructions', 'questionBanks', 'durationMinutes', 'questionCount', 'marksPerQuestion', 'totalMarks', 'negativeMarkingEnabled', 'negativeMarksPerQuestion', 'patternVerified', 'allowAnswerReview', 'revealExplanations', 'publicationStatus'],
 };
 
 function adminHandlers(Model, kind, validate = async () => {}) {
@@ -316,9 +350,56 @@ function adminHandlers(Model, kind, validate = async () => {}) {
   };
 }
 
-export function createCatalogController({ ProductModel, ExamModel, SubjectModel, ChapterModel, TopicModel, CourseModel, QuestionBankModel, MockTestModel, TestAttemptModel, OrderModel, PurchasedAccessModel }) {
+export function createCatalogController({ AcademicProgramModel, AcademicSemesterModel, ProductModel, ExamModel, SubjectModel, ChapterModel, TopicModel, CourseModel, QuestionBankModel, MockTestModel, TestAttemptModel, OrderModel, PurchasedAccessModel }) {
+  const validateAcademicProgram = async (data) => {
+    const slug = String(data.slug ?? '').trim().toLowerCase();
+    if (slug && AcademicProgramModel?.findOne) {
+      const duplicate = await AcademicProgramModel.findOne({ slug }).select('_id').lean();
+      if (duplicate && String(duplicate._id) !== String(data._id ?? '')) throw relationError('An academic programme with this slug already exists.');
+    }
+  };
+  const academicProgramAdmin = adminHandlers(AcademicProgramModel, 'academicProgram', validateAcademicProgram);
+  const validateAcademicSemester = async (data) => {
+    if (!validObjectId(referenceId(data.academicProgram))) throw relationError('Choose an existing academic programme.');
+    const program = await AcademicProgramModel.findById(referenceId(data.academicProgram)).select('publicationStatus');
+    if (!program) throw relationError('The selected academic programme was not found.');
+    if (data.publicationStatus === 'published' && program.publicationStatus !== 'published') {
+      throw relationError('Publish the academic programme before publishing its semesters.');
+    }
+  };
+  const academicSemesterAdmin = adminHandlers(AcademicSemesterModel, 'academicSemester', validateAcademicSemester);
   const examAdmin = adminHandlers(ExamModel, 'exam');
   const validateSubject = async (data) => {
+    if (data.academicSemester) {
+      if (data.exam || data.programSlug || data.semesterNumber !== null && data.semesterNumber !== undefined) {
+        throw relationError('Use either the academic semester relationship or the legacy examination/programme fields, not both.');
+      }
+      const semester = await AcademicSemesterModel.findById(referenceId(data.academicSemester)).select('publicationStatus academicProgram');
+      if (!semester) throw relationError('Choose an existing academic semester.');
+      const program = await AcademicProgramModel.findById(referenceId(semester.academicProgram)).select('publicationStatus');
+      if (!program) throw relationError('The academic programme for this semester could not be found.');
+      if (data.publicationStatus === 'published' && (semester.publicationStatus !== 'published' || program.publicationStatus !== 'published')) {
+        throw relationError('Publish the academic programme and semester before publishing its subjects.');
+      }
+      const slug = String(data.slug ?? '').trim().toLowerCase();
+      if (slug && SubjectModel?.findOne) {
+        const duplicate = await SubjectModel.findOne({ academicSemester: referenceId(data.academicSemester), slug }).select('_id').lean();
+        if (duplicate && String(duplicate._id) !== String(data._id ?? '')) throw relationError('A subject with this slug already exists in the selected semester.');
+      }
+      return;
+    }
+    if (data.publicationStatus === 'published' && (data.programSlug || data.semesterNumber !== null && data.semesterNumber !== undefined) && !isCurrentlyAvailableAcademicSemester(data.programSlug, data.semesterNumber)) {
+      throw relationError('Only B.Sc. Nursing 1st Semester is currently available for publication.');
+    }
+    const programSlug = String(data.programSlug ?? '').trim().toLowerCase();
+    const semesterNumber = Number(data.semesterNumber);
+    const slug = String(data.slug ?? '').trim().toLowerCase();
+    if (programSlug && Number.isSafeInteger(semesterNumber) && slug && SubjectModel?.findOne) {
+      const duplicate = await SubjectModel.findOne({ programSlug, semesterNumber, slug }).select('_id').lean();
+      if (duplicate && String(duplicate._id) !== String(data._id ?? '')) {
+        throw relationError('A subject with this slug is already configured for this programme semester.');
+      }
+    }
     if (!data.exam) return;
     const exam = await ExamModel.findById(referenceId(data.exam)).select('publicationStatus');
     if (!exam) throw relationError('Choose an existing examination for this subject.');
@@ -326,26 +407,45 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
   };
   const subjectAdmin = adminHandlers(SubjectModel, 'subject', validateSubject);
   const validateChapter = async (data) => {
-    if (!data.exam || !data.subject) return;
-    const [exam, subject] = await Promise.all([
-      ExamModel.findById(referenceId(data.exam)).select('publicationStatus'),
-      SubjectModel.findById(referenceId(data.subject)).select('exam publicationStatus'),
-    ]);
-    if (!exam || !subject || String(referenceId(subject.exam)) !== String(referenceId(data.exam))) throw relationError('Choose a subject that belongs to the selected examination.');
+    if (!data.subject) throw relationError('Choose a subject for this chapter.');
+    const subject = await SubjectModel.findById(referenceId(data.subject)).select('exam academicSemester publicationStatus');
+    if (!subject) throw relationError('Choose an existing subject for this chapter.');
+    if (subject.academicSemester) {
+      if (data.exam) throw relationError('Academic chapters inherit their semester from the subject and must not reference an examination.');
+      const semester = await AcademicSemesterModel.findById(referenceId(subject.academicSemester)).select('publicationStatus academicProgram');
+      const program = semester ? await AcademicProgramModel.findById(referenceId(semester.academicProgram)).select('publicationStatus') : null;
+      if (!semester || !program) throw relationError('The academic programme or semester for this subject could not be found.');
+      if (data.publicationStatus === 'published' && (subject.publicationStatus !== 'published' || semester.publicationStatus !== 'published' || program.publicationStatus !== 'published')) throw relationError('Publish the programme, semester and subject before publishing this chapter.');
+      return;
+    }
+    const examId = referenceId(data.exam ?? subject.exam);
+    const exam = examId ? await ExamModel.findById(examId).select('publicationStatus') : null;
+    if (!exam || String(referenceId(subject.exam)) !== String(examId)) throw relationError('Choose a subject that belongs to the selected examination.');
+    data.exam = examId;
     if (data.publicationStatus === 'published' && (exam.publicationStatus !== 'published' || subject.publicationStatus !== 'published')) throw relationError('Publish the examination and subject before publishing this chapter.');
   };
   const chapterAdmin = adminHandlers(ChapterModel, 'chapter', validateChapter);
   const validateTopic = async (data) => {
-    if (!data.exam || !data.subject) return;
-    const [exam, subject] = await Promise.all([
-      ExamModel.findById(referenceId(data.exam)).select('publicationStatus'),
-      SubjectModel.findById(referenceId(data.subject)).select('exam publicationStatus'),
-    ]);
-    if (!exam || !subject || String(referenceId(subject.exam)) !== String(referenceId(data.exam))) throw relationError('Choose a subject that belongs to the selected examination.');
-    if (data.publicationStatus === 'published' && (exam.publicationStatus !== 'published' || subject.publicationStatus !== 'published')) throw relationError('Publish the examination and subject before publishing its topics.');
+    if (!data.subject) throw relationError('Choose a subject for this topic.');
+    const subject = await SubjectModel.findById(referenceId(data.subject)).select('exam academicSemester publicationStatus');
+    if (!subject) throw relationError('Choose an existing subject for this topic.');
+    let exam = null;
+    if (subject.academicSemester) {
+      if (data.exam) throw relationError('Academic topics inherit their semester from the subject and must not reference an examination.');
+      const semester = await AcademicSemesterModel.findById(referenceId(subject.academicSemester)).select('publicationStatus academicProgram');
+      const program = semester ? await AcademicProgramModel.findById(referenceId(semester.academicProgram)).select('publicationStatus') : null;
+      if (!semester || !program) throw relationError('The academic programme or semester for this subject could not be found.');
+      if (data.publicationStatus === 'published' && (subject.publicationStatus !== 'published' || semester.publicationStatus !== 'published' || program.publicationStatus !== 'published')) throw relationError('Publish the programme, semester and subject before publishing its topics.');
+    } else {
+      const examId = referenceId(data.exam ?? subject.exam);
+      exam = examId ? await ExamModel.findById(examId).select('publicationStatus') : null;
+      if (!exam || String(referenceId(subject.exam)) !== String(examId)) throw relationError('Choose a subject that belongs to the selected examination.');
+      data.exam = examId;
+      if (data.publicationStatus === 'published' && (exam.publicationStatus !== 'published' || subject.publicationStatus !== 'published')) throw relationError('Publish the examination and subject before publishing its topics.');
+    }
     if (data.chapter) {
       const chapter = await ChapterModel.findById(referenceId(data.chapter)).select('exam subject publicationStatus');
-      if (!chapter || String(referenceId(chapter.exam)) !== String(referenceId(data.exam)) || String(referenceId(chapter.subject)) !== String(referenceId(data.subject))) throw relationError('Choose a chapter that belongs to the selected examination and subject.');
+      if (!chapter || String(referenceId(chapter.subject)) !== String(referenceId(data.subject)) || (exam && String(referenceId(chapter.exam)) !== String(referenceId(data.exam))) || (!exam && chapter.exam)) throw relationError('Choose a chapter that belongs to the selected subject and its parent catalogue.');
       if (data.publicationStatus === 'published' && chapter.publicationStatus !== 'published') throw relationError('Publish the chapter before publishing its topics.');
     }
   };
@@ -354,13 +454,55 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
     const examId = data.exam?._id ?? data.exam;
     const subjectId = data.subject?._id ?? data.subject;
     const isCourseProduct = ['video-course', 'crash-course'].includes(data.resourceType);
+    if (data.academicSemester) {
+      if (data.exam) throw relationError('Choose either an academic semester or a target examination for this resource.');
+      const semesterId = referenceId(data.academicSemester);
+      if (!validObjectId(semesterId)) throw relationError('Choose an existing academic semester.');
+      const semester = await AcademicSemesterModel.findById(semesterId).select('publicationStatus academicProgram');
+      const program = semester ? await AcademicProgramModel.findById(referenceId(semester.academicProgram)).select('publicationStatus') : null;
+      if (!semester || !program) throw relationError('The selected academic programme or semester was not found.');
+      if (subjectId && !validObjectId(subjectId)) throw relationError('Select a subject record from the subject list.');
+      const subject = subjectId ? await SubjectModel.findById(subjectId).select('academicSemester exam publicationStatus') : null;
+      if (subjectId && (!subject || !subject.academicSemester || String(referenceId(subject.academicSemester)) !== String(semesterId) || subject.exam)) {
+        throw relationError('The selected subject does not belong to this academic semester.');
+      }
+      if (!subject && !isCourseProduct) throw relationError('Choose a subject for this academic resource.');
+      if (data.publicationStatus === 'published'
+        && (semester.publicationStatus !== 'published' || program.publicationStatus !== 'published' || (subject && subject.publicationStatus !== 'published'))) {
+        throw relationError('Publish the academic programme, semester and matching subject before publishing this resource.');
+      }
+      if (data.chapter) {
+        const chapter = await ChapterModel.findById(referenceId(data.chapter)).select('exam subject publicationStatus');
+        if (!chapter || chapter.exam || String(referenceId(chapter.subject)) !== String(subjectId)) throw relationError('Choose a chapter under the selected academic subject.');
+        if (data.publicationStatus === 'published' && chapter.publicationStatus !== 'published') throw relationError('Publish the selected chapter before publishing this resource.');
+      }
+      const topicIds = [data.topic?._id ?? data.topic, ...(data.topics ?? []).map((topic) => topic?._id ?? topic)].filter(Boolean);
+      if (topicIds.length) {
+        const topicFilter = { _id: { $in: topicIds }, subject: subjectId, exam: null };
+        if (data.publicationStatus === 'published') topicFilter.publicationStatus = 'published';
+        if (await TopicModel.countDocuments(topicFilter) !== new Set(topicIds.map(String)).size) throw relationError('Every selected topic must belong to the academic subject and be published with this resource.');
+      }
+      if (data.publicationStatus === 'published' && isCourseProduct) {
+        const productId = data._id ? referenceId(data._id) : null;
+        const configuredCourse = productId && CourseModel?.findOne
+          ? await CourseModel.findOne({ product: productId, academicSemester: semesterId, courseType: data.resourceType, publicationStatus: 'published' }).select('_id')
+          : null;
+        if (!configuredCourse) throw relationError('Publish the configured academic course before publishing its catalogue product.');
+      }
+      if (data.publicationStatus === 'published' && data.resourceType === 'bundle') {
+        const bundleIds = (data.bundleItems ?? []).map((item) => String(item?._id ?? item)).filter(Boolean);
+        if (!bundleIds.length || (data._id && bundleIds.includes(String(data._id)))) throw relationError('Choose at least one different resource for this bundle.');
+        if (await ProductModel.countDocuments({ _id: { $in: bundleIds }, publicationStatus: 'published' }) !== new Set(bundleIds).size) throw relationError('Every bundle item must be published before publishing this bundle.');
+      }
+      return;
+    }
     if (!mongoose.isValidObjectId(examId)) throw relationError('Select an existing target examination from the examination list.');
     if (subjectId && !mongoose.isValidObjectId(subjectId)) throw relationError('Select a subject record from the subject list; subject names and slugs are not valid references.');
     const examQuery = ExamModel.findById(examId);
     const subjectQuery = subjectId ? SubjectModel.findById(subjectId) : null;
     const [exam, subject] = await Promise.all([
       examQuery?.select ? examQuery.select('publicationStatus region') : examQuery,
-      subjectQuery?.select ? subjectQuery.select('exam publicationStatus') : subjectQuery,
+      subjectQuery?.select ? subjectQuery.select('exam publicationStatus programSlug semesterNumber') : subjectQuery,
     ]);
     if (!exam) throw relationError('The selected target examination was not found. Refresh the examination list and select an existing record.');
     if (subjectId && !subject) throw relationError('The selected subject was not found. Refresh the subject list and select an existing record.');
@@ -368,6 +510,9 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
     if (subject) {
       const subjectExamId = String(subject.exam?._id ?? subject.exam);
       if (subjectExamId !== String(examId)) throw relationError('The selected subject does not belong to the selected examination.');
+      if (data.publicationStatus === 'published' && (subject.programSlug || subject.semesterNumber !== null && subject.semesterNumber !== undefined) && !isCurrentlyAvailableAcademicSemester(subject.programSlug, subject.semesterNumber)) {
+        throw relationError('Study materials for this programme semester are not available for publication yet.');
+      }
     }
     // Draft resources may be mapped to draft exams and subjects. Parent publication
     // is required only when the resource itself is being published.
@@ -415,23 +560,102 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
   const productAdmin = adminHandlers(ProductModel, 'product', validateProductPublication);
   const validateQuestionBank = async (data) => {
     if (data.product === '') data.product = null;
-    if (!data.exam || !data.subject) return;
-    const [exam, subject] = await Promise.all([
+    if (!data.subject) throw relationError('Choose a subject for this question bank.');
+    const subjectId = referenceId(data.subject);
+    const subject = await SubjectModel.findById(subjectId).select('exam academicSemester publicationStatus');
+    if (!subject) throw relationError('Choose an existing subject for this question bank.');
+    if (subject.academicSemester) {
+      if (data.exam) throw relationError('Academic question banks inherit their semester from the subject and must not reference an examination.');
+      const semester = await AcademicSemesterModel.findById(referenceId(subject.academicSemester)).select('publicationStatus academicProgram');
+      const program = semester ? await AcademicProgramModel.findById(referenceId(semester.academicProgram)).select('publicationStatus') : null;
+      if (!semester || !program) throw relationError('The academic programme or semester for this subject could not be found.');
+      if (data.publicationStatus === 'published' && (subject.publicationStatus !== 'published' || semester.publicationStatus !== 'published' || program.publicationStatus !== 'published')) throw relationError('Publish the programme, semester and subject before publishing this question bank.');
+      if (data.product) {
+        const product = await ProductModel.findById(referenceId(data.product)).select('academicSemester publicationStatus');
+        if (!product || String(referenceId(product.academicSemester)) !== String(referenceId(subject.academicSemester))) throw relationError('Choose an access product from this academic semester.');
+        if (data.publicationStatus === 'published' && product.publicationStatus !== 'published') throw relationError('Publish the access product before publishing this question bank.');
+      }
+      const topicIds = [...new Set((data.questions ?? []).map((question) => question.topic?._id ?? question.topic).filter(Boolean).map(String))];
+      if (topicIds.length) {
+        const topicFilter = { _id: { $in: topicIds }, subject: subjectId, exam: null };
+        if (data.publicationStatus === 'published') topicFilter.publicationStatus = 'published';
+        if (await TopicModel.countDocuments(topicFilter) !== topicIds.length) throw relationError('Every question topic must belong to the academic subject and be published with this question bank.');
+      }
+      return;
+    }
+    if (!data.exam) throw relationError('Choose an examination for this entrance-preparation question bank.');
+    const [exam, examSubject] = await Promise.all([
       ExamModel.findById(referenceId(data.exam)).select('publicationStatus'),
       SubjectModel.findById(referenceId(data.subject)).select('exam publicationStatus'),
     ]);
-    if (!exam || !subject || String(referenceId(subject.exam)) !== String(referenceId(data.exam))) throw relationError('Choose a subject that belongs to the selected examination.');
-    if (data.publicationStatus === 'published' && (exam.publicationStatus !== 'published' || subject.publicationStatus !== 'published')) throw relationError('Publish the examination and subject before publishing this question bank.');
+    if (!exam || !examSubject || String(referenceId(examSubject.exam)) !== String(referenceId(data.exam))) throw relationError('Choose a subject that belongs to the selected examination.');
+    if (data.publicationStatus === 'published' && (exam.publicationStatus !== 'published' || examSubject.publicationStatus !== 'published')) throw relationError('Publish the examination and subject before publishing this question bank.');
     if (data.product) {
       const product = await ProductModel.findById(referenceId(data.product)).select('exam publicationStatus');
       if (!product || String(referenceId(product.exam)) !== String(referenceId(data.exam))) throw relationError('Choose an access product for this question bank from the same examination.');
       if (data.publicationStatus === 'published' && product.publicationStatus !== 'published') throw relationError('Publish the access product before publishing this question bank.');
     }
     const topicIds = [...new Set((data.questions ?? []).map((question) => question.topic?._id ?? question.topic).filter(Boolean).map(String))];
-    if (topicIds.length && await TopicModel.countDocuments({ _id: { $in: topicIds }, exam: referenceId(data.exam), subject: referenceId(data.subject) }) !== topicIds.length) throw relationError('Every question topic must belong to the selected examination and subject.');
+    if (topicIds.length) {
+      const topicFilter = { _id: { $in: topicIds }, exam: referenceId(data.exam), subject: referenceId(data.subject) };
+      if (data.publicationStatus === 'published') topicFilter.publicationStatus = 'published';
+      if (await TopicModel.countDocuments(topicFilter) !== topicIds.length) throw relationError('Every question topic must belong to the examination and subject and be published with this question bank.');
+    }
   };
   const questionBankAdmin = adminHandlers(QuestionBankModel, 'questionBank', validateQuestionBank);
   const validateCourse = async (data) => {
+    if (data.academicSemester) {
+      if (data.exam) throw relationError('Choose either an academic semester or a target examination for this course.');
+      const semesterId = referenceId(data.academicSemester);
+      const [product, semester] = await Promise.all([
+        data.product ? ProductModel.findById(referenceId(data.product)).select('resourceType academicSemester publicationStatus slug') : null,
+        AcademicSemesterModel.findById(semesterId).select('publicationStatus academicProgram'),
+      ]);
+      const program = semester ? await AcademicProgramModel.findById(referenceId(semester.academicProgram)).select('publicationStatus') : null;
+      if (!product || !semester || !program) throw relationError('Choose an existing catalogue product, academic programme and semester for this course.');
+      if (product.resourceType !== data.courseType || String(referenceId(product.academicSemester)) !== String(semesterId)) throw relationError('The selected course product must match its course type and academic semester.');
+      if (data.publicationStatus === 'published' && (semester.publicationStatus !== 'published' || program.publicationStatus !== 'published')) throw relationError('Publish the academic programme and semester before publishing course metadata.');
+      const subjectIds = [...new Set((data.subjects ?? []).map(referenceId).filter(Boolean).map(String))];
+      if (subjectIds.length !== (data.subjects ?? []).length) throw relationError('A course cannot include the same subject more than once.');
+      if (!subjectIds.length) throw relationError('Choose at least one subject for an academic course.');
+      const subjectFilter = { _id: { $in: subjectIds }, academicSemester: semesterId, exam: null };
+      const mappedSubjects = await SubjectModel.find(subjectFilter).select('_id publicationStatus').lean();
+      if (mappedSubjects.length !== subjectIds.length) throw relationError('Every course subject must belong to the selected academic semester.');
+      if (data.publicationStatus === 'published' && mappedSubjects.some((subject) => subject.publicationStatus !== 'published')) {
+        throw relationError('Publish every mapped subject before publishing the course.');
+      }
+      const moduleSubjectIds = [...new Set((data.modules ?? []).map((module) => referenceId(module.subject)).filter(Boolean).map(String))];
+      if (moduleSubjectIds.some((subjectId) => !subjectIds.includes(subjectId))) throw relationError('Each module subject must also be selected in the course subjects.');
+      for (const module of data.modules ?? []) {
+        if (module.chapter) {
+          const chapter = await ChapterModel.findById(referenceId(module.chapter)).select('exam subject publicationStatus');
+          if (!chapter || chapter.exam || String(referenceId(chapter.subject)) !== String(referenceId(module.subject))) throw relationError('Each course chapter must belong to its selected academic module subject.');
+          if (data.publicationStatus === 'published' && chapter.publicationStatus !== 'published') throw relationError('Publish each course chapter before publishing the course.');
+        }
+        for (const lesson of module.lessons ?? []) {
+          if (lesson.topic) {
+            const topic = await TopicModel.findById(referenceId(lesson.topic)).select('exam subject chapter publicationStatus');
+            if (!topic || topic.exam || String(referenceId(topic.subject)) !== String(referenceId(module.subject))) throw relationError('A lesson topic must belong to its selected academic module subject.');
+            if (module.chapter && String(referenceId(topic.chapter)) !== String(referenceId(module.chapter))) throw relationError('A lesson topic must belong to its selected academic module chapter.');
+            if (data.publicationStatus === 'published' && lesson.publicationStatus === 'published' && topic.publicationStatus !== 'published') throw relationError('Publish a lesson topic before publishing its mapped lesson.');
+          }
+        }
+      }
+      const lessonMaterials = [];
+      for (const module of data.modules ?? []) for (const lesson of module.lessons ?? []) {
+        for (const value of lesson.studyMaterials ?? []) lessonMaterials.push({ materialId: String(referenceId(value)), lessonStatus: lesson.publicationStatus });
+      }
+      if (lessonMaterials.length) {
+        if (!validObjectId(data._id)) throw relationError('Save the course before linking study materials to its lessons.');
+        const materialIds = [...new Set(lessonMaterials.map(({ materialId }) => materialId))];
+        if (materialIds.length !== lessonMaterials.length) throw relationError('A course lesson cannot link the same study material more than once.');
+        const materials = await ProductModel.find({ _id: { $in: materialIds }, course: referenceId(data._id), academicSemester: semesterId, resourceType: { $in: ['notes', 'practice-paper', 'previous-year-paper'] } }).select('_id publicationStatus').lean();
+        const byId = new Map(materials.map((material) => [String(material._id), material]));
+        if (byId.size !== materialIds.length) throw relationError('Every lesson resource must be linked to this course and academic semester.');
+        if (data.publicationStatus === 'published' && lessonMaterials.some(({ materialId, lessonStatus }) => lessonStatus === 'published' && byId.get(materialId)?.publicationStatus !== 'published')) throw relationError('Publish each linked study material before publishing its course lesson.');
+      }
+      return;
+    }
     if (!data.product || !data.exam) return;
     const [product, exam] = await Promise.all([
       ProductModel.findById(referenceId(data.product)).select('resourceType exam publicationStatus slug'),
@@ -448,6 +672,10 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
       if (data.publicationStatus === 'published') {
         const publishedSubjects = await SubjectModel.countDocuments({ _id: { $in: subjectIds }, exam: referenceId(data.exam), publicationStatus: 'published' });
         if (publishedSubjects !== subjectIds.length) throw relationError('Publish every course subject under the selected examination before publishing the course.');
+        const mappedSubjects = await SubjectModel.find({ _id: { $in: subjectIds }, exam: referenceId(data.exam), publicationStatus: 'published' }).select('_id programSlug semesterNumber').lean();
+        if (mappedSubjects.some((subject) => (subject.programSlug || subject.semesterNumber !== null && subject.semesterNumber !== undefined) && !isCurrentlyAvailableAcademicSemester(subject.programSlug, subject.semesterNumber))) {
+          throw relationError('Courses for this programme semester are not available for publication yet.');
+        }
       }
     }
     if (product.slug === 'bsc-nursing-entrance-preparation') {
@@ -519,9 +747,57 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
         }
       }
     }
+
+    const lessonMaterials = [];
+    for (const module of data.modules ?? []) {
+      for (const lesson of module.lessons ?? []) {
+        const seen = new Set();
+        for (const value of lesson.studyMaterials ?? []) {
+          const materialId = referenceId(value);
+          if (!validObjectId(materialId)) throw relationError('Choose a valid study material for each lesson resource link.');
+          if (seen.has(String(materialId))) throw relationError('A lesson cannot link the same study material more than once.');
+          seen.add(String(materialId));
+          lessonMaterials.push({ materialId: String(materialId), lessonStatus: lesson.publicationStatus });
+        }
+      }
+    }
+    if (lessonMaterials.length) {
+      if (!validObjectId(data._id)) throw relationError('Save the course before linking study materials to its lessons.');
+      const materialIds = [...new Set(lessonMaterials.map(({ materialId }) => materialId))];
+      const materials = await ProductModel.find({
+        _id: { $in: materialIds },
+        course: referenceId(data._id),
+        exam: referenceId(data.exam),
+        resourceType: { $in: ['notes', 'practice-paper', 'previous-year-paper'] },
+      }).select('_id publicationStatus').lean();
+      const materialById = new Map(materials.map((material) => [String(material._id), material]));
+      if (materialById.size !== materialIds.length) throw relationError('Every lesson resource must be a notes or practice PDF linked to this exact course and examination.');
+      if (data.publicationStatus === 'published'
+        && lessonMaterials.some(({ materialId, lessonStatus }) => lessonStatus === 'published' && materialById.get(materialId)?.publicationStatus !== 'published')) {
+        throw relationError('Publish each linked study material before publishing its course lesson.');
+      }
+    }
   };
   const courseAdmin = adminHandlers(CourseModel, 'course', validateCourse);
   const validateMockTest = async (data) => {
+    if (data.academicSemester) {
+      if (data.exam) throw relationError('Choose either an academic semester or a target examination for this mock test.');
+      const semesterId = referenceId(data.academicSemester);
+      const [product, semester] = await Promise.all([
+        data.product ? ProductModel.findById(referenceId(data.product)).select('resourceType academicSemester exam publicationStatus') : null,
+        AcademicSemesterModel.findById(semesterId).select('publicationStatus academicProgram'),
+      ]);
+      const program = semester ? await AcademicProgramModel.findById(referenceId(semester.academicProgram)).select('publicationStatus') : null;
+      if (!product || !semester || !program || product.resourceType !== 'mock-test' || product.exam || String(referenceId(product.academicSemester)) !== String(semesterId)) throw relationError('Choose a mock-test product from the selected academic semester.');
+      const bankIds = [...new Set((data.questionBanks ?? []).map(referenceId).filter(Boolean).map(String))];
+      if (bankIds.length !== (data.questionBanks ?? []).length) throw relationError('A mock test cannot include the same question bank more than once.');
+      const banks = bankIds.length ? await QuestionBankModel.find({ _id: { $in: bankIds } }).select('subject exam publicationStatus').lean() : [];
+      if (banks.length !== bankIds.length) throw relationError('Every question bank must exist.');
+      const subjects = banks.length ? await SubjectModel.find({ _id: { $in: banks.map((bank) => bank.subject) } }).select('academicSemester exam publicationStatus').lean() : [];
+      if (subjects.length !== banks.length || banks.some((bank) => bank.exam) || subjects.some((subject) => String(referenceId(subject.academicSemester)) !== String(semesterId) || subject.exam)) throw relationError('Every question bank must belong to the selected academic semester.');
+      if (data.publicationStatus === 'published' && (semester.publicationStatus !== 'published' || program.publicationStatus !== 'published' || product.publicationStatus !== 'published' || banks.some((bank) => bank.publicationStatus !== 'published') || subjects.some((subject) => subject.publicationStatus !== 'published'))) throw relationError('Publish the programme, semester, product, subjects and question banks before publishing the mock test.');
+      return;
+    }
     if (!data.product || !data.exam) return;
     const [product, exam] = await Promise.all([
       ProductModel.findById(referenceId(data.product)).select('resourceType exam publicationStatus'),
@@ -601,12 +877,18 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
         const queryText = typeof request.query.q === 'string' ? request.query.q.trim() : '';
         if (queryText.length > 100) return badRequest(response, 'Search text must be 100 characters or fewer.');
         const filter = { publicationStatus: 'published' };
+        if (request.query.examId && request.query.academicSemesterId) return badRequest(response, 'Choose either an examination or academic semester filter.');
         for (const [parameter, field] of [['examId', 'exam'], ['subjectId', 'subject'], ['excludeId', '_id']]) {
           const value = request.query[parameter];
           if (value === undefined || value === '') continue;
           if (!validObjectId(value)) return badRequest(response, `${parameter} must be a valid ID.`);
           if (parameter === 'excludeId') filter[field] = { $ne: value };
           else filter[field] = value;
+        }
+        if (request.query.academicSemesterId) {
+          if (!validObjectId(request.query.academicSemesterId)) return badRequest(response, 'academicSemesterId must be a valid ID.');
+          filter.academicSemester = request.query.academicSemesterId;
+          filter.exam = null;
         }
         if (request.query.chapterId) {
           if (!validObjectId(request.query.chapterId)) return badRequest(response, 'chapterId must be a valid ID.');
@@ -656,7 +938,7 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
           filter.currentPricePaise = priceFilter;
         }
 
-        filter.$and = [...(filter.$and ?? []), ...await publishedHierarchyClauses({ ExamModel, SubjectModel, ChapterModel, TopicModel, CourseModel })];
+        filter.$and = [...(filter.$and ?? []), ...await publishedHierarchyClauses({ ProductModel, ExamModel, AcademicProgramModel, AcademicSemesterModel, SubjectModel, ChapterModel, TopicModel, CourseModel })];
 
         const sortOptions = {
           newest: { createdAt: -1, _id: -1 },
@@ -687,7 +969,7 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
         const filter = validObjectId(id)
           ? { _id: id, publicationStatus: 'published' }
           : { slug: id, publicationStatus: 'published' };
-        filter.$and = await publishedHierarchyClauses({ ExamModel, SubjectModel, ChapterModel, TopicModel, CourseModel });
+        filter.$and = await publishedHierarchyClauses({ ProductModel, ExamModel, AcademicProgramModel, AcademicSemesterModel, SubjectModel, ChapterModel, TopicModel, CourseModel });
         const query = ProductModel.findOne(filter);
         const product = await populateProduct(query).lean();
         if (!product) return response.status(404).json({ message: 'The study resource was not found.' });
@@ -732,7 +1014,14 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
     listSubjects: async (request, response, next) => {
       try {
         const filter = { publicationStatus: 'published' };
-        if (request.query.examId) {
+        if (request.query.academicSemesterId) {
+          if (!validObjectId(request.query.academicSemesterId)) return badRequest(response, 'academicSemesterId must be a valid ID.');
+          const semester = await AcademicSemesterModel.findById(request.query.academicSemesterId).select('academicProgram publicationStatus').lean();
+          const program = semester ? await AcademicProgramModel.findOne({ _id: semester.academicProgram, publicationStatus: 'published' }).select('_id').lean() : null;
+          if (!semester || semester.publicationStatus !== 'published' || !program) return response.status(200).json({ items: [] });
+          filter.academicSemester = semester._id;
+          filter.exam = null;
+        } else if (request.query.examId) {
           if (!validObjectId(request.query.examId)) return badRequest(response, 'examId must be a valid ID.');
           const exam = await ExamModel.findOne(publishedExamFilter({ _id: request.query.examId })).select('_id').lean();
           if (!exam) return response.status(200).json({ items: [] });
@@ -749,8 +1038,24 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
     listTopics: async (request, response, next) => {
       try {
         if (!request.query.subjectId || !validObjectId(request.query.subjectId)) return badRequest(response, 'A valid subjectId is required.');
-        const subject = await SubjectModel.findOne({ _id: request.query.subjectId, publicationStatus: 'published' }).select('exam').lean();
+        const subject = await SubjectModel.findOne({ _id: request.query.subjectId, publicationStatus: 'published' }).select('exam academicSemester').lean();
         if (!subject) return response.status(200).json({ items: [] });
+        if (subject.academicSemester) {
+          const semester = await AcademicSemesterModel.findById(subject.academicSemester).select('publicationStatus academicProgram').lean();
+          const program = semester ? await AcademicProgramModel.findOne({ _id: semester.academicProgram, publicationStatus: 'published' }).select('_id').lean() : null;
+          if (!semester || semester.publicationStatus !== 'published' || !program) return response.status(200).json({ items: [] });
+          const visibleChapters = await ChapterModel.find({ subject: request.query.subjectId, exam: null, publicationStatus: 'published' }).select('_id').lean();
+          const visibleChapterIds = visibleChapters.map((chapter) => chapter._id);
+          const filter = { subject: request.query.subjectId, exam: null, publicationStatus: 'published', $or: [{ chapter: null }, { chapter: { $in: visibleChapterIds } }] };
+          if (request.query.chapterId) {
+            if (!validObjectId(request.query.chapterId)) return badRequest(response, 'chapterId must be a valid ID.');
+            if (!visibleChapterIds.some((id) => String(id) === String(request.query.chapterId))) return response.status(200).json({ items: [] });
+            filter.chapter = request.query.chapterId;
+            delete filter.$or;
+          }
+          const topics = await TopicModel.find(filter).sort({ sortOrder: 1, name: 1 }).lean();
+          return response.status(200).json({ items: topics });
+        }
         const exam = await ExamModel.findOne(publishedExamFilter({ _id: subject.exam })).select('_id').lean();
         if (!exam) return response.status(200).json({ items: [] });
         const visibleChapters = await ChapterModel.find({ subject: request.query.subjectId, exam: exam._id, publicationStatus: 'published' }).select('_id').lean();
@@ -775,8 +1080,15 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
     listChapters: async (request, response, next) => {
       try {
         if (!request.query.subjectId || !validObjectId(request.query.subjectId)) return badRequest(response, 'A valid subjectId is required.');
-        const subject = await SubjectModel.findOne({ _id: request.query.subjectId, publicationStatus: 'published' }).select('exam').lean();
+        const subject = await SubjectModel.findOne({ _id: request.query.subjectId, publicationStatus: 'published' }).select('exam academicSemester').lean();
         if (!subject) return response.status(200).json({ items: [] });
+        if (subject.academicSemester) {
+          const semester = await AcademicSemesterModel.findById(subject.academicSemester).select('publicationStatus academicProgram').lean();
+          const program = semester ? await AcademicProgramModel.findOne({ _id: semester.academicProgram, publicationStatus: 'published' }).select('_id').lean() : null;
+          if (!semester || semester.publicationStatus !== 'published' || !program) return response.status(200).json({ items: [] });
+          const chapters = await ChapterModel.find({ subject: request.query.subjectId, exam: null, publicationStatus: 'published' }).sort({ sortOrder: 1, name: 1 }).lean();
+          return response.status(200).json({ items: chapters });
+        }
         const exam = await ExamModel.findOne(publishedExamFilter({ _id: subject.exam })).select('_id').lean();
         if (!exam) return response.status(200).json({ items: [] });
         const chapters = await ChapterModel.find({ subject: request.query.subjectId, exam: exam._id, publicationStatus: 'published' }).sort({ sortOrder: 1, name: 1 }).lean();
@@ -785,6 +1097,10 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
     },
 
     admin: {
+      createAcademicProgramme: academicProgramAdmin.create,
+      updateAcademicProgramme: academicProgramAdmin.update,
+      createAcademicSemester: academicSemesterAdmin.create,
+      updateAcademicSemester: academicSemesterAdmin.update,
       createExam: examAdmin.create,
       updateExam: examAdmin.update,
       createSubject: subjectAdmin.create,

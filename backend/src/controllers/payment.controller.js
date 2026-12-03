@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
+import { findProductAccessRevocation } from '../services/productAccessRevocation.js';
 
 function idOf(value) {
   if (value && typeof value.toHexString === 'function') return value.toHexString();
@@ -63,15 +64,22 @@ function hasVerifiedCapture(order) {
 export function createPaymentController({
   OrderModel,
   ProductModel,
+  CourseModel,
+  SubjectModel,
+  AcademicProgramModel,
+  AcademicSemesterModel,
   PurchasedAccessModel,
+  ProductAccessRevocationModel,
   WebhookEventModel,
   RefundModel,
   gateway,
   paymentConfig,
+  paidPurchasesEnabled = false,
   clock = () => new Date(),
   reservationSetupWindowMs = 10 * 60 * 1000,
 }) {
-  const paymentEnabled = Boolean(paymentConfig?.keyId && paymentConfig?.keySecret);
+  const paymentEnabled = Boolean(paymentConfig?.keyId && paymentConfig?.keySecret
+    && ['test', 'live'].includes(paymentConfig.mode));
 
   async function findOwnedOrder(orderId, studentId) {
     if (!mongoose.isValidObjectId(orderId)) throw apiError(400, 'Enter a valid order ID.');
@@ -82,7 +90,86 @@ export function createPaymentController({
 
   async function loadPublishedProducts(ids) {
     const query = ProductModel.find({ _id: { $in: ids }, publicationStatus: 'published' });
-    return (await runQuery(query, 'title resourceType pricePaise discountPaise currentPricePaise publicationStatus bundleItems')) ?? [];
+    return (await runQuery(query, 'title resourceType pricePaise discountPaise currentPricePaise publicationStatus bundleItems exam academicSemester course subject')) ?? [];
+  }
+
+  async function ensureAcademicCourseProductsEligible(products) {
+    for (const product of products) {
+      const isPrimaryCourseProduct = ['video-course', 'crash-course'].includes(product.resourceType);
+      const linkedCourseId = idOf(product.course);
+      const unavailable = () => { throw apiError(409, 'This course is unavailable for purchase.'); };
+      const productSemesterId = idOf(product.academicSemester);
+      const isCourseProduct = isPrimaryCourseProduct || Boolean(linkedCourseId) || Boolean(productSemesterId);
+      if (!isCourseProduct) continue;
+      if (!isPrimaryCourseProduct && !linkedCourseId && productSemesterId) unavailable();
+      if (linkedCourseId && !mongoose.isValidObjectId(linkedCourseId)) unavailable();
+      // Course products point back through Course.product. Study resources
+      // linked into a course use StudyMaterial.course, which is a direct
+      // Course reference and must be resolved by its own ID.
+      const courseFilter = isPrimaryCourseProduct ? { product: product._id } : { _id: product.course };
+      const courseQuery = CourseModel?.findOne?.(courseFilter);
+      const course = courseQuery
+        ? await runQuery(courseQuery, 'product exam academicSemester courseType publicationStatus subjects')
+        : null;
+      const courseSemesterId = idOf(course?.academicSemester);
+
+      // Existing Exam-based products keep their existing checkout behavior.
+      // Once either side declares an academic semester, require the complete
+      // Academic Semester -> Programme, Course -> Subject relationship.
+      if (!productSemesterId && !courseSemesterId) continue;
+      if (!productSemesterId || !courseSemesterId
+        || !mongoose.isValidObjectId(productSemesterId) || !mongoose.isValidObjectId(courseSemesterId)
+        || productSemesterId !== courseSemesterId
+        || !course || course.publicationStatus !== 'published'
+        || (isPrimaryCourseProduct && course.courseType !== product.resourceType)
+        || (isPrimaryCourseProduct && idOf(course.product) !== idOf(product))
+        || idOf(product.exam) || idOf(course.exam)
+        || (linkedCourseId && linkedCourseId !== idOf(course))) unavailable();
+
+      if (product.publicationStatus !== 'published'
+        || !AcademicSemesterModel?.findOne || !AcademicProgramModel?.findOne || !SubjectModel?.find) unavailable();
+      const semester = await runQuery(AcademicSemesterModel.findOne({
+        _id: productSemesterId,
+        publicationStatus: 'published',
+      }), 'academicProgram publicationStatus');
+      const programId = idOf(semester?.academicProgram);
+      if (!semester || !programId || !mongoose.isValidObjectId(programId)) unavailable();
+      const program = await runQuery(AcademicProgramModel.findOne({
+        _id: programId,
+        publicationStatus: 'published',
+      }), 'publicationStatus');
+      if (!program || program.publicationStatus !== 'published') unavailable();
+
+      const subjectIds = (Array.isArray(course.subjects) ? course.subjects : []).map(idOf);
+      if (!subjectIds.length || subjectIds.some((id) => !id || !mongoose.isValidObjectId(id))
+        || new Set(subjectIds).size !== subjectIds.length
+        || (idOf(product.subject) && !subjectIds.includes(idOf(product.subject)))) unavailable();
+      const subjects = await runQuery(SubjectModel.find({
+        _id: { $in: subjectIds },
+        academicSemester: productSemesterId,
+        exam: null,
+        publicationStatus: 'published',
+      }), '_id');
+      if (!Array.isArray(subjects)
+        || new Set(subjects.map(idOf)).size !== subjectIds.length) unavailable();
+    }
+  }
+
+  async function ensureOrderAcademicCourseEligibility(order) {
+    const productIds = [...new Set([
+      ...(order?.items ?? []).map((item) => idOf(item.product)),
+      ...(order?.entitledProductIds ?? []).map(idOf),
+    ].filter(Boolean))];
+    if (!productIds.length || !ProductModel?.find) {
+      throw apiError(503, 'Product availability could not be verified. Please start a new checkout later.');
+    }
+    const products = await runQuery(ProductModel.find({ _id: { $in: productIds } }),
+      'resourceType publicationStatus exam academicSemester course subject');
+    if (!Array.isArray(products) || products.length !== productIds.length
+      || products.some((product) => product.publicationStatus !== 'published')) {
+      throw apiError(409, 'One or more resources are unavailable. Refresh your cart.');
+    }
+    await ensureAcademicCourseProductsEligible(products);
   }
 
   function reservationIdsFor(order) {
@@ -119,6 +206,10 @@ export function createPaymentController({
   async function resumeReservedOrder(order) {
     if (!order) return null;
     if (order.status === 'paid') return order;
+    // Check the live catalogue relationships before changing order status or
+    // reopening an expired reservation. prepareProviderOrder repeats this
+    // check immediately before reusing or creating a provider order.
+    await ensureOrderAcademicCourseEligibility(order);
     const reservationProductIds = reservationIdsFor(order);
     const safeToReopenReleased = !order.providerOrderId
       && order.reservationStatus === 'released'
@@ -151,6 +242,7 @@ export function createPaymentController({
       const batch = [...new Set(pending.splice(0, 50))];
       const resources = await loadPublishedProducts(batch);
       if (resources.length !== batch.length) throw apiError(409, 'One or more selected resources are no longer available. Refresh your cart.');
+      await ensureAcademicCourseProductsEligible(resources);
       for (const resource of resources) {
         const resourceId = idOf(resource);
         if (found.has(resourceId)) continue;
@@ -168,39 +260,145 @@ export function createPaymentController({
   }
 
   async function ensureEntitlement(studentId, productId, orderId) {
+    if (!ProductAccessRevocationModel?.findOne) {
+      throw apiError(503, 'Product access verification is temporarily unavailable.');
+    }
+    const existingRevocation = await findProductAccessRevocation({
+      Model: ProductAccessRevocationModel,
+      orderId,
+      productId,
+    });
+    if (existingRevocation) {
+      // The durable decision is authoritative even if an old active row
+      // remains. Repair the denormalized row opportunistically before return.
+      await PurchasedAccessModel.updateMany(
+        { order: orderId, student: studentId, product: productId, source: 'purchase', status: 'active' },
+        { $set: { status: 'revoked', revokedAt: existingRevocation.recordedAt ?? clock() } },
+        { writeConcern: { w: 'majority' } },
+      );
+      return false;
+    }
     const filter = { student: studentId, product: productId };
     const current = await runQuery(PurchasedAccessModel.findOne(filter));
-    if (current?.status === 'active') return;
+    if (current?.status === 'active') {
+      const confirmedRevocation = await findProductAccessRevocation({ Model: ProductAccessRevocationModel, orderId, productId });
+      if (!confirmedRevocation) return true;
+      await PurchasedAccessModel.updateMany(
+        { order: orderId, student: studentId, product: productId, source: 'purchase', status: 'active' },
+        { $set: { status: 'revoked', revokedAt: confirmedRevocation.recordedAt ?? clock() } },
+        { writeConcern: { w: 'majority' } },
+      );
+      return false;
+    }
     const values = { order: orderId, source: 'purchase', status: 'active', grantedAt: clock(), revokedAt: null };
     if (current) {
       const restored = await PurchasedAccessModel.findOneAndUpdate(
         { ...filter, status: current.status }, { $set: values }, { new: true, runValidators: true },
       );
-      if (restored) return;
+      if (restored) {
+        const confirmedRevocation = await findProductAccessRevocation({ Model: ProductAccessRevocationModel, orderId, productId });
+        if (!confirmedRevocation) return true;
+        await PurchasedAccessModel.updateMany(
+          { order: orderId, student: studentId, product: productId, source: 'purchase', status: 'active' },
+          { $set: { status: 'revoked', revokedAt: confirmedRevocation.recordedAt ?? clock() } },
+          { writeConcern: { w: 'majority' } },
+        );
+        return false;
+      }
       const latest = await runQuery(PurchasedAccessModel.findOne(filter));
-      if (latest?.status === 'active') return;
+      if (latest?.status === 'active') {
+        const confirmedRevocation = await findProductAccessRevocation({ Model: ProductAccessRevocationModel, orderId, productId });
+        if (!confirmedRevocation) return true;
+        await PurchasedAccessModel.updateMany(
+          { order: orderId, student: studentId, product: productId, source: 'purchase', status: 'active' },
+          { $set: { status: 'revoked', revokedAt: confirmedRevocation.recordedAt ?? clock() } },
+          { writeConcern: { w: 'majority' } },
+        );
+        return false;
+      }
     }
     try {
       await PurchasedAccessModel.create({ ...filter, ...values });
+      const confirmedRevocation = await findProductAccessRevocation({ Model: ProductAccessRevocationModel, orderId, productId });
+      if (!confirmedRevocation) return true;
+      await PurchasedAccessModel.updateMany(
+        { order: orderId, student: studentId, product: productId, source: 'purchase', status: 'active' },
+        { $set: { status: 'revoked', revokedAt: confirmedRevocation.recordedAt ?? clock() } },
+        { writeConcern: { w: 'majority' } },
+      );
+      return false;
     } catch (error) {
       if (error?.code !== 11000) throw error;
       const latest = await runQuery(PurchasedAccessModel.findOne(filter));
-      if (latest?.status === 'active') return;
+      if (latest?.status === 'active') {
+        const confirmedRevocation = await findProductAccessRevocation({ Model: ProductAccessRevocationModel, orderId, productId });
+        if (!confirmedRevocation) return true;
+        await PurchasedAccessModel.updateMany(
+          { order: orderId, student: studentId, product: productId, source: 'purchase', status: 'active' },
+          { $set: { status: 'revoked', revokedAt: confirmedRevocation.recordedAt ?? clock() } },
+          { writeConcern: { w: 'majority' } },
+        );
+        return false;
+      }
       throw error;
     }
   }
 
   async function revokeOrderAccess(orderId) {
-    if (typeof PurchasedAccessModel.updateMany !== 'function') return;
+    if (typeof PurchasedAccessModel.updateMany !== 'function') {
+      throw apiError(503, 'Refund access reconciliation is unavailable. Retry safely.');
+    }
     await PurchasedAccessModel.updateMany(
       { order: orderId, source: 'purchase', status: 'active' },
       { $set: { status: 'revoked', revokedAt: clock() } },
+      { runValidators: true, writeConcern: { w: 'majority' } },
     );
   }
 
   async function setRefundReconciliation(refund, status) {
-    await RefundModel.updateOne({ _id: refund._id }, { $set: { reconciliationStatus: status } });
+    const result = await RefundModel.updateOne({ _id: refund._id }, { $set: { reconciliationStatus: status } }, { writeConcern: { w: 'majority' } });
+    if (result?.matchedCount === 0) throw apiError(503, 'Refund reconciliation could not be confirmed. Retry safely.');
     refund.reconciliationStatus = status;
+  }
+
+  async function releaseRefundedOrderReservation(order) {
+    if (order.status !== 'refunded' || order.reservationStatus !== 'active') return order;
+    if (!order.student || !Array.isArray(order.reservationProductIds) || order.reservationProductIds.length === 0) {
+      throw apiError(503, 'Refund reservation reconciliation is unavailable. Retry safely.');
+    }
+
+    const filter = {
+      _id: order._id,
+      student: order.student,
+      status: 'refunded',
+      reservationStatus: 'active',
+      reservationProductIds: order.reservationProductIds,
+    };
+    const released = await OrderModel.findOneAndUpdate(filter, {
+      $set: { reservationStatus: 'released', reservationExpiresAt: null },
+    }, { returnDocument: 'after', runValidators: true, writeConcern: { w: 'majority' } });
+    if (released) return released;
+
+    const latest = await runQuery(OrderModel.findById(order._id));
+    if (latest?.status === 'refunded' && latest.reservationStatus !== 'active') return latest;
+    throw apiError(503, 'Refund reservation reconciliation could not be confirmed. Retry safely.');
+  }
+
+  async function repairRefundedOrderAccess(order) {
+    if (order.status !== 'refunded') return order;
+    order = await releaseRefundedOrderReservation(order);
+    await revokeOrderAccess(order._id);
+    const latest = await runQuery(OrderModel.findById(order._id)) ?? order;
+    const appliedRefundIds = latest.appliedRefundIds ?? [];
+    if (appliedRefundIds.length && typeof RefundModel.find === 'function') {
+      const refunds = await runQuery(RefundModel.find({
+        order: latest._id,
+        status: 'processed',
+        providerRefundId: { $in: appliedRefundIds },
+      })) ?? [];
+      for (const refund of refunds) await setRefundReconciliation(refund, 'verified');
+    }
+    return latest;
   }
 
   async function applyProcessedRefund(refund, order) {
@@ -212,18 +410,14 @@ export function createPaymentController({
         return current ?? order;
       }
       if ((current.appliedRefundIds ?? []).includes(refund.providerRefundId)) {
+        if (current.status === 'refunded') await repairRefundedOrderAccess(current);
         await setRefundReconciliation(refund, 'verified');
-        if (current.status === 'refunded') await revokeOrderAccess(current._id);
         return current;
       }
       const currentTotal = Number(current.totalRefundedPaise ?? 0);
       const nextTotal = currentTotal + refund.amountPaise;
       if (!Number.isSafeInteger(nextTotal) || nextTotal > current.amountPaise) {
         await setRefundReconciliation(refund, 'rejected');
-        await OrderModel.updateOne(
-          { _id: current._id, status: { $in: ['paid', 'partially_refunded', 'refunded'] } },
-          { $set: { refundReviewStatus: 'pending' } },
-        );
         return await runQuery(OrderModel.findById(current._id)) ?? current;
       }
       if (!['paid', 'partially_refunded'].includes(current.status)) {
@@ -232,8 +426,10 @@ export function createPaymentController({
       }
       const full = nextTotal === current.amountPaise;
       const reviewStatus = full ? 'not-required'
-        : current.refundReviewStatus === 'revoke-access' ? 'revoke-access' : 'pending';
-      const updated = await OrderModel.findOneAndUpdate({
+        : ['keep-access', 'revoke-access', 'product-specific'].includes(current.refundReviewStatus)
+          ? current.refundReviewStatus
+          : 'pending';
+      const filter = {
         _id: current._id,
         providerPaymentId: refund.providerPaymentId,
         status: { $in: ['paid', 'partially_refunded'] },
@@ -242,14 +438,28 @@ export function createPaymentController({
           { $eq: [{ $ifNull: ['$totalRefundedPaise', 0] }, currentTotal] },
           { $lte: [{ $add: [{ $ifNull: ['$totalRefundedPaise', 0] }, refund.amountPaise] }, '$amountPaise'] },
         ] },
-      }, {
+      };
+      const set = { status: full ? 'refunded' : 'partially_refunded', refundReviewStatus: reviewStatus };
+      if (full && current.reservationStatus === 'active') {
+        if (!current.student || !Array.isArray(current.reservationProductIds) || current.reservationProductIds.length === 0) {
+          throw apiError(503, 'Refund reservation reconciliation is unavailable. Retry safely.');
+        }
+        // Tie reservation release to this exact order, student, and product set.
+        // The refund state and reservation state commit as one majority write.
+        filter.student = current.student;
+        filter.reservationStatus = 'active';
+        filter.reservationProductIds = current.reservationProductIds;
+        set.reservationStatus = 'released';
+        set.reservationExpiresAt = null;
+      }
+      const updated = await OrderModel.findOneAndUpdate(filter, {
         $inc: { totalRefundedPaise: refund.amountPaise },
         $addToSet: { appliedRefundIds: refund.providerRefundId },
-        $set: { status: full ? 'refunded' : 'partially_refunded', refundReviewStatus: reviewStatus },
-      }, { new: true, runValidators: true });
+        $set: set,
+      }, { new: true, runValidators: true, writeConcern: { w: 'majority' } });
       if (!updated) continue;
+      if (full) await repairRefundedOrderAccess(updated);
       await setRefundReconciliation(refund, 'verified');
-      if (full) await revokeOrderAccess(current._id);
       return updated;
     }
     throw apiError(503, 'Refund reconciliation is busy. The signed event can be retried safely.');
@@ -275,6 +485,14 @@ export function createPaymentController({
     if (!currentOrder || !['paid', 'partially_refunded'].includes(currentOrder.status)
       || !(currentOrder.paymentVerifiedAt instanceof Date)
       || currentOrder.providerPaymentId !== order.providerPaymentId) return currentOrder ?? order;
+    if (currentOrder.refundReviewStatus === 'revoke-access') {
+      await revokeOrderAccess(currentOrder._id);
+      return currentOrder;
+    }
+    // A captured payment remains recorded even if the catalogue hierarchy was
+    // unpublished after checkout, but it must not create a new entitlement.
+    // Reconciliation can retry after an administrator restores eligibility.
+    await ensureOrderAcademicCourseEligibility(currentOrder);
     const productIds = currentOrder.entitledProductIds?.length
       ? currentOrder.entitledProductIds.map(idOf)
       : (currentOrder.items ?? []).map((item) => idOf(item.product));
@@ -290,6 +508,10 @@ export function createPaymentController({
       || latest.providerPaymentId !== currentOrder.providerPaymentId) {
       await revokeOrderAccess(currentOrder._id);
       return latest ?? currentOrder;
+    }
+    if (latest.refundReviewStatus === 'revoke-access') {
+      await revokeOrderAccess(currentOrder._id);
+      return latest;
     }
     return latest;
   }
@@ -352,6 +574,7 @@ export function createPaymentController({
   }
 
   async function prepareProviderOrder(order) {
+    await ensureOrderAcademicCourseEligibility(order);
     if (order.providerOrderStatus === 'ready' && order.providerOrderId) return checkoutResponse(order);
     const now = clock();
     const staleBefore = new Date(now.getTime() - 2 * 60 * 1000);
@@ -493,6 +716,12 @@ export function createPaymentController({
   return {
     createCheckout: async (request, response, next) => {
       try {
+        if (!paidPurchasesEnabled) {
+          return response.status(503).json({
+            code: 'PUBLIC_LAUNCH_GATE_CLOSED',
+            message: 'Paid purchases are temporarily unavailable.',
+          });
+        }
         if (!paymentEnabled) return response.status(503).json({ message: 'Payments are not configured yet. Add Razorpay test credentials to the backend environment.' });
         const body = request.body ?? {};
         const checkoutKey = body.idempotencyKey;
@@ -502,7 +731,6 @@ export function createPaymentController({
         if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30) {
           return response.status(400).json({ message: 'Add between 1 and 30 resources to your cart.' });
         }
-        await releaseExpiredProviderlessReservations();
         const requested = [];
         const idSet = new Set();
         for (const item of body.items) {
@@ -519,6 +747,13 @@ export function createPaymentController({
         if (order) {
           if (order.checkoutCartHash !== fingerprint) return response.status(409).json({ message: 'This checkout key was already used for a different cart.' });
           if (order.status === 'paid') return response.status(200).json({ order: safeOrder(order), checkout: null });
+          // Do not let the global expired-reservation cleanup mutate an
+          // academic order that has already become ineligible.
+          await ensureOrderAcademicCourseEligibility(order);
+          await releaseExpiredProviderlessReservations();
+          order = await runQuery(OrderModel.findOne({ _id: order._id, student: request.user._id, checkoutKey }));
+          if (!order) return response.status(409).json({ message: 'This checkout is no longer available. Start a new checkout.' });
+          if (order.status === 'paid') return response.status(200).json({ order: safeOrder(order), checkout: null });
           const resumed = await resumeReservedOrder(order);
           if (!resumed) return response.status(409).json({ message: 'This checkout is no longer available. Start a new checkout.' });
           return response.status(200).json(await prepareProviderOrder(resumed));
@@ -526,6 +761,8 @@ export function createPaymentController({
 
         const products = await loadPublishedProducts(requested.map((item) => item.productId));
         if (products.length !== requested.length) return response.status(409).json({ message: 'One or more resources are unavailable. Refresh your cart.' });
+        await ensureAcademicCourseProductsEligible(products);
+        await releaseExpiredProviderlessReservations();
         const productById = new Map(products.map((product) => [idOf(product), product]));
         const items = requested.map(({ productId, quantity }) => {
           const product = productById.get(productId);
@@ -636,7 +873,8 @@ export function createPaymentController({
         if (!paymentEnabled) return response.status(503).json({ message: 'Payments are not configured on this server.' });
         const order = await findOwnedOrder(request.params.orderId, request.user._id);
         if (['paid', 'partially_refunded', 'refunded'].includes(order.status)) {
-          if (order.status !== 'refunded' && order.paymentProvider === 'razorpay' && order.providerPaymentId && !order.accessGrantedAt) await grantOrderAccess(order);
+          if (order.status === 'refunded') await repairRefundedOrderAccess(order);
+          else if (order.paymentProvider === 'razorpay' && order.providerPaymentId && !order.accessGrantedAt) await grantOrderAccess(order);
           const latest = await runQuery(OrderModel.findById(order._id));
           return response.status(200).json({ order: safeOrder(latest ?? order), verified: true });
         }
@@ -670,6 +908,10 @@ export function createPaymentController({
 
     webhook: async (request, response, next) => {
       try {
+        // A webhook secret alone must not be enough to process payment events.
+        // In staging, this keeps webhook-based entitlements disabled until a
+        // complete test API key pair is configured as well.
+        if (!paymentEnabled) return response.status(503).json({ message: 'Payments are not configured on this server.' });
         const secret = paymentConfig?.webhookSecret;
         if (!secret) return response.status(503).json({ message: 'Razorpay webhook verification is not configured.' });
         if (!Buffer.isBuffer(request.rawBody)) return response.status(400).json({ message: 'Webhook request body was not available for verification.' });

@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { localPrivatePdfPath, maxPrivatePdfBytes } from '../services/privatePdfStorage.js';
 import { publishedExamFilter } from '../services/examPublication.js';
+import { isVerifiedPurchasedAccess } from '../services/verifiedProductAccess.js';
 
 const courseTypes = new Set(['video-course', 'crash-course']);
 const freeMaterialTypes = new Set(['notes', 'practice-paper', 'previous-year-paper']);
@@ -57,12 +58,30 @@ function isPublishedCatalogueProduct(product) {
   const chapter = product?.chapter;
   const topic = product?.topic;
   const topics = product?.topics ?? [];
+  const semester = product?.academicSemester;
+  const program = semester?.academicProgram;
+  const academicProduct = Boolean(semester);
+  const academicHierarchyPublished = academicProduct
+    && semester && typeof semester === 'object' && semester.publicationStatus === 'published'
+    && program && typeof program === 'object' && program.publicationStatus === 'published'
+    && !exam
+    && (subject == null || (
+      typeof subject === 'object'
+      && subject.publicationStatus === 'published'
+      && !subject.exam
+      && subject.academicSemester
+      && typeof subject.academicSemester === 'object'
+      && idOf(subject.academicSemester) === idOf(semester)
+    ))
+    && (subject != null || courseTypes.has(product?.resourceType));
+  const examHierarchyPublished = !academicProduct
+    && exam && typeof exam === 'object' && exam.publicationStatus === 'published'
+    && subject && typeof subject === 'object' && subject.publicationStatus === 'published';
   const isPublishedTopic = (item) => item && typeof item === 'object'
     && item.publicationStatus === 'published'
     && (!item.chapter || (typeof item.chapter === 'object' && item.chapter.publicationStatus === 'published'));
   return product?.publicationStatus === 'published'
-    && exam && typeof exam === 'object' && exam.publicationStatus === 'published'
-    && subject && typeof subject === 'object' && subject.publicationStatus === 'published'
+    && (academicProduct ? academicHierarchyPublished : examHierarchyPublished)
     && (!chapter || (typeof chapter === 'object' && chapter.publicationStatus === 'published'))
     && (!topic || isPublishedTopic(topic))
     && topics.every(isPublishedTopic);
@@ -77,6 +96,16 @@ const examPopulate = {
   path: 'exam',
   select: 'name slug region publicationStatus',
   match: publishedExamFilter(),
+};
+const academicSemesterPopulate = {
+  path: 'academicSemester',
+  select: 'publicationStatus academicProgram',
+  populate: { path: 'academicProgram', select: 'publicationStatus' },
+};
+const subjectPopulate = {
+  path: 'subject',
+  select: 'name slug publicationStatus chapter exam academicSemester',
+  populate: { path: 'academicSemester', select: 'publicationStatus' },
 };
 const topicsPopulate = {
   path: 'topics',
@@ -192,6 +221,7 @@ export function createStudentController({
   TestAttemptModel,
   PurchasedAccessModel,
   OrderModel,
+  ProductAccessRevocationModel,
   QuestionBankModel,
   MockTestModel,
   SubjectModel,
@@ -204,30 +234,23 @@ export function createStudentController({
     const studentId = idOf(request.user);
     const completedAttemptFilter = { student: studentId, status: { $in: ['submitted', 'timed-out'] }, result: { $ne: null } };
     const [accessRows, recentOrders, attempts, mockAttemptRows, completedAttemptCount, progressRows, freeProducts] = await Promise.all([
-      queryRows(PurchasedAccessModel.find({ student: studentId, status: 'active' }), { select: 'product order source grantedAt' }),
+      queryRows(PurchasedAccessModel.find({ student: studentId, status: 'active' }), { select: 'student product order source status grantedAt' }),
       queryRows(OrderModel.find({ student: studentId }), { sort: { createdAt: -1, _id: -1 }, limit: 5 }),
       queryRows(TestAttemptModel.find(completedAttemptFilter), { select: '+answerKey', sort: { createdAt: -1, _id: -1 }, limit: 100 }),
       queryRows(TestAttemptModel.find({ student: studentId, mode: 'mock' }), { sort: { createdAt: -1, _id: -1 }, limit: 5 }),
       TestAttemptModel.countDocuments(completedAttemptFilter),
       queryRows(CourseProgressModel.find({ student: studentId }), { select: 'course completedLessonIds lastLessonId updatedAt' }),
       queryRows(ProductModel.find({ publicationStatus: 'published', currentPricePaise: 0 }), {
-        select: 'title description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam publicationStatus updatedAt',
-        populate: ['subject', 'chapter', topicPopulate, topicsPopulate, examPopulate],
+        select: 'title description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam academicSemester publicationStatus updatedAt',
+        populate: [subjectPopulate, 'chapter', topicPopulate, topicsPopulate, examPopulate, academicSemesterPopulate],
       }),
     ]);
 
-    const referencedOrderIds = [...idSet(accessRows.map((access) => access.order))];
-    const verifiedOrders = referencedOrderIds.length
-      ? await queryRows(OrderModel.find({
-        _id: { $in: referencedOrderIds },
-        student: studentId,
-        status: { $in: ['paid', 'partially_refunded'] },
-        paymentVerifiedAt: { $ne: null },
-      }), { select: '_id paymentVerifiedAt' })
-      : [];
-    const verifiedOrderIds = idSet(verifiedOrders.map((order) => order._id));
-    const paidAccessRows = accessRows.filter((access) => access.source !== 'free' && verifiedOrderIds.has(idOf(access.order)));
-    const freeAccessRows = accessRows.filter((access) => access.source === 'free');
+    const verifiedAccessRows = (await Promise.all((accessRows ?? []).map(async (access) => (
+      await isVerifiedPurchasedAccess({ access, OrderModel, ProductAccessRevocationModel, studentId, productId: access.product }) ? access : null
+    )))).filter(Boolean);
+    const paidAccessRows = verifiedAccessRows.filter((access) => access.source === 'purchase');
+    const freeAccessRows = verifiedAccessRows.filter((access) => access.source === 'free');
     const purchasedProductIds = idSet(paidAccessRows
       .map((access) => access.product));
     const freeAccessProductIds = idSet(freeAccessRows.map((access) => access.product));
@@ -235,8 +258,8 @@ export function createStudentController({
 
     const purchasedProducts = libraryProductIds.size
       ? (await queryRows(ProductModel.find({ _id: { $in: [...libraryProductIds] }, publicationStatus: 'published' }), {
-        select: '+contentUrl title description detailedDescription category language fileSizeBytes format thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam updatedAt publicationStatus',
-        populate: ['subject', 'chapter', topicPopulate, topicsPopulate, examPopulate],
+        select: '+contentUrl title description detailedDescription category language fileSizeBytes format thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam academicSemester updatedAt publicationStatus',
+        populate: [subjectPopulate, 'chapter', topicPopulate, topicsPopulate, examPopulate, academicSemesterPopulate],
       })).filter(isPublishedCatalogueProduct)
       : [];
     const productById = new Map(purchasedProducts.map((product) => [idOf(product), product]));
@@ -428,19 +451,16 @@ export function createStudentController({
         const productId = request.params.productId;
         if (!mongoose.isValidObjectId(productId)) return response.status(400).json({ message: 'Enter a valid resource ID.' });
         const product = await queryRows(ProductModel.findOne({ _id: productId, publicationStatus: 'published' }), {
-          select: '+contentUrl _id title resourceType currentPricePaise publicationStatus exam subject chapter topic topics',
-          populate: [examPopulate, 'subject', 'chapter', topicPopulate, topicsPopulate],
+          select: '+contentUrl _id title resourceType currentPricePaise publicationStatus exam subject chapter topic topics academicSemester',
+          populate: [examPopulate, subjectPopulate, 'chapter', topicPopulate, topicsPopulate, academicSemesterPopulate],
         });
         if (!isPublishedCatalogueProduct(product)) return response.status(404).json({ message: 'The resource could not be found.' });
         if (!freeMaterialTypes.has(product.resourceType)) return response.status(409).json({ message: 'Free library access is available for study PDFs and practice papers only.' });
         if (!privateAssetAvailable(product.contentUrl, privateStorageOrigin, privateStorageDir)) return response.status(409).json({ message: 'The private PDF has not been configured for this resource yet.' });
 
-        const existing = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId }), { select: 'source status grantedAt createdAt' });
+        const existing = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId }), { select: 'student product order source status grantedAt createdAt' });
         if (existing?.status === 'active') {
-          if (existing.source !== 'free') {
-            const verifiedOrder = await queryRows(OrderModel.findOne({ _id: existing.order, student: studentId, status: { $in: ['paid', 'partially_refunded'] }, paymentVerifiedAt: { $ne: null } }), { select: '_id' });
-            if (!verifiedOrder) return response.status(403).json({ message: 'This resource access could not be verified.' });
-          }
+          if (!await isVerifiedPurchasedAccess({ access: existing, OrderModel, ProductAccessRevocationModel, studentId, productId })) return response.status(403).json({ message: 'This resource access could not be verified.' });
           return response.status(200).json({ access: { productId, source: existing.source ?? 'purchase', grantedAt: existing.grantedAt ?? existing.createdAt ?? null } });
         }
         if (existing) return response.status(409).json({ message: 'This resource has a revoked access record. Contact support if you think this is an error.' });
@@ -451,12 +471,9 @@ export function createStudentController({
           await PurchasedAccessModel.create({ student: studentId, product: productId, order: null, source: 'free', status: 'active', grantedAt });
         } catch (error) {
           if (error?.code !== 11000) throw error;
-          const latest = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId }), { select: 'source status grantedAt createdAt order' });
+          const latest = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId }), { select: 'student product source status grantedAt createdAt order' });
           if (latest?.status !== 'active') throw error;
-          if (latest.source !== 'free') {
-            const verifiedOrder = await queryRows(OrderModel.findOne({ _id: latest.order, student: studentId, status: { $in: ['paid', 'partially_refunded'] }, paymentVerifiedAt: { $ne: null } }), { select: '_id' });
-            if (!verifiedOrder) return response.status(403).json({ message: 'This resource access could not be verified.' });
-          }
+          if (!await isVerifiedPurchasedAccess({ access: latest, OrderModel, ProductAccessRevocationModel, studentId, productId })) return response.status(403).json({ message: 'This resource access could not be verified.' });
           return response.status(200).json({ access: { productId, source: latest.source ?? 'purchase', grantedAt: latest.grantedAt ?? latest.createdAt ?? null } });
         }
         return response.status(201).json({ access: { productId, source: 'free', grantedAt } });
@@ -473,22 +490,13 @@ export function createStudentController({
         const productId = request.params.productId;
         if (!mongoose.isValidObjectId(productId)) return response.status(400).json({ message: 'Enter a valid resource ID.' });
         const product = await queryRows(ProductModel.findOne({ _id: productId, publicationStatus: 'published' }), {
-          select: '+contentUrl title publicationStatus exam subject chapter topic topics',
-          populate: [examPopulate, 'subject', 'chapter', topicPopulate, topicsPopulate],
+          select: '+contentUrl title publicationStatus exam subject chapter topic topics academicSemester',
+          populate: [examPopulate, subjectPopulate, 'chapter', topicPopulate, topicsPopulate, academicSemesterPopulate],
         });
         if (!isPublishedCatalogueProduct(product)) return response.status(404).json({ message: 'The resource could not be found.' });
 
-        const access = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId, status: 'active' }), { select: 'order source' });
-        if (!access) return response.status(403).json({ message: 'A verified purchase is required to download this resource.' });
-        if (access.source !== 'free') {
-          const verifiedOrder = await queryRows(OrderModel.findOne({
-            _id: access.order,
-            student: studentId,
-            status: { $in: ['paid', 'partially_refunded'] },
-            paymentVerifiedAt: { $ne: null },
-          }), { select: '_id' });
-          if (!verifiedOrder) return response.status(403).json({ message: 'A verified purchase is required to download this resource.' });
-        }
+        const access = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId, status: 'active' }), { select: 'student product order source status' });
+        if (!await isVerifiedPurchasedAccess({ access, OrderModel, ProductAccessRevocationModel, studentId, productId })) return response.status(403).json({ message: 'A verified purchase is required to download this resource.' });
 
         const localPath = localPrivatePdfPath(product.contentUrl, privateStorageDir);
         if (localPath) {

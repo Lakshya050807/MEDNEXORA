@@ -234,6 +234,16 @@
 .admin-settings-card .admin-primary-button { color: var(--deep-emerald); background: var(--champagne-gold); }
 .admin-settings-card .admin-primary-button:hover { background: var(--royal-gold); }
 .admin-settings-card .admin-secondary-button { border-color: var(--gold-border); color: var(--deep-emerald); }
+.admin-registration-invitations { grid-column: 1 / -1; }
+.admin-invitation-token { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--gold-border); border-radius: 10px; background: #fbf8ec; }
+.admin-invitation-token p { margin: 0; color: var(--text-on-light); font-size: 12px; }
+.admin-invitation-token code { display: block; max-width: 100%; padding: 11px; border-radius: 7px; background: var(--deep-emerald); color: var(--warm-ivory); font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+.admin-invitation-list { display: grid; gap: 8px; min-width: 0; }
+.admin-invitation-list h4 { margin: 4px 0; color: var(--deep-emerald); font-size: 13px; }
+.admin-invitation-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 11px 0; border-top: 1px solid var(--muted-border); }
+.admin-invitation-row > div { display: grid; gap: 4px; min-width: 0; }
+.admin-invitation-row strong { overflow-wrap: anywhere; color: var(--deep-emerald); font-size: 12px; }
+.admin-invitation-row span { color: #64776B; font-size: 11px; }
 
 @media (max-width: 900px) {
   .admin-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -332,6 +342,26 @@
 .curriculum-module > header { display: flex; justify-content: space-between; gap: 10px; padding: 12px; background: #f7f6ee; }
 .curriculum-module > header p { margin: 3px 0 0; color: #6e7b71; font-size: 9px; }
 .curriculum-module > header > span { flex: 0 0 auto; color: #65766a; font-size: 9px; }
+.curriculum-module > header > .admin-primary-button { flex: 0 0 auto; min-height: 31px; padding: 0 10px; }
+.curriculum-lesson-editor { display: grid; gap: 12px; margin: 12px; padding: 14px; border: 1px solid var(--gold-border); border-radius: 10px; background: #fffdf7; }
+.curriculum-lesson-editor .curriculum-editor-head h4 { margin: 0 0 4px; color: var(--deep-emerald); font-size: 14px; }
+.curriculum-lesson-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+.curriculum-lesson-editor-wide { grid-column: 1 / -1; }
+.curriculum-lesson-editor textarea { width: 100%; min-height: 88px; padding: 9px; border: 1px solid var(--muted-border); border-radius: 7px; color: #30483a; background: #fff; font: inherit; font-size: 11px; line-height: 1.55; resize: vertical; }
+.curriculum-lesson-editor textarea:focus { outline: 2px solid rgba(221, 169, 30, .45); outline-offset: 1px; }
+.curriculum-lesson-editor-wide small { display: block; margin-top: 4px; color: #738076; font-size: 8px; line-height: 1.45; }
+.curriculum-material-picker { min-width: 0; margin: 0; padding: 10px; border: 1px solid #e3e9e3; border-radius: 8px; }
+.curriculum-material-picker legend { padding: 0 4px; color: var(--deep-emerald); font-size: 10px; font-weight: 750; }
+.curriculum-material-picker > p { margin: 0; color: #738076; font-size: 9px; }
+.curriculum-material-options { display: grid; gap: 7px; }
+.curriculum-material-options > label { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 6px; background: #fff; }
+.curriculum-material-options input { flex: 0 0 auto; margin-top: 2px; accent-color: var(--royal-gold); }
+.curriculum-material-options span { display: grid; gap: 3px; }
+.curriculum-material-options strong { color: var(--deep-emerald); font-size: 9px; }
+.curriculum-material-options small { color: #738076; font-size: 8px; }
+.curriculum-checkbox-row { min-height: 38px; display: flex; align-items: center; gap: 8px; color: #52665a; font-size: 10px; }
+.curriculum-checkbox-row input { width: 16px; height: 16px; accent-color: var(--deep-emerald); }
+.curriculum-lesson-info .curriculum-record-actions { margin-top: 5px; }
 .curriculum-lesson-list { display: grid; }
 .curriculum-lesson-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(200px, 1.2fr) auto; align-items: center; gap: 10px; padding: 11px 12px; border-top: 1px solid var(--muted-border); }
 .curriculum-lesson-info { min-width: 0; }
@@ -361,6 +391,12 @@
   .curriculum-field-description, .curriculum-editor-actions { grid-column: auto; }
   .curriculum-mapping-heading { flex-direction: column; }
   .curriculum-lesson-row { grid-template-columns: minmax(0, 1fr); }
+  .curriculum-lesson-editor { margin: 8px; padding: 11px; }
+  .curriculum-lesson-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .curriculum-lesson-editor-wide { grid-column: auto; }
+  .curriculum-module > header { flex-wrap: wrap; align-items: center; }
+  .curriculum-module > header > div { flex: 1 1 100%; }
+  .curriculum-module > header > .admin-primary-button { width: 100%; }
   .curriculum-lesson-row > .admin-primary-button { width: 100%; }
   .curriculum-mapping-warning { grid-column: auto; }
 }

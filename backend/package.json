@@ -10,11 +10,13 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "admin:create": "node scripts/create-admin.js",
+    "admin:create:staging": "node scripts/create-staging-admin.js",
     "admin:promote": "node scripts/promote-admin.js",
     "exam:configure-primary": "node scripts/configure-primary-exam.js",
     "course:setup-flagship": "node scripts/create-flagship-course.js",
     "payments:reservations:backfill": "node scripts/backfill-purchase-reservations.js",
     "db:study-material-text-index": "node scripts/migrate-study-material-text-index.js",
+    "test:registration-mongodb": "node --test test/registration-mongodb.integration.test.js",
     "test": "node --test"
   },
   "dependencies": {
@@ -23,6 +25,9 @@
     "dotenv": "^18.0.8",
     "express": "^5.3.0",
     "express-session": "^1.19.0",
-    "mongoose": "^9.11.2"
+    "mongoose": "^9.12.2"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.3.0"
   }
 }

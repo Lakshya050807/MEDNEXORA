@@ -22,7 +22,7 @@ function duplicateUsernameError(error) {
   return error?.code === 11000 && Boolean(error?.keyPattern?.adminUsername || error?.keyValue?.adminUsername);
 }
 
-export async function createAdminAccount({ UserModel = User, name, username, email, password, confirmPassword }) {
+export function validateAdminAccountInput({ name, username, email, password, confirmPassword } = {}) {
   const fullName = typeof name === 'string' ? name.trim() : '';
   const normalizedUsername = normalizeAdminUsername(username);
   const normalizedEmail = normalizeEmail(email);
@@ -50,6 +50,13 @@ export async function createAdminAccount({ UserModel = User, name, username, ema
   const passwordError = passwordValidationMessage(passwordValue);
   if (passwordError) throw new AdminAccountError(passwordError);
   if (confirmation !== passwordValue) throw new AdminAccountError('Passwords do not match.');
+
+  return { fullName, normalizedUsername, normalizedEmail };
+}
+
+export async function createAdminAccount({ UserModel = User, name, username, email, password, confirmPassword }) {
+  const { fullName, normalizedUsername, normalizedEmail } = validateAdminAccountInput({ name, username, email, password, confirmPassword });
+  const passwordValue = typeof password === 'string' ? password : '';
 
   if (await UserModel.exists({ adminUsername: normalizedUsername })) {
     throw new AdminAccountError('That admin username is already in use.', 'DUPLICATE_USERNAME');

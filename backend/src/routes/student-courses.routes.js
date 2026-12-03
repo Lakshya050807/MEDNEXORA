@@ -13,6 +13,7 @@ export function createStudentCourseRoutes({ UserModel, ...models }) {
   router.get('/:courseId/progress', controller.getProgress);
   router.post('/:courseId/lessons/:lessonId/complete', verifyOrigin, controller.completeLesson);
   router.get('/:courseId/lessons/:lessonId/playback', controller.getLessonPlayback);
+  router.get('/:courseId/lessons/:lessonId/content', controller.getLessonContent);
   return router;
 }
 

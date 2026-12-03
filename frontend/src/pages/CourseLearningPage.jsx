@@ -19,6 +19,8 @@ export default function CourseLearningPage({ courseId }) {
   const [progress, setProgress] = useState(null);
   const [selectedId, setSelectedId] = useState(initialLessonId);
   const [playback, setPlayback] = useState(null);
+  const [lessonContent, setLessonContent] = useState(null);
+  const [contentError, setContentError] = useState('');
   const [state, setState] = useState('loading');
   const [actionState, setActionState] = useState('idle');
   const [error, setError] = useState('');
@@ -53,8 +55,17 @@ export default function CourseLearningPage({ courseId }) {
     if (state !== 'ready' || !selectedLesson) return undefined;
     const controller = new AbortController();
     setPlayback(null);
-    courseApi.playback(courseId, selectedLesson.id, { signal: controller.signal }).then(setPlayback).catch((requestError) => {
-      if (requestError?.name !== 'AbortError') setPlayback({ available: false, message: requestError.message || 'Playback could not be checked.' });
+    setLessonContent(null);
+    setContentError('');
+    Promise.allSettled([
+      courseApi.playback(courseId, selectedLesson.id, { signal: controller.signal }),
+      courseApi.lessonContent(courseId, selectedLesson.id, { signal: controller.signal }),
+    ]).then(([playbackResult, contentResult]) => {
+      if (controller.signal.aborted) return;
+      if (playbackResult.status === 'fulfilled') setPlayback(playbackResult.value);
+      else if (playbackResult.reason?.name !== 'AbortError') setPlayback({ available: false, message: playbackResult.reason?.message || 'Playback could not be checked.' });
+      if (contentResult.status === 'fulfilled') setLessonContent(contentResult.value);
+      else if (contentResult.reason?.name !== 'AbortError') setContentError(contentResult.reason?.message || 'Lesson text could not be loaded.');
     });
     return () => controller.abort();
   }, [courseId, selectedLesson?.id, state]);
@@ -79,6 +90,8 @@ export default function CourseLearningPage({ courseId }) {
   }
 
   const completedIds = new Set(progress?.completedLessonIds ?? []);
+  const hasTextContent = Boolean(lessonContent?.contentText?.trim());
+  const lessonMaterials = lessonContent?.materials ?? [];
   const product = course.product ?? {};
   return (
     <div className="site-shell">
@@ -89,9 +102,11 @@ export default function CourseLearningPage({ courseId }) {
         <div className="course-learning-layout">
           <section className="learning-player-column">
             <div className="learning-player-shell">
-              {playback?.available ? <div className="course-video-frame learning-video-frame"><iframe src={playback.embedUrl} title={playback.lessonTitle || selectedLesson?.title || 'Course lesson'} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div> : <div className="course-player-placeholder learning-player-placeholder"><Icon name="play" size={30} /><h2>{playback ? 'Lesson video unavailable' : 'Loading lesson access…'}</h2><p>{playback?.message || 'The server is checking your course entitlement and player configuration.'}</p></div>}
+              {playback?.available ? <div className="course-video-frame learning-video-frame"><iframe src={playback.embedUrl} title={playback.lessonTitle || selectedLesson?.title || 'Course lesson'} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div>
+                : hasTextContent ? <article className="learning-text-content"><p className="eyebrow">LESSON CONTENT</p><h2>{selectedLesson?.title}</h2><div>{lessonContent.contentText}</div></article>
+                  : <div className="course-player-placeholder learning-player-placeholder"><Icon name="play" size={30} /><h2>{playback ? 'Lesson video unavailable' : 'Loading lesson access…'}</h2><p>{playback?.message || 'The server is checking your course entitlement and player configuration.'}</p></div>}
             </div>
-            {selectedLesson && <div className="learning-lesson-details"><p className="eyebrow">{[selectedLesson.subjectName, selectedLesson.chapterName, selectedLesson.moduleTitle].filter(Boolean).join(' · ')}</p><h2>{selectedLesson.title}</h2>{selectedLesson.description && <p>{selectedLesson.description}</p>}<div className="learning-actions">{completedIds.has(selectedLesson.id) ? <span className="lesson-complete-label"><Icon name="checklist" size={16} /> Completed</span> : <button className="course-primary-link" type="button" disabled={!playback?.available || actionState === 'saving'} onClick={markComplete}>{actionState === 'saving' ? 'Saving progress…' : 'Mark lesson complete'} <Icon name="checklist" size={16} /></button>}{actionState === 'saved' && <span className="progress-save-message" role="status">Progress saved.</span>}{error && <span className="progress-save-error" role="alert">{error}</span>}</div></div>}
+            {selectedLesson && <div className="learning-lesson-details"><p className="eyebrow">{[selectedLesson.subjectName, selectedLesson.chapterName, selectedLesson.moduleTitle].filter(Boolean).join(' · ')}</p><h2>{selectedLesson.title}</h2>{selectedLesson.description && <p>{selectedLesson.description}</p>}{contentError && <p className="progress-save-error" role="alert">{contentError}</p>}{lessonMaterials.length > 0 && <section className="learning-material-list" aria-labelledby="learning-material-title"><h3 id="learning-material-title">Study PDFs for this lesson</h3><ul>{lessonMaterials.map((material) => <li key={material.id}><span><strong>{material.title}</strong><small>Requires your own verified access to this resource</small></span><a href={material.downloadUrl} download>Download PDF <Icon name="file" size={14} /></a></li>)}</ul></section>}<div className="learning-actions">{completedIds.has(selectedLesson.id) ? <span className="lesson-complete-label"><Icon name="checklist" size={16} /> Completed</span> : <button className="course-primary-link" type="button" disabled={(!playback?.available && !hasTextContent) || actionState === 'saving'} onClick={markComplete}>{actionState === 'saving' ? 'Saving progress…' : 'Mark lesson complete'} <Icon name="checklist" size={16} /></button>}{actionState === 'saved' && <span className="progress-save-message" role="status">Progress saved.</span>}{error && <span className="progress-save-error" role="alert">{error}</span>}</div></div>}
           </section>
           <aside className="learning-outline-panel"><div className="course-section-heading"><div><p className="eyebrow">COURSE OUTLINE</p><h2>Lessons</h2></div><span>{lessons.length}</span></div>{course.modules.map((module) => <section className="learning-module" key={module.id}><h3>{module.title}</h3>{module.lessons.map((lesson) => <button className={`learning-lesson-row${selectedId === lesson.id ? ' is-selected' : ''}`} key={lesson.id} type="button" onClick={() => { setSelectedId(lesson.id); setActionState('idle'); setError(''); }}><span className={`learning-check${completedIds.has(lesson.id) ? ' is-done' : ''}`}>{completedIds.has(lesson.id) ? '✓' : <Icon name="play" size={12} />}</span><span><strong>{lesson.title}</strong><small>{lesson.durationMinutes ? `${lesson.durationMinutes} min` : 'Lesson'}</small></span></button>)}</section>)}{!lessons.length && <p className="course-module-description">No lessons have been configured yet.</p>}</aside>
         </div>

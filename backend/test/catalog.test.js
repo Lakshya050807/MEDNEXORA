@@ -18,6 +18,7 @@ const [{ createApp }, session, bcrypt, { default: StudyMaterial }, { default: Ex
   import('../src/models/Order.js'),
   import('../src/models/PurchasedAccess.js'),
 ]);
+const { registrationTestAppOptions, withVerifiedRegistration, resetRegistrationTestModels } = await import('./helpers/registration.js');
 
 const examId = '507f1f77bcf86cd799439011';
 const subjectId = '507f1f77bcf86cd799439012';
@@ -33,6 +34,9 @@ let productSkip;
 let productLimit;
 let detailFilter;
 let examListFilter;
+let configuredExamCourses;
+let visibleExamSubjects;
+let configuredCourseProducts;
 let server;
 let baseUrl;
 
@@ -82,16 +86,41 @@ const publishedProduct = {
 };
 
 class FakeProductModel {
-  static countDocuments(filter) { productFilters = filter; return Promise.resolve(23); }
-  static find(filter) { productFilters = filter; return new Query([publishedProduct]); }
+  static countDocuments(filter) {
+    productFilters = filter;
+    if (configuredExamCourses.length) {
+      return Promise.resolve(configuredCourseProducts.filter((product) => containsCourseProductVisibilityClause(filter, product)).length);
+    }
+    return Promise.resolve(23);
+  }
+  static find(filter) {
+    productFilters = filter;
+    if (Array.isArray(filter?._id?.$in)) {
+      return new Query(configuredCourseProducts.filter((product) => filter._id.$in.some((id) => String(id) === String(product._id))));
+    }
+    const visibleCourseProducts = configuredCourseProducts.filter((product) => containsCourseProductVisibilityClause(filter, product));
+    return new Query(configuredExamCourses.length ? visibleCourseProducts : [publishedProduct]);
+  }
   static findOne(filter) {
     detailFilter = filter;
     return new Query(filter.slug === 'biology-notes' && filter.publicationStatus === 'published' ? publishedProduct : null);
   }
 }
 
+function containsCourseProductVisibilityClause(value, product) {
+  if (!value || typeof value !== 'object') return false;
+  if (!Array.isArray(value)) {
+    const productIds = value._id?.$in;
+    const resourceTypes = value.resourceType?.$in;
+    if (Array.isArray(productIds) && productIds.some((id) => String(id) === String(product._id))
+      && Array.isArray(resourceTypes) && resourceTypes.includes(product.resourceType)
+      && value.exam === examId && value.academicSemester === null) return true;
+  }
+  return Object.values(value).some((child) => containsCourseProductVisibilityClause(child, product));
+}
+
 class FakeSubjectModel {
-  static find() { return new Query([{ _id: subjectId, name: 'Biology', exam: examId, publicationStatus: 'published' }]); }
+  static find() { return new Query(visibleExamSubjects); }
   static findOne() { return new Query({ _id: subjectId, exam: examId, publicationStatus: 'published' }); }
 }
 
@@ -110,11 +139,18 @@ class FakeExamModel {
   static findOne() { return new Query({ _id: examId, name: 'B.Sc. Nursing Entrance Examination', publicationStatus: 'published', region: '' }); }
 }
 
+class FakeCourseModel {
+  static find(filter = {}) {
+    return new Query(filter.exam === examId && filter.publicationStatus === 'published' ? configuredExamCourses : []);
+  }
+}
+
 class EmptyModel {}
 
 let origin;
 
 beforeEach(async () => {
+  resetRegistrationTestModels();
   usersByEmail = new Map();
   usersById = new Map();
   productFilters = null;
@@ -123,7 +159,11 @@ beforeEach(async () => {
   productLimit = null;
   detailFilter = null;
   examListFilter = null;
+  configuredExamCourses = [];
+  visibleExamSubjects = [{ _id: subjectId, name: 'Biology', exam: examId, publicationStatus: 'published' }];
+  configuredCourseProducts = [];
   const app = createApp({
+    ...registrationTestAppOptions(),
     sessionStore: new session.MemoryStore(),
     UserModel: FakeUserModel,
     ProductModel: FakeProductModel,
@@ -131,7 +171,7 @@ beforeEach(async () => {
     SubjectModel: FakeSubjectModel,
     ChapterModel: FakeChapterModel,
     TopicModel: FakeTopicModel,
-    CourseModel: EmptyModel,
+    CourseModel: FakeCourseModel,
     QuestionBankModel: EmptyModel,
     MockTestModel: EmptyModel,
   });
@@ -157,6 +197,41 @@ async function request(path, { method = 'GET', body, cookie } = {}) {
   return { response, payload, cookie: response.headers.get('set-cookie')?.split(';')[0] ?? null };
 }
 
+function configureExamCourseProduct({ mappedSubjectIds, publishedSubjectIds }) {
+  const courseProductId = '507f1f77bcf86cd799439099';
+  const courseProduct = {
+    _id: courseProductId,
+    title: 'Configured entrance course',
+    slug: 'configured-entrance-course',
+    description: 'Configured entrance course description.',
+    publicationStatus: 'published',
+    resourceType: 'video-course',
+    pricePaise: 50000,
+    discountPaise: 0,
+    currentPricePaise: 50000,
+    exam: { _id: examId, name: 'B.Sc. Nursing Entrance Examination', slug: 'bsc-nursing-entrance-examination' },
+    academicSemester: null,
+    subject: null,
+    createdAt: new Date('2026-10-02T00:00:00Z'),
+  };
+  configuredExamCourses = [{
+    _id: '507f1f77bcf86cd799439098',
+    product: courseProductId,
+    exam: examId,
+    academicSemester: null,
+    publicationStatus: 'published',
+    subjects: mappedSubjectIds.map((_id) => ({ _id })),
+  }];
+  visibleExamSubjects = publishedSubjectIds.map((_id) => ({
+    _id,
+    name: 'Configured entrance subject',
+    exam: examId,
+    publicationStatus: 'published',
+  }));
+  configuredCourseProducts = [courseProduct];
+  return courseProductId;
+}
+
 test('public product listing applies exam, subject, topic, category, type, paise, search, sorting and pagination filters', async () => {
   const result = await request(`/api/products?q=Biology&examId=${examId}&subjectId=${subjectId}&topicId=${topicId}&resourceType=notes&category=chapter-notes&minPricePaise=5000&maxPricePaise=15000&sort=price-asc&page=2&limit=5`);
   assert.equal(result.response.status, 200);
@@ -175,6 +250,44 @@ test('public product listing applies exam, subject, topic, category, type, paise
   assert.equal(result.payload.items[0].currentPricePaise, 10000);
   assert.equal(result.payload.items[0].paperLabel, null);
   assert.equal('contentUrl' in result.payload.items[0], false);
+});
+
+test('public Exam-course product remains eligible when every mapped subject is published', async () => {
+  const secondSubjectId = '507f1f77bcf86cd799439016';
+  const productId = configureExamCourseProduct({
+    mappedSubjectIds: [subjectId, secondSubjectId],
+    publishedSubjectIds: [subjectId, secondSubjectId],
+  });
+
+  const result = await request('/api/products?limit=10');
+
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(result.payload.items.map((item) => item.id), [productId]);
+});
+
+test('public Exam-course product is excluded when any mapped subject is unpublished', async () => {
+  const secondSubjectId = '507f1f77bcf86cd799439017';
+  configureExamCourseProduct({
+    mappedSubjectIds: [subjectId, secondSubjectId],
+    publishedSubjectIds: [subjectId],
+  });
+
+  const result = await request('/api/products?limit=10');
+
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(result.payload.items, []);
+  assert.equal(result.payload.pagination.total, 0);
+});
+
+test('public Exam-course product with no mapped subjects remains ineligible', async () => {
+  const productId = configureExamCourseProduct({ mappedSubjectIds: [], publishedSubjectIds: [subjectId] });
+
+  const result = await request('/api/products?limit=10');
+
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(result.payload.items, []);
+  assert.equal(result.payload.pagination.total, 0);
+  assert.ok(productId);
 });
 
 test('product detail queries only published listings and returns only the configured public preview excerpt', async () => {
@@ -227,7 +340,7 @@ test('admin mutations require a server-authenticated administrator role', async 
 
   const registration = await request('/api/auth/register', {
     method: 'POST',
-    body: { name: 'Catalog Student', email: 'catalog@example.com', password: 'a-safe-student-password' },
+    body: withVerifiedRegistration({ name: 'Catalog Student', email: 'catalog@example.com', password: 'a-safe-student-password' }),
   });
   assert.equal(registration.response.status, 201);
   const studentMutation = await request('/api/admin/products', { method: 'POST', cookie: registration.cookie, body: { title: 'Test' } });

@@ -11,6 +11,7 @@ import PracticePage from '../pages/PracticePage.jsx';
 import CourseCatalogPage from '../pages/CourseCatalogPage.jsx';
 import CourseDetailPage from '../pages/CourseDetailPage.jsx';
 import CourseLearningPage from '../pages/CourseLearningPage.jsx';
+import NursingSemesterPage from '../pages/NursingSemesterPage.jsx';
 import FlagshipCourseOverviewPage from '../pages/FlagshipCourseOverviewPage.jsx';
 import MyCoursesPage from '../pages/MyCoursesPage.jsx';
 import CartPage from '../pages/CartPage.jsx';
@@ -19,6 +20,7 @@ import TargetExamsPage from '../pages/TargetExamsPage.jsx';
 import InformationPage from '../pages/InformationPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 import { applyPageMetadata } from '../utils/pageMetadata.js';
+import AuthPageShell from '../components/AuthPageShell.jsx';
 
 export default function AppRoutes() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -28,6 +30,18 @@ export default function AppRoutes() {
   }, [path]);
 
   if (path === '/login') return <LoginPage />;
+  if (path === '/forgot-password') {
+    return (
+      <AuthPageShell
+        eyebrow="STUDENT ACCOUNT"
+        title="Password recovery is not available."
+        description="Password recovery is not included in the initial launch."
+        footer={<span>Remember your password? <a href="/login">Log in</a></span>}
+      >
+        <p className="auth-privacy-note" role="status">Password recovery will be available in a later release.</p>
+      </AuthPageShell>
+    );
+  }
   if (path === '/register') return <RegisterPage />;
   if (path === '/about') return <InformationPage page="about" />;
   if (path === '/contact') return <InformationPage page="contact" />;
@@ -62,6 +76,8 @@ export default function AppRoutes() {
   }
   if (path === '/study-material') return <StudyMaterialPage />;
   if (path === '/target-exams') return <TargetExamsPage />;
+  const academicSemesterPath = path.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/semester-(\d+)$/u);
+  if (academicSemesterPath) return <NursingSemesterPage programSlug={academicSemesterPath[1]} semesterNumber={Number(academicSemesterPath[2])} />;
   if (path === '/products' || path.startsWith('/products/')) {
     const encodedId = path.startsWith('/products/') ? path.slice('/products/'.length) : '';
     let productId = null;

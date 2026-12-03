@@ -3,16 +3,20 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { FakeRegistrationRateLimitModel, resetRegistrationTestModels } from './helpers/registration.js';
+import { FakeProductAccessRevocationModel, clearFakeProductAccessRevocations } from './helpers/product-access-revocations.js';
 
 process.env.NODE_ENV = 'test';
 process.env.SESSION_SECRET = 'test-session-secret-with-at-least-32-bytes';
-process.env.APP_ORIGIN = 'http://localhost:5173';
+const stagingFrontendOrigin = 'https://mednexora-shk6.vercel.app';
+process.env.APP_ORIGIN = stagingFrontendOrigin;
 
 const [{ createApp }, session, bcrypt] = await Promise.all([
   import('../src/app.js'),
   import('express-session'),
   import('bcryptjs'),
 ]);
+const { isVerifiedPurchasedAccess } = await import('../src/services/verifiedProductAccess.js');
 
 const adminId = '507f1f77bcf86cd799439001';
 const examId = '507f1f77bcf86cd799439002';
@@ -38,17 +42,19 @@ class FakeQuery {
       if (!row) return row;
       const result = row instanceof FakeRecord ? row.toObject() : { ...row };
       const references = {
-        StudyMaterial: { exam: 'Exam', subject: 'Subject', chapter: 'Chapter', topic: 'Topic', topics: 'Topic', course: 'Course', bundleItems: 'StudyMaterial' },
+        AcademicSemester: { academicProgram: 'AcademicProgram' },
+        StudyMaterial: { exam: 'Exam', academicSemester: 'AcademicSemester', subject: 'Subject', chapter: 'Chapter', topic: 'Topic', topics: 'Topic', course: 'Course', bundleItems: 'StudyMaterial' },
         Chapter: { exam: 'Exam', subject: 'Subject' },
         Topic: { exam: 'Exam', subject: 'Subject', chapter: 'Chapter' },
-        Subject: { exam: 'Exam' },
+        Subject: { exam: 'Exam', academicSemester: 'AcademicSemester' },
+        Course: { academicSemester: 'AcademicSemester' },
       }[this.modelName] ?? {};
       const populateReference = (reference, targetName, match, nested = []) => {
         const id = reference?._id ?? reference?.id ?? reference;
         const found = collections[targetName]?.find((item) => String(item._id) === String(id));
         if (!found || (match && !matchesFilter(found, match))) return null;
         const populated = found instanceof FakeRecord ? found.toObject() : { ...found };
-        const nestedReferences = { Topic: { chapter: 'Chapter' } }[targetName] ?? {};
+        const nestedReferences = { Topic: { chapter: 'Chapter' }, AcademicSemester: { academicProgram: 'AcademicProgram' } }[targetName] ?? {};
         for (const nestedPath of nested) {
           const nestedTarget = nestedReferences[nestedPath.path];
           if (!nestedTarget || populated[nestedPath.path] == null) continue;
@@ -84,6 +90,15 @@ class FakeRecord {
       error.keyPattern = { isPrimary: 1 };
       throw error;
     }
+    if (['AcademicProgram', 'AcademicSemester', 'Subject'].includes(this._name)) {
+      const duplicate = records.find((record) => {
+        if (String(record._id) === String(this._id)) return false;
+        if (this._name === 'AcademicProgram') return record.slug === this.slug;
+        if (this._name === 'AcademicSemester') return String(record.academicProgram) === String(this.academicProgram) && Number(record.semesterNumber) === Number(this.semesterNumber);
+        return this.academicSemester && String(record.academicSemester) === String(this.academicSemester) && record.slug === this.slug;
+      });
+      if (duplicate) { const error = new Error('duplicate academic key'); error.code = 11000; throw error; }
+    }
     const index = records.findIndex((item) => String(item._id) === String(this._id));
     if (index >= 0) records[index] = this;
     this.updatedAt = new Date();
@@ -103,8 +118,15 @@ function pathValue(value, path) {
 }
 
 function matchesCondition(value, condition) {
+  // MongoDB equality to null also matches documents where the field is absent.
+  if (condition === null) return value === null || value === undefined;
   if (condition instanceof RegExp) return (Array.isArray(value) ? value : [value]).some((entry) => condition.test(String(entry ?? '')));
   if (condition && typeof condition === 'object' && !Array.isArray(condition)) {
+    if ('$size' in condition) return Array.isArray(value) && value.length === condition.$size;
+    if (condition.$not) return !matchesCondition(value, condition.$not);
+    if (condition.$elemMatch?.$nin) {
+      return Array.isArray(value) && value.some((entry) => !condition.$elemMatch.$nin.some((item) => String(entry?._id ?? entry) === String(item?._id ?? item)));
+    }
     if (condition.$elemMatch) return Array.isArray(value) && value.some((entry) => matchesFilter(entry, condition.$elemMatch));
     if (condition.$type === 'date') return value instanceof Date;
     if (condition.$in) return (Array.isArray(value) ? value : [value]).some((entry) => condition.$in.some((item) => String(entry) === String(item)));
@@ -149,6 +171,14 @@ function makeCollection(name) {
         error.keyPattern = { isPrimary: 1 };
         throw error;
       }
+      if (['AcademicProgram', 'AcademicSemester', 'Subject'].includes(name)) {
+        const duplicate = collections[name].some((record) => name === 'AcademicProgram'
+          ? record.slug === data.slug
+          : name === 'AcademicSemester'
+            ? String(record.academicProgram) === String(data.academicProgram) && Number(record.semesterNumber) === Number(data.semesterNumber)
+            : data.academicSemester && String(record.academicSemester) === String(data.academicSemester) && record.slug === data.slug);
+        if (duplicate) { const error = new Error('duplicate academic key'); error.code = 11000; throw error; }
+      }
       const record = new FakeRecord({ _id: nextId(), ...data, createdAt: new Date(), updatedAt: new Date() }, name);
       if (name === 'StudyMaterial') record.currentPricePaise = Number.isSafeInteger(record.pricePaise) ? record.pricePaise - (record.discountPaise ?? 0) : null;
       collections[name].push(record);
@@ -183,6 +213,8 @@ function makeCollection(name) {
 }
 
 const FakeProductModel = makeCollection('StudyMaterial');
+const FakeAcademicProgramModel = makeCollection('AcademicProgram');
+const FakeAcademicSemesterModel = makeCollection('AcademicSemester');
 const FakeExamModel = makeCollection('Exam');
 const FakeSubjectModel = makeCollection('Subject');
 const FakeChapterModel = makeCollection('Chapter');
@@ -227,13 +259,19 @@ class FakeOrderModel {
   static find(filter = {}) {
     return new FakeQuery(orderRecords.filter((order) => matchesFilter(order, filter)));
   }
-  static findOne(filter = {}) { return new FakeQuery(orderRecords.find((order) => matchesFilter(order, filter)) ?? null); }
+  static async findOne(filter = {}) { return orderRecords.find((order) => matchesFilter(order, filter)) ?? null; }
   static findById(id) { return new FakeQuery(orderRecords.find((order) => String(order._id) === String(id)) ?? null); }
   static async findOneAndUpdate(filter = {}, update = {}) {
     const order = orderRecords.find((item) => matchesFilter(item, filter));
     if (!order) return null;
     Object.assign(order, update.$set ?? {});
     return order;
+  }
+  static async updateOne(filter = {}, update = {}) {
+    const order = orderRecords.find((item) => matchesFilter(item, filter));
+    if (!order) return { matchedCount: 0, modifiedCount: 0 };
+    Object.assign(order, update.$set ?? {});
+    return { matchedCount: 1, modifiedCount: 1 };
   }
 }
 
@@ -244,11 +282,13 @@ function nextId() {
 nextId.counter = 100;
 
 beforeEach(async () => {
+  resetRegistrationTestModels();
+  clearFakeProductAccessRevocations();
   nextId.counter = 100;
   lastSort = null;
   studyMaterialCreateError = null;
   privateStorageDir = await mkdtemp(join(tmpdir(), 'nursing-private-pdf-'));
-  collections = { StudyMaterial: [], Exam: [], Subject: [], Chapter: [], Topic: [], Course: [], CourseProgress: [], QuestionBank: [], MockTest: [], TestAttempt: [], PurchasedAccess: [], PaymentRefund: [] };
+  collections = { StudyMaterial: [], Exam: [], AcademicProgram: [], AcademicSemester: [], Subject: [], Chapter: [], Topic: [], Course: [], CourseProgress: [], QuestionBank: [], MockTest: [], TestAttempt: [], PurchasedAccess: [], PaymentRefund: [] };
   const adminHash = await bcrypt.hash('admin-secret-password-123', 4);
   const studentHash = await bcrypt.hash('student-secret-password-123', 4);
   users = [
@@ -263,11 +303,14 @@ beforeEach(async () => {
     { _id: '507f1f77bcf86cd799439022', student: { _id: users[1]._id, name: users[1].name, email: users[1].email }, items: [], amountPaise: 8000, status: 'pending', paymentProvider: 'none', paymentVerifiedAt: null, createdAt: new Date('2026-10-03T00:00:00Z') },
   ];
   const app = createApp({
+    PasswordResetRateLimitModel: FakeRegistrationRateLimitModel,
     sessionStore: new session.MemoryStore(),
     UserModel: FakeUserModel,
     OrderModel: FakeOrderModel,
     ProductModel: FakeProductModel,
     ExamModel: FakeExamModel,
+    AcademicProgramModel: FakeAcademicProgramModel,
+    AcademicSemesterModel: FakeAcademicSemesterModel,
     SubjectModel: FakeSubjectModel,
     ChapterModel: FakeChapterModel,
     TopicModel: FakeTopicModel,
@@ -278,6 +321,7 @@ beforeEach(async () => {
     privateStorageDir,
     privateStorageOrigin: '',
     PurchasedAccessModel: FakePurchasedAccessModel,
+    ProductAccessRevocationModel: FakeProductAccessRevocationModel,
     RefundModel: FakeRefundModel,
     CourseProgressModel: FakeCourseProgressModel,
   });
@@ -292,10 +336,11 @@ afterEach(async () => {
   if (privateStorageDir) await rm(privateStorageDir, { recursive: true, force: true });
 });
 
-async function request(path, { method = 'GET', body, cookie } = {}) {
+async function request(path, { method = 'GET', body, cookie, origin = stagingFrontendOrigin, fetchSite } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (method !== 'GET') headers.Origin = 'http://localhost:5173';
+  if (method !== 'GET') headers.Origin = origin;
+  if (fetchSite !== undefined) headers['Sec-Fetch-Site'] = fetchSite;
   if (cookie) headers.Cookie = cookie;
   const response = await fetch(`${baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const contentType = response.headers.get('content-type') ?? '';
@@ -305,7 +350,7 @@ async function request(path, { method = 'GET', body, cookie } = {}) {
 }
 
 async function uploadPdf(content, { cookie, contentType = 'application/pdf' } = {}) {
-  const headers = { 'Content-Type': contentType, Origin: 'http://localhost:5173' };
+  const headers = { 'Content-Type': contentType, Origin: stagingFrontendOrigin };
   if (cookie) headers.Cookie = cookie;
   const response = await fetch(`${baseUrl}/api/admin/uploads/pdf`, { method: 'POST', headers, body: content });
   return { response, payload: await response.json() };
@@ -333,6 +378,31 @@ test('admin login requires a provisioned database role and every admin API check
   assert.equal(profile.response.status, 200);
   assert.equal(profile.payload.user.email, 'admin@example.com');
   assert.equal('passwordHash' in profile.payload.user, false);
+});
+
+test('same-origin Staging Vercel admin login reaches the authentication handler', async () => {
+  const result = await request('/api/admin/login', {
+    method: 'POST',
+    origin: 'https://mednexora-shk6.vercel.app',
+    fetchSite: 'same-origin',
+    body: { username: 'nonexistent-staging-test-account', password: 'nonexistent-staging-test-password' },
+  });
+
+  assert.equal(result.response.status, 401);
+  assert.deepEqual(result.payload, { message: 'Username or password is incorrect.' });
+});
+
+test('student session-version changes do not invalidate administrator sessions', async () => {
+  const adminCookie = await loginAdmin();
+  const admin = users.find((user) => user.email === 'admin@example.com');
+  const profileBefore = await request('/api/admin/me', { cookie: adminCookie });
+  assert.equal(profileBefore.response.status, 200);
+
+  admin.studentSessionVersion = 99;
+  const profileAfter = await request('/api/admin/me', { cookie: adminCookie });
+  assert.equal(profileAfter.response.status, 200);
+  assert.equal(profileAfter.payload.user.email, 'admin@example.com');
+  assert.equal(admin.adminSessionVersion ?? 0, 0, 'administrator sessions continue using their separate version field');
 });
 
 test('admin login rejects incorrect usernames and passwords with the same safe response', async () => {
@@ -634,6 +704,92 @@ test('admin can manage exam, subject, and topic configuration records', async ()
   assert.equal(topicEdit.payload.topic.publicationStatus, 'archived');
 });
 
+test('admin prevents duplicate subject slugs within one programme semester across examination roots', async () => {
+  const cookie = await loginAdmin();
+  const secondExam = await request('/api/admin/exams', { method: 'POST', cookie, body: {
+    name: 'Second semester catalogue root', slug: 'second-semester-catalogue-root', publicationStatus: 'draft',
+  } });
+  assert.equal(secondExam.response.status, 201);
+
+  const firstSubject = await request('/api/admin/subjects', { method: 'POST', cookie, body: {
+    exam: examId, name: 'Configured semester subject', slug: 'configured-semester-subject',
+    programSlug: 'bsc-nursing', semesterNumber: 1, publicationStatus: 'draft',
+  } });
+  assert.equal(firstSubject.response.status, 201, JSON.stringify(firstSubject.payload));
+
+  const duplicate = await request('/api/admin/subjects', { method: 'POST', cookie, body: {
+    exam: secondExam.payload.exam._id, name: 'Duplicate configured semester subject', slug: 'configured-semester-subject',
+    programSlug: 'bsc-nursing', semesterNumber: 1, publicationStatus: 'draft',
+  } });
+  assert.equal(duplicate.response.status, 400);
+  assert.match(duplicate.payload.message, /already configured for this programme semester/u);
+  const configuredSubjects = await request('/api/admin/subjects?status=draft', { cookie });
+  assert.equal(configuredSubjects.payload.items.filter((subject) => subject.programSlug === 'bsc-nursing' && subject.semesterNumber === 1).length, 1);
+});
+
+test('academic programme and semester admin APIs enforce admin access, unique identity, and parent publication order', async () => {
+  const denied = await request('/api/admin/academic-programmes');
+  assert.equal(denied.response.status, 401);
+  const cookie = await loginAdmin();
+  const programmeBody = { name: 'Configured Nursing Degree', slug: 'configured-nursing-degree', description: 'Administrator-entered programme details.', programType: 'Bachelor degree', sortOrder: 0, publicationStatus: 'draft' };
+  const createdProgramme = await request('/api/admin/academic-programmes', { method: 'POST', cookie, body: programmeBody });
+  assert.equal(createdProgramme.response.status, 201);
+  const duplicateProgramme = await request('/api/admin/academic-programmes', { method: 'POST', cookie, body: programmeBody });
+  assert.equal(duplicateProgramme.response.status, 400);
+  assert.match(duplicateProgramme.payload.message, /slug already exists/u);
+  const createdSemester = await request('/api/admin/academic-semesters', { method: 'POST', cookie, body: {
+    academicProgram: createdProgramme.payload.academicProgram._id, semesterNumber: 1, name: '1st Semester', publicationStatus: 'draft', sortOrder: 0,
+  } });
+  assert.equal(createdSemester.response.status, 201);
+  const duplicateSemester = await request('/api/admin/academic-semesters', { method: 'POST', cookie, body: {
+    academicProgram: createdProgramme.payload.academicProgram._id, semesterNumber: 1, name: 'Duplicate', publicationStatus: 'draft', sortOrder: 1,
+  } });
+  assert.equal(duplicateSemester.response.status, 409);
+  const blockedPublish = await request(`/api/admin/academic-semesters/${createdSemester.payload.academicSemester._id}`, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } });
+  assert.equal(blockedPublish.response.status, 400);
+  const publishedProgramme = await request(`/api/admin/academic-programmes/${createdProgramme.payload.academicProgram._id}`, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } });
+  assert.equal(publishedProgramme.response.status, 200);
+  const publishedSemester = await request(`/api/admin/academic-semesters/${createdSemester.payload.academicSemester._id}`, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } });
+  assert.equal(publishedSemester.response.status, 200);
+});
+
+test('academic subject, course and product relationships stay inside one semester without a fictional exam', async () => {
+  const cookie = await loginAdmin();
+  const programme = await request('/api/admin/academic-programmes', { method: 'POST', cookie, body: {
+    name: 'Nursing Programme A', slug: 'nursing-programme-a', programType: 'Bachelor degree', publicationStatus: 'published',
+  } });
+  const semester = await request('/api/admin/academic-semesters', { method: 'POST', cookie, body: {
+    academicProgram: programme.payload.academicProgram._id, semesterNumber: 1, name: 'First Semester', publicationStatus: 'published',
+  } });
+  const subject = await request('/api/admin/subjects', { method: 'POST', cookie, body: {
+    academicSemester: semester.payload.academicSemester._id, name: 'Verified subject title', slug: 'verified-subject-title', publicationStatus: 'draft', sortOrder: 2,
+  } });
+  assert.equal(subject.response.status, 201, JSON.stringify(subject.payload));
+  assert.equal(subject.payload.subject.exam, undefined);
+  assert.equal(String(subject.payload.subject.academicSemester), String(semester.payload.academicSemester._id));
+  const conflictingParent = await request('/api/admin/subjects', { method: 'POST', cookie, body: {
+    exam: examId, academicSemester: semester.payload.academicSemester._id, name: 'Conflicting subject', slug: 'conflicting-subject', publicationStatus: 'draft',
+  } });
+  assert.equal(conflictingParent.response.status, 400);
+
+  const product = await request('/api/admin/products', { method: 'POST', cookie, body: {
+    academicSemester: semester.payload.academicSemester._id, subject: subject.payload.subject._id,
+    title: 'Admin configured video course', slug: 'admin-configured-video-course', description: 'A course product configured from the academic semester.',
+    resourceType: 'video-course', pricePaise: 0, publicationStatus: 'draft',
+  } });
+  assert.equal(product.response.status, 201, JSON.stringify(product.payload));
+  const course = await request('/api/admin/courses', { method: 'POST', cookie, body: {
+    academicSemester: semester.payload.academicSemester._id, product: product.payload.product.id,
+    subjects: [subject.payload.subject._id], courseType: 'video-course', publicationStatus: 'draft',
+    modules: [{ title: 'Configured module', subject: subject.payload.subject._id, sortOrder: 0, lessons: [{ title: 'Configured video lesson', videoProvider: 'none', publicationStatus: 'draft' }] }],
+  } });
+  assert.equal(course.response.status, 201, JSON.stringify(course.payload));
+  const wrongSemester = await request(`/api/admin/courses/${course.payload.course._id}`, { method: 'PATCH', cookie, body: { subjects: [subjectId] } });
+  assert.equal(wrongSemester.response.status, 400);
+  assert.match(wrongSemester.payload.message, /academic semester/u);
+});
+
+
 test('admin can create, edit, publish and unpublish examinations without source records; students cannot publish', async () => {
   const details = { name: 'Open publication examination', slug: 'open-publication-examination', region: 'India', description: 'Configured examination details.', publicationStatus: 'draft' };
   const unauthorized = await request('/api/admin/exams', { method: 'POST', body: { ...details, publicationStatus: 'published' } });
@@ -900,7 +1056,8 @@ test('admin-to-student content workflow publishes configured mappings, protects 
   assert.equal(deniedDownload.response.status, 403);
   const studentId = users.find((user) => user.email === 'student@example.com')._id;
   const verifiedOrder = orderRecords.find((order) => order.status === 'paid' && order.paymentVerifiedAt instanceof Date);
-  collections.PurchasedAccess.push(new FakeRecord({ _id: nextId(), student: studentId, product: productId, order: verifiedOrder._id, status: 'active' }, 'PurchasedAccess'));
+  verifiedOrder.entitledProductIds = [productId];
+  collections.PurchasedAccess.push(new FakeRecord({ _id: nextId(), student: studentId, product: productId, order: verifiedOrder._id, source: 'purchase', status: 'active' }, 'PurchasedAccess'));
   const purchasedDownload = await request(`/api/student/resources/${productId}/download`, { cookie: studentCookie });
   assert.equal(purchasedDownload.response.status, 200);
   assert.equal(purchasedDownload.payload, '%PDF-1.7 isolated workflow sample');
@@ -1229,13 +1386,15 @@ test('admin order listing includes payment status and student purchase details w
   assert.equal(result.payload.items.some((order) => 'providerOrderId' in order), false);
 });
 
-test('admin refund report exposes verified refund and entitlement state and permits one protected review decision', async () => {
+test('admin refund review persists a product revocation before entitlement cleanup and preserves single-product compatibility', async () => {
   const partialOrderId = '507f1f77bcf86cd799439099';
+  const productId = '507f1f77bcf86cd799439031';
   const studentId = users.find((user) => user.email === 'student@example.com')._id;
   orderRecords.push({
     _id: partialOrderId,
     student: { _id: studentId, name: 'Student Reader', email: 'student@example.com' },
-    items: [{ titleSnapshot: 'Biology notes', unitPricePaise: 12000, quantity: 1 }],
+    items: [{ product: productId, titleSnapshot: 'Biology notes', unitPricePaise: 12000, quantity: 1 }],
+    entitledProductIds: [productId],
     amountPaise: 12000,
     totalRefundedPaise: 3000,
     status: 'partially_refunded',
@@ -1251,7 +1410,7 @@ test('admin refund report exposes verified refund and entitlement state and perm
   }, 'PaymentRefund'));
   const access = new FakeRecord({
     _id: nextId(), order: partialOrderId, student: studentId,
-    source: 'purchase', status: 'active',
+    product: productId, source: 'purchase', status: 'active',
   }, 'PurchasedAccess');
   collections.PurchasedAccess.push(access);
 
@@ -1279,7 +1438,11 @@ test('admin refund report exposes verified refund and entitlement state and perm
   });
   assert.equal(decision.response.status, 200);
   assert.equal(decision.payload.decision, 'revoke-access');
+  assert.deepEqual(decision.payload.productIds, [productId]);
+  assert.equal(decision.payload.reviewStatus, 'product-specific');
   assert.equal(access.status, 'revoked');
+  assert.equal(FakeProductAccessRevocationModel.rows.length, 1);
+  assert.equal(FakeProductAccessRevocationModel.rows[0].product, productId);
   const retry = await request(`/api/admin/orders/${partialOrderId}/refund-review`, {
     method: 'POST', cookie: adminCookie, body: { decision: 'revoke-access' },
   });
@@ -1305,4 +1468,124 @@ test('admin refund report exposes verified refund and entitlement state and perm
   assert.equal(keepDecision.response.status, 200);
   assert.equal(keepDecision.payload.decision, 'keep-access');
   assert.equal(keepAccess.status, 'active');
+  assert.equal(FakeProductAccessRevocationModel.rows.length, 1, 'a monetary refund with a keep-access decision does not create a product revocation');
+});
+
+test('multi-product refund review requires explicit selection and revokes only selected products', async () => {
+  const adminCookie = await loginAdmin();
+  const studentId = users.find((user) => user.email === 'student@example.com')._id;
+  const orderId = '507f1f77bcf86cd799439097';
+  const courseA = '507f1f77bcf86cd799439041';
+  const courseB = '507f1f77bcf86cd799439042';
+  orderRecords.push({
+    _id: orderId,
+    student: { _id: studentId, name: 'Student Reader', email: 'student@example.com' },
+    items: [
+      { product: courseA, titleSnapshot: 'Course A', quantity: 1, unitPricePaise: 5000 },
+      { product: courseB, titleSnapshot: 'Course B', quantity: 1, unitPricePaise: 7000 },
+    ],
+    entitledProductIds: [courseA, courseB],
+    amountPaise: 12000,
+    totalRefundedPaise: 5000,
+    status: 'partially_refunded',
+    paymentProvider: 'razorpay',
+    paymentVerifiedAt: new Date(),
+    refundReviewStatus: 'pending',
+  });
+  const accessA = new FakeRecord({ _id: nextId(), order: orderId, student: studentId, product: courseA, source: 'purchase', status: 'active' }, 'PurchasedAccess');
+  const accessB = new FakeRecord({ _id: nextId(), order: orderId, student: studentId, product: courseB, source: 'purchase', status: 'active' }, 'PurchasedAccess');
+  collections.PurchasedAccess.push(accessA, accessB);
+
+  const omittedSelection = await request(`/api/admin/orders/${orderId}/refund-review`, {
+    method: 'POST', cookie: adminCookie, body: { decision: 'revoke-access' },
+  });
+  assert.equal(omittedSelection.response.status, 400);
+  assert.equal(accessA.status, 'active');
+  assert.equal(accessB.status, 'active');
+
+  const invalidSelection = await request(`/api/admin/orders/${orderId}/refund-review`, {
+    method: 'POST', cookie: adminCookie, body: { decision: 'revoke-access', productIds: ['507f1f77bcf86cd799439099'] },
+  });
+  assert.equal(invalidSelection.response.status, 400);
+
+  const selected = await request(`/api/admin/orders/${orderId}/refund-review`, {
+    method: 'POST', cookie: adminCookie, body: { decision: 'revoke-access', productIds: [courseA] },
+  });
+  assert.equal(selected.response.status, 200);
+  assert.equal(accessA.status, 'revoked');
+  assert.equal(accessB.status, 'active');
+  assert.equal(FakeProductAccessRevocationModel.rows.length, 1);
+
+  const order = orderRecords.find((row) => row._id === orderId);
+  assert.equal(await isVerifiedPurchasedAccess({
+    access: accessA,
+    OrderModel: FakeOrderModel,
+    ProductAccessRevocationModel: FakeProductAccessRevocationModel,
+    studentId,
+    productId: courseA,
+  }), false);
+  assert.equal(await isVerifiedPurchasedAccess({
+    access: accessB,
+    OrderModel: FakeOrderModel,
+    ProductAccessRevocationModel: FakeProductAccessRevocationModel,
+    studentId,
+    productId: courseB,
+  }), true);
+  assert.equal(order.refundReviewStatus, 'product-specific');
+});
+
+test('failed entitlement cleanup still denies the revoked product and admin retry repairs it', async () => {
+  const adminCookie = await loginAdmin();
+  const studentId = users.find((user) => user.email === 'student@example.com')._id;
+  const orderId = '507f1f77bcf86cd799439096';
+  const productId = '507f1f77bcf86cd799439051';
+  orderRecords.push({
+    _id: orderId,
+    student: { _id: studentId, name: 'Student Reader', email: 'student@example.com' },
+    items: [{ product: productId, titleSnapshot: 'Retry course', quantity: 1, unitPricePaise: 5000 }],
+    entitledProductIds: [productId], amountPaise: 5000, totalRefundedPaise: 1000,
+    status: 'partially_refunded', paymentProvider: 'razorpay', paymentVerifiedAt: new Date(), refundReviewStatus: 'pending',
+  });
+  const access = new FakeRecord({ _id: nextId(), order: orderId, student: studentId, product: productId, source: 'purchase', status: 'active' }, 'PurchasedAccess');
+  collections.PurchasedAccess.push(access);
+  const originalUpdateMany = FakePurchasedAccessModel.updateMany;
+  let failOnce = true;
+  FakePurchasedAccessModel.updateMany = async (...args) => {
+    if (failOnce) {
+      failOnce = false;
+      throw new Error('simulated entitlement database failure');
+    }
+    return originalUpdateMany.apply(FakePurchasedAccessModel, args);
+  };
+  try {
+    const first = await request(`/api/admin/orders/${orderId}/refund-review`, {
+      method: 'POST', cookie: adminCookie, body: { decision: 'revoke-access' },
+    });
+    assert.equal(first.response.status, 503);
+    assert.equal(access.status, 'active', 'the denormalized row can remain stale after failed cleanup');
+    assert.equal(FakeProductAccessRevocationModel.rows.length, 1, 'the authoritative decision persisted first');
+    assert.equal(await isVerifiedPurchasedAccess({
+      access,
+      OrderModel: FakeOrderModel,
+      ProductAccessRevocationModel: FakeProductAccessRevocationModel,
+      studentId,
+      productId,
+    }), false, 'the shared authorization service denies access before cleanup succeeds');
+
+    const retry = await request(`/api/admin/orders/${orderId}/refund-review`, {
+      method: 'POST', cookie: adminCookie, body: { decision: 'revoke-access' },
+    });
+    assert.equal(retry.response.status, 200);
+    assert.equal(access.status, 'revoked');
+    assert.equal(FakeProductAccessRevocationModel.rows.length, 1, 'retry is idempotent');
+    assert.equal(await isVerifiedPurchasedAccess({
+      access,
+      OrderModel: FakeOrderModel,
+      ProductAccessRevocationModel: FakeProductAccessRevocationModel,
+      studentId,
+      productId,
+    }), false);
+  } finally {
+    FakePurchasedAccessModel.updateMany = originalUpdateMany;
+  }
 });

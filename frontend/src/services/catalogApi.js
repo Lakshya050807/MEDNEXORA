@@ -52,8 +52,12 @@ export const catalogApi = {
   async getExam(id, options = {}) {
     return getJson(`/exams/${encodeURIComponent(id)}`, options);
   },
+  async getSemesterCatalog(programSlug, semesterNumber, options = {}) {
+    const result = await getJson(`/courses/semester/${encodeURIComponent(programSlug)}/${encodeURIComponent(semesterNumber)}`, options);
+    return { ...result, subjects: result.subjects ?? [], courses: (result.courses ?? []).map((course) => ({ ...course, product: course.product ? normalizeProduct(course.product) : null })) };
+  },
   async listSubjects(examId, options = {}) {
-    const result = await getJson(`/subjects${queryString({ examId })}`, options);
+    const result = await getJson(`/subjects${queryString({ examId, academicSemesterId: options.academicSemesterId })}`, options);
     return result.items ?? [];
   },
   async listTopics(subjectId, { signal, chapterId } = {}) {

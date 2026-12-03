@@ -45,12 +45,12 @@ describe('admin dashboard study material create flow', () => {
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Study Materials' }));
 
-    await waitFor(() => expect(document.getElementById('admin-field-products-exam')).toBeTruthy());
-    const examSelect = document.getElementById('admin-field-products-exam');
-    expect(Array.from(examSelect.options).map((option) => option.value)).toContain(examId);
-    expect(examSelect.value).toBe('');
-    expect(examSelect.options[0].textContent).toMatch(/Choose/u);
-    fireEvent.change(examSelect, { target: { value: examId } });
+    await waitFor(() => expect(document.getElementById('admin-field-products-catalogueParent')).toBeTruthy());
+    const parentSelect = document.getElementById('admin-field-products-catalogueParent');
+    expect(Array.from(parentSelect.options).map((option) => option.value)).toContain(`exam:${examId}`);
+    expect(parentSelect.value).toBe('');
+    expect(parentSelect.options[0].textContent).toMatch(/Choose/u);
+    fireEvent.change(parentSelect, { target: { value: `exam:${examId}` } });
     const subjectSelect = screen.getByLabelText(/Subject \(not required for multi-subject courses\)/i);
     expect(Array.from(subjectSelect.options).map((option) => option.value)).toEqual(['', subjectId]);
     fireEvent.change(subjectSelect, { target: { value: subjectId } });

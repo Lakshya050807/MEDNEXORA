@@ -60,7 +60,8 @@ describe('MEDNEXORA admin panel', () => {
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
 
     const requestedLists = adminApi.list.mock.calls.map(([resource, filters]) => ({ resource, filters }));
-    expect(requestedLists).toHaveLength(7);
+    expect(requestedLists).toHaveLength(9);
+    expect(requestedLists.map(({ resource }) => resource)).toEqual(expect.arrayContaining(['academic-programmes', 'academic-semesters']));
     for (const { filters } of requestedLists) {
       expect(filters.page).toBe(1);
       expect(filters.limit).toBe(50);

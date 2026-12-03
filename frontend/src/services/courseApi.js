@@ -57,6 +57,9 @@ export const courseApi = {
   async playback(courseId, lessonId, options = {}) {
     return getJson(`/student/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/playback`, options);
   },
+  async lessonContent(courseId, lessonId, options = {}) {
+    return getJson(`/student/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/content`, options);
+  },
   async completeLesson(courseId, lessonId, options = {}) {
     return getJson(`/student/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/complete`, { ...options, method: 'POST', body: {} });
   },

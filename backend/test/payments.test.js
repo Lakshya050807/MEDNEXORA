@@ -1,5 +1,6 @@
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { FakeProductAccessRevocationModel, clearFakeProductAccessRevocations } from './helpers/product-access-revocations.js';
 import { createHmac } from 'node:crypto';
 
 process.env.NODE_ENV = 'test';
@@ -11,6 +12,8 @@ const [{ createApp }, session, bcrypt] = await Promise.all([
   import('express-session'),
   import('bcryptjs'),
 ]);
+const { registrationTestAppOptions, withVerifiedRegistration, resetRegistrationTestModels } = await import('./helpers/registration.js');
+const { isVerifiedPurchasedAccess } = await import('../src/services/verifiedProductAccess.js');
 
 const studentOneId = '507f1f77bcf86cd799439201';
 const studentTwoId = '507f1f77bcf86cd799439202';
@@ -23,6 +26,11 @@ const keySecret = 'razorpay-test-secret-used-only-by-this-test';
 const webhookSecret = 'razorpay-test-webhook-secret';
 const publishedExam = { _id: examId, name: 'Test Examination', publicationStatus: 'published' };
 const publishedSubject = { _id: subjectId, name: 'Test Subject', publicationStatus: 'published' };
+const academicCourseProductId = '507f1f77bcf86cd799439251';
+const academicCourseId = '507f1f77bcf86cd799439252';
+const academicSubjectId = '507f1f77bcf86cd799439253';
+const academicSemesterId = '507f1f77bcf86cd799439254';
+const academicProgramId = '507f1f77bcf86cd799439255';
 const products = [
   { _id: productId, title: 'Original entrance practice notes', resourceType: 'notes', publicationStatus: 'published', pricePaise: 29900, discountPaise: 9000, currentPricePaise: 20900, bundleItems: [], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
   { _id: bundledProductId, title: 'Configured preparation bundle', resourceType: 'bundle', publicationStatus: 'published', pricePaise: 50000, discountPaise: 0, currentPricePaise: 50000, bundleItems: [productId], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
@@ -50,6 +58,16 @@ let payments;
 let providerOrderCounter;
 let orderCounter;
 let gatewayCreateCount;
+let entitlementCreateGate;
+let entitlementCreateAttempts;
+let failNextEntitlementRevocation;
+let loseCaptureAcknowledgementAfterCommit;
+let loseRefundAcknowledgementAfterCommit;
+let academicProducts;
+let academicCourses;
+let academicSubjects;
+let academicSemesters;
+let academicPrograms;
 let server;
 let baseUrl;
 
@@ -69,13 +87,44 @@ class FakeUserModel {
 class FakeProductModel {
   static find(filter = {}) {
     const ids = filter._id?.$in?.map(String);
-    return new FakeQuery(products.filter((product) => product.publicationStatus === filter.publicationStatus
+    return new FakeQuery([...products, ...academicProducts].filter((product) => (!filter.publicationStatus || product.publicationStatus === filter.publicationStatus)
       && (!ids || ids.includes(String(product._id)))));
   }
   static findOne(filter = {}) {
     const product = products.find((item) => String(item._id) === String(filter._id)
       && (!filter.publicationStatus || item.publicationStatus === filter.publicationStatus));
     return new FakeQuery(product ?? null);
+  }
+}
+
+class FakeAcademicCourseModel {
+  static findOne(filter = {}) {
+    return new FakeQuery(academicCourses.find((course) => (!filter._id || String(course._id) === String(filter._id))
+      && (!filter.product || String(course.product) === String(filter.product))) ?? null);
+  }
+}
+
+class FakeAcademicSubjectModel {
+  static find(filter = {}) {
+    const ids = filter._id?.$in?.map(String) ?? [];
+    return new FakeQuery(academicSubjects.filter((subject) => ids.includes(String(subject._id))
+      && String(subject.academicSemester) === String(filter.academicSemester)
+      && subject.exam == null
+      && subject.publicationStatus === filter.publicationStatus));
+  }
+}
+
+class FakeAcademicSemesterModel {
+  static findOne(filter = {}) {
+    return new FakeQuery(academicSemesters.find((semester) => String(semester._id) === String(filter._id)
+      && semester.publicationStatus === filter.publicationStatus) ?? null);
+  }
+}
+
+class FakeAcademicProgramModel {
+  static findOne(filter = {}) {
+    return new FakeQuery(academicPrograms.find((program) => String(program._id) === String(filter._id)
+      && program.publicationStatus === filter.publicationStatus) ?? null);
   }
 }
 
@@ -88,6 +137,9 @@ function matchesOrder(order, filter = {}) {
   if (filter.paymentVerifiedAt?.$ne === null && !(order.paymentVerifiedAt instanceof Date)) return false;
   if (filter.appliedRefundIds?.$ne && (order.appliedRefundIds ?? []).includes(filter.appliedRefundIds.$ne)) return false;
   if (filter.reservationStatus && order.reservationStatus !== filter.reservationStatus) return false;
+  if (Array.isArray(filter.reservationProductIds)
+    && (filter.reservationProductIds.length !== (order.reservationProductIds ?? []).length
+      || filter.reservationProductIds.some((id, index) => String(id) !== String(order.reservationProductIds[index])))) return false;
   if (filter.reservationProductIds?.$in && !filter.reservationProductIds.$in.map(String).some((id) => (order.reservationProductIds ?? []).map(String).includes(id))) return false;
   if (filter.reservationExpiresAt?.$lte && !(order.reservationExpiresAt && new Date(order.reservationExpiresAt) <= filter.reservationExpiresAt.$lte)) return false;
   if (typeof filter.status === 'string' && order.status !== filter.status) return false;
@@ -144,6 +196,14 @@ class FakeOrderModel {
       if (!order[key].includes(value)) order[key].push(value);
     }
     order.updatedAt = new Date();
+    if (loseCaptureAcknowledgementAfterCommit && update.$set?.status === 'paid') {
+      loseCaptureAcknowledgementAfterCommit = false;
+      throw new Error('simulated lost acknowledgement after committed capture update');
+    }
+    if (loseRefundAcknowledgementAfterCommit && update.$set?.status === 'refunded') {
+      loseRefundAcknowledgementAfterCommit = false;
+      throw new Error('simulated lost acknowledgement after committed refund update');
+    }
     return order;
   }
   static async updateOne(filter = {}, update = {}) {
@@ -172,11 +232,18 @@ class FakePurchasedAccessModel {
   }
   static findOne(filter = {}) { return new FakeQuery(accesses.find((item) => String(item.student) === String(filter.student) && String(item.product) === String(filter.product)) ?? null); }
   static async create(data) {
+    entitlementCreateAttempts += 1;
     if (accesses.some((item) => String(item.student) === String(data.student) && String(item.product) === String(data.product))) {
       const error = new Error('Duplicate student product access'); error.code = 11000; throw error;
     }
     const item = { ...data, _id: `access-${accesses.length + 1}` };
     accesses.push(item);
+    if (entitlementCreateGate) {
+      const gate = entitlementCreateGate;
+      entitlementCreateGate = null;
+      gate.markCreated();
+      await gate.result;
+    }
     return item;
   }
   static async findOneAndUpdate(filter = {}, update = {}) {
@@ -187,6 +254,10 @@ class FakePurchasedAccessModel {
     return item;
   }
   static async updateMany(filter = {}, update = {}) {
+    if (failNextEntitlementRevocation && filter.source === 'purchase' && filter.status === 'active') {
+      failNextEntitlementRevocation = false;
+      throw new Error('simulated entitlement-store outage during refund revocation');
+    }
     const matched = accesses.filter((entry) => (!filter.order || String(entry.order) === String(filter.order))
       && (!filter.student || String(entry.student) === String(filter.student))
       && (!filter.product || String(entry.product) === String(filter.product))
@@ -200,8 +271,13 @@ class FakePurchasedAccessModel {
 class FakeRefundModel {
   static find(filter = {}) {
     const orderIds = filter.order?.$in?.map(String);
+    const orderId = filter.order && !filter.order.$in ? String(filter.order) : null;
+    const refundIds = filter.providerRefundId?.$in?.map(String);
     return new FakeQuery(refunds.filter((item) => !filter.providerPaymentId || item.providerPaymentId === filter.providerPaymentId)
       .filter((item) => !orderIds || orderIds.includes(String(item.order)))
+      .filter((item) => !orderId || String(item.order) === orderId)
+      .filter((item) => !refundIds || refundIds.includes(String(item.providerRefundId)))
+      .filter((item) => !filter.status || item.status === filter.status)
       .filter((item) => !filter.reconciliationStatus || item.reconciliationStatus === filter.reconciliationStatus));
   }
   static findOne(filter = {}) { return new FakeQuery(refunds.find((item) => item.providerRefundId === filter.providerRefundId) ?? null); }
@@ -267,6 +343,8 @@ const paymentGateway = {
 const paymentConfig = { keyId: 'rzp_test_public_key', keySecret, webhookSecret, mode: 'test' };
 
 beforeEach(async () => {
+  resetRegistrationTestModels();
+  clearFakeProductAccessRevocations();
   usersByEmail = new Map();
   usersById = new Map();
   orders = new Map();
@@ -277,16 +355,33 @@ beforeEach(async () => {
   providerOrderCounter = 1;
   orderCounter = 1;
   gatewayCreateCount = 0;
+  entitlementCreateGate = null;
+  entitlementCreateAttempts = 0;
+  failNextEntitlementRevocation = false;
+  loseCaptureAcknowledgementAfterCommit = false;
+  loseRefundAcknowledgementAfterCommit = false;
+  academicProducts = [];
+  academicCourses = [];
+  academicSubjects = [];
+  academicSemesters = [];
+  academicPrograms = [];
   server = createApp({
+    ...registrationTestAppOptions(),
     sessionStore: new session.MemoryStore(),
     UserModel: FakeUserModel,
     ProductModel: FakeProductModel,
+    CourseModel: FakeAcademicCourseModel,
+    SubjectModel: FakeAcademicSubjectModel,
+    AcademicSemesterModel: FakeAcademicSemesterModel,
+    AcademicProgramModel: FakeAcademicProgramModel,
     OrderModel: FakeOrderModel,
     PurchasedAccessModel: FakePurchasedAccessModel,
+    ProductAccessRevocationModel: FakeProductAccessRevocationModel,
     WebhookEventModel: FakeWebhookEventModel,
     RefundModel: FakeRefundModel,
     paymentGateway,
     paymentConfig,
+    launchConfig: { registrationEnabled: true, paidPurchasesEnabled: true },
   });
   await new Promise((resolve) => { server = server.listen(0, '127.0.0.1', resolve); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -298,10 +393,14 @@ afterEach(async () => {
 });
 
 async function request(path, { method = 'GET', body, rawBody, cookie, headers = {} } = {}) {
+  return requestAt(baseUrl, path, { method, body, rawBody, cookie, headers });
+}
+
+async function requestAt(url, path, { method = 'GET', body, rawBody, cookie, headers = {} } = {}) {
   const requestHeaders = { ...headers };
   if (body !== undefined || rawBody !== undefined) requestHeaders['Content-Type'] = 'application/json';
   if (cookie) requestHeaders.Cookie = cookie;
-  const response = await fetch(`${baseUrl}${path}`, { method, headers: requestHeaders, body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)) });
+  const response = await fetch(`${url}${path}`, { method, headers: requestHeaders, body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)) });
   let payload;
   try { payload = await response.json(); } catch { payload = null; }
   const setCookie = response.headers.get('set-cookie');
@@ -309,17 +408,17 @@ async function request(path, { method = 'GET', body, rawBody, cookie, headers = 
 }
 
 async function registerAndLogin(email = 'student@example.com') {
-  const registration = await request('/api/auth/register', { method: 'POST', body: { name: 'Nursing Student', email, password: 'entrance-prep-password-55' } });
+  const registration = await request('/api/auth/register', { method: 'POST', body: withVerifiedRegistration({ name: 'Nursing Student', email, password: 'entrance-prep-password-55' }) });
   assert.equal(registration.response.status, 201);
   const login = await request('/api/auth/login', { method: 'POST', body: { email, password: 'entrance-prep-password-55' } });
   assert.equal(login.response.status, 200);
   return login.cookie;
 }
 
-async function checkout(cookie, product = productId, idempotencyKey = 'checkout_request_01') {
+async function checkout(cookie, product = productId, idempotencyKey = 'checkout_request_01', itemOverrides = {}) {
   return request('/api/payments/orders', {
     method: 'POST', cookie,
-    body: { idempotencyKey, items: [{ productId: product, quantity: 1, unitPricePaise: 1 }] },
+    body: { idempotencyKey, items: [{ productId: product, quantity: 1, unitPricePaise: 1, ...itemOverrides }] },
   });
 }
 
@@ -327,12 +426,133 @@ function checkoutSignature(orderId, paymentId) {
   return createHmac('sha256', keySecret).update(`${orderId}|${paymentId}`).digest('hex');
 }
 
+function addAcademicCourseFixture({ productStatus = 'published', courseStatus = 'published', subjectStatus = 'published', semesterStatus = 'published', programStatus = 'published', courseSemesterId = academicSemesterId, subjectSemesterId = academicSemesterId, courseProductId = academicCourseProductId, productSubjectId = '', missing = '', resourceType = 'video-course', linkedCourseId = '' } = {}) {
+  const product = {
+    _id: academicCourseProductId,
+    title: 'Academic semester course',
+    resourceType,
+    publicationStatus: productStatus,
+    pricePaise: 25000,
+    discountPaise: 5000,
+    currentPricePaise: 20000,
+    bundleItems: [],
+    exam: null,
+    academicSemester: academicSemesterId,
+    ...(linkedCourseId ? { course: linkedCourseId } : {}),
+    subject: productSubjectId || null,
+  };
+  const course = {
+    _id: academicCourseId,
+    product: courseProductId,
+    exam: null,
+    academicSemester: courseSemesterId,
+    courseType: 'video-course',
+    publicationStatus: courseStatus,
+    subjects: [academicSubjectId],
+  };
+  academicProducts.push(product);
+  if (missing !== 'course') academicCourses.push(course);
+  if (missing !== 'subject') academicSubjects.push({ _id: academicSubjectId, academicSemester: subjectSemesterId, exam: null, publicationStatus: subjectStatus });
+  if (missing !== 'semester') academicSemesters.push({ _id: academicSemesterId, academicProgram: academicProgramId, publicationStatus: semesterStatus });
+  if (missing !== 'program') academicPrograms.push({ _id: academicProgramId, publicationStatus: programStatus });
+  return product;
+}
+
+async function checkoutAcademicCourse(options = {}, idempotencyKey = 'academic_checkout_01', itemOverrides = {}) {
+  const product = addAcademicCourseFixture(options);
+  const cookie = await registerAndLogin('academic-course-student@example.com');
+  return checkout(cookie, product._id, idempotencyKey, itemOverrides);
+}
+
+test('paid-purchase gate blocks new checkout without blocking launch status or payment verification, reconciliation, and webhooks', async () => {
+  const gatedApp = createApp({
+    ...registrationTestAppOptions(),
+    sessionStore: new session.MemoryStore(),
+    UserModel: FakeUserModel,
+    ProductModel: FakeProductModel,
+    OrderModel: FakeOrderModel,
+    PurchasedAccessModel: FakePurchasedAccessModel,
+    ProductAccessRevocationModel: FakeProductAccessRevocationModel,
+    WebhookEventModel: FakeWebhookEventModel,
+    RefundModel: FakeRefundModel,
+    paymentGateway,
+    paymentConfig,
+    launchConfig: { registrationEnabled: true, paidPurchasesEnabled: false },
+  });
+  const gatedServer = await new Promise((resolve, reject) => {
+    const instance = gatedApp.listen(0, '127.0.0.1', () => resolve(instance));
+    instance.once('error', reject);
+  });
+  const gatedUrl = `http://127.0.0.1:${gatedServer.address().port}`;
+  try {
+    const status = await requestAt(gatedUrl, '/api/launch/status');
+    assert.deepEqual(status.body, { registrationEnabled: true, paidPurchasesEnabled: false });
+    assert.equal(status.response.headers.get('cache-control'), 'no-store');
+
+    const registration = await requestAt(gatedUrl, '/api/auth/register', {
+      method: 'POST',
+      body: withVerifiedRegistration({ name: 'Gate Test Student', email: 'gate-test@example.com', password: 'gate-test-student-password-42' }),
+    });
+    assert.equal(registration.response.status, 201);
+    const login = await requestAt(gatedUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'gate-test@example.com', password: 'gate-test-student-password-42' },
+    });
+    assert.equal(login.response.status, 200);
+
+    const checkoutResponse = await requestAt(gatedUrl, '/api/payments/orders', {
+      method: 'POST',
+      cookie: login.cookie,
+      body: { idempotencyKey: 'closed_gate_checkout', items: [{ productId, quantity: 1 }] },
+    });
+    assert.equal(checkoutResponse.response.status, 503);
+    assert.deepEqual(checkoutResponse.body, {
+      code: 'PUBLIC_LAUNCH_GATE_CLOSED',
+      message: 'Paid purchases are temporarily unavailable.',
+    });
+    assert.equal(orders.size, 0);
+    assert.equal(gatewayCreateCount, 0);
+
+    const verify = await requestAt(gatedUrl, '/api/payments/orders/507f1f77bcf86cd799439299/verify', {
+      method: 'POST', cookie: login.cookie, body: {},
+    });
+    assert.notEqual(verify.response.status, 503, 'payment verification is not blocked by the new-purchase gate');
+    assert.notEqual(verify.body?.code, 'PUBLIC_LAUNCH_GATE_CLOSED');
+
+    const reconcile = await requestAt(gatedUrl, '/api/payments/orders/507f1f77bcf86cd799439299/reconcile', {
+      method: 'POST', cookie: login.cookie, body: {},
+    });
+    assert.notEqual(reconcile.response.status, 503, 'payment reconciliation is not blocked by the new-purchase gate');
+    assert.notEqual(reconcile.body?.code, 'PUBLIC_LAUNCH_GATE_CLOSED');
+
+    const invalidWebhook = await requestAt(gatedUrl, '/api/payments/webhook', {
+      method: 'POST', rawBody: '{}', headers: { 'X-Razorpay-Signature': '0'.repeat(64) },
+    });
+    assert.notEqual(invalidWebhook.response.status, 503, 'webhook verification remains available independently of checkout');
+    assert.notEqual(invalidWebhook.body?.code, 'PUBLIC_LAUNCH_GATE_CLOSED');
+  } finally {
+    await new Promise((resolve, reject) => gatedServer.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 function webhookSignature(rawBody) {
   return createHmac('sha256', webhookSecret).update(rawBody).digest('hex');
 }
 
 async function sendWebhook(event, entity, eventId, signatureOverride) {
   const rawBody = JSON.stringify({ event, payload: { refund: { entity } } });
+  return request('/api/payments/webhook', {
+    method: 'POST',
+    rawBody,
+    headers: {
+      'X-Razorpay-Signature': signatureOverride ?? webhookSignature(rawBody),
+      'X-Razorpay-Event-Id': eventId,
+    },
+  });
+}
+
+async function sendCaptureWebhook(entity, eventId, signatureOverride) {
+  const rawBody = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity } } });
   return request('/api/payments/webhook', {
     method: 'POST',
     rawBody,
@@ -424,6 +644,322 @@ test('concurrent tabs with different idempotency keys share one atomic resource 
   assert.equal(resumed.response.status, 200);
   assert.equal(resumed.body.checkout.providerOrderId, [...orders.values()][0].providerOrderId);
   assert.equal(orders.size, 1);
+  assert.equal(gatewayCreateCount, 1);
+});
+
+for (const [label, options] of [
+  ['unpublished course', { courseStatus: 'draft' }],
+  ['unpublished subject', { subjectStatus: 'draft' }],
+  ['unpublished semester', { semesterStatus: 'draft' }],
+  ['unpublished programme', { programStatus: 'draft' }],
+]) {
+  test(`academic direct product-ID checkout rejects an ${label}`, async () => {
+    const result = await checkoutAcademicCourse(options);
+    assert.equal(result.response.status, 409);
+    assert.match(result.body.message, /unavailable for purchase/u);
+    assert.equal(gatewayCreateCount, 0);
+    assert.equal(orders.size, 0);
+  });
+}
+
+test('academic checkout rejects an unpublished product even when the client claims it is published', async () => {
+  const result = await checkoutAcademicCourse({ productStatus: 'draft' }, 'academic_unpublished_product', {
+    publicationStatus: 'published',
+    academicSemester: academicSemesterId,
+  });
+  assert.equal(result.response.status, 409);
+  assert.equal(gatewayCreateCount, 0);
+  assert.equal(orders.size, 0);
+});
+
+for (const missing of ['course', 'subject', 'semester', 'program']) {
+  test(`academic direct product-ID checkout rejects a missing ${missing} record`, async () => {
+    const result = await checkoutAcademicCourse({ missing });
+    assert.equal(result.response.status, 409);
+    assert.equal(gatewayCreateCount, 0);
+    assert.equal(orders.size, 0);
+  });
+}
+
+for (const [label, options] of [
+  ['course-semester mismatch', { courseSemesterId: '507f1f77bcf86cd799439256' }],
+  ['subject-semester mismatch', { subjectSemesterId: '507f1f77bcf86cd799439256' }],
+  ['product-to-course mismatch', { courseProductId: '507f1f77bcf86cd799439256' }],
+  ['product-subject mismatch', { productSubjectId: '507f1f77bcf86cd799439256' }],
+]) {
+  test(`academic direct product-ID checkout rejects a ${label}`, async () => {
+    const result = await checkoutAcademicCourse(options);
+    assert.equal(result.response.status, 409);
+    assert.equal(gatewayCreateCount, 0);
+    assert.equal(orders.size, 0);
+  });
+}
+
+test('eligible published academic product uses the existing server-priced checkout path', async () => {
+  const result = await checkoutAcademicCourse();
+  assert.equal(result.response.status, 201);
+  assert.equal(result.body.checkout.amount, 20000);
+  assert.equal(gatewayCreateCount, 1);
+  assert.equal(orders.size, 1);
+});
+
+test('published Exam-based course product keeps the existing checkout behavior', async () => {
+  const examCourseProduct = {
+    _id: '507f1f77bcf86cd799439261',
+    title: 'Configured Exam course',
+    resourceType: 'video-course',
+    publicationStatus: 'published',
+    pricePaise: 30000,
+    discountPaise: 0,
+    currentPricePaise: 30000,
+    bundleItems: [],
+    exam: examId,
+    academicSemester: null,
+  };
+  academicProducts.push(examCourseProduct);
+  academicCourses.push({
+    _id: '507f1f77bcf86cd799439262',
+    product: examCourseProduct._id,
+    exam: examId,
+    academicSemester: null,
+    courseType: 'video-course',
+    publicationStatus: 'published',
+    subjects: [subjectId],
+  });
+  const cookie = await registerAndLogin('exam-course-student@example.com');
+  const result = await checkout(cookie, examCourseProduct._id, 'exam_course_checkout');
+  assert.equal(result.response.status, 201);
+  assert.equal(result.body.checkout.amount, 30000);
+  assert.equal(gatewayCreateCount, 1);
+});
+
+test('academic study resource resolves its direct course relationship and checks the same published hierarchy', async () => {
+  const result = await checkoutAcademicCourse({ resourceType: 'notes', linkedCourseId: academicCourseId });
+  assert.equal(result.response.status, 201);
+  assert.equal(result.body.checkout.amount, 20000);
+  assert.equal(gatewayCreateCount, 1);
+});
+
+test('academic-semester product without a required published course link is unavailable', async () => {
+  const result = await checkoutAcademicCourse({ resourceType: 'notes' }, 'academic_resource_without_course');
+  assert.equal(result.response.status, 409);
+  assert.equal(gatewayCreateCount, 0);
+  assert.equal(orders.size, 0);
+});
+
+test('a pending academic checkout is not resumed after its subject is unpublished', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-resume-student@example.com');
+  const first = await checkout(cookie, product._id, 'academic_resume_checkout');
+  assert.equal(first.response.status, 201);
+  assert.equal(gatewayCreateCount, 1);
+
+  const order = [...orders.values()][0];
+  order.paymentFailureReason = 'Keep the existing order state unchanged.';
+  const before = {
+    status: order.status,
+    reservationStatus: order.reservationStatus,
+    reservationExpiresAt: order.reservationExpiresAt,
+    reservationProductIds: [...order.reservationProductIds],
+    providerOrderId: order.providerOrderId,
+    providerOrderStatus: order.providerOrderStatus,
+    paymentFailureReason: order.paymentFailureReason,
+  };
+  academicSubjects[0].publicationStatus = 'draft';
+  const resumed = await checkout(cookie, product._id, 'academic_resume_checkout');
+  assert.equal(resumed.response.status, 409);
+  assert.equal(gatewayCreateCount, 1, 'a hidden academic course must not be returned as a payable provider order');
+  assert.deepEqual({
+    status: order.status,
+    reservationStatus: order.reservationStatus,
+    reservationExpiresAt: order.reservationExpiresAt,
+    reservationProductIds: order.reservationProductIds,
+    providerOrderId: order.providerOrderId,
+    providerOrderStatus: order.providerOrderStatus,
+    paymentFailureReason: order.paymentFailureReason,
+  }, before);
+});
+
+test('an ineligible expired providerless academic order is not changed by checkout cleanup', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-expired-unpublished@example.com');
+  const first = await checkout(cookie, product._id, 'academic_expired_unpublished_checkout');
+  assert.equal(first.response.status, 201);
+
+  const order = [...orders.values()][0];
+  order.reservationStatus = 'active';
+  order.reservationExpiresAt = new Date(Date.now() - 60_000);
+  order.providerOrderId = '';
+  order.providerOrderStatus = 'not-created';
+  order.paymentFailureReason = 'Preserve the expired order state.';
+  const before = {
+    status: order.status,
+    reservationStatus: order.reservationStatus,
+    reservationExpiresAt: order.reservationExpiresAt,
+    reservationProductIds: [...order.reservationProductIds],
+    providerOrderId: order.providerOrderId,
+    providerOrderStatus: order.providerOrderStatus,
+    paymentFailureReason: order.paymentFailureReason,
+  };
+  const providerOrderCountBefore = gatewayCreateCount;
+  academicSubjects[0].publicationStatus = 'draft';
+
+  const retry = await checkout(cookie, product._id, 'academic_expired_unpublished_checkout');
+
+  assert.equal(retry.response.status, 409);
+  assert.deepEqual({
+    status: order.status,
+    reservationStatus: order.reservationStatus,
+    reservationExpiresAt: order.reservationExpiresAt,
+    reservationProductIds: order.reservationProductIds,
+    providerOrderId: order.providerOrderId,
+    providerOrderStatus: order.providerOrderStatus,
+    paymentFailureReason: order.paymentFailureReason,
+  }, before);
+  assert.equal(gatewayCreateCount, providerOrderCountBefore);
+});
+
+for (const [label, invalidateHierarchy] of [
+  ['subject unpublished', () => { academicSubjects[0].publicationStatus = 'draft'; }],
+  ['semester unpublished', () => { academicSemesters[0].publicationStatus = 'draft'; }],
+  ['programme unpublished', () => { academicPrograms[0].publicationStatus = 'draft'; }],
+  ['course unpublished', () => { academicCourses[0].publicationStatus = 'draft'; }],
+  ['required subject missing', () => { academicSubjects.splice(0, academicSubjects.length); }],
+  ['subject mapped to a different semester', () => { academicSubjects[0].academicSemester = '507f1f77bcf86cd799439256'; }],
+]) {
+  test(`ineligible released academic reservation is unchanged when checkout resumes after ${label}`, async () => {
+    const product = addAcademicCourseFixture();
+    const cookie = await registerAndLogin(`academic-released-${label.replaceAll(' ', '-')}@example.com`);
+    const created = await checkout(cookie, product._id, 'academic_released_resume_checkout');
+    assert.equal(created.response.status, 201);
+    const order = [...orders.values()][0];
+    order.status = 'cancelled';
+    order.reservationStatus = 'released';
+    order.reservationExpiresAt = new Date('2020-01-01T00:00:00.000Z');
+    order.providerOrderId = '';
+    order.providerOrderStatus = 'error';
+    order.paymentFailureReason = 'Preserve the existing failure state.';
+    const before = {
+      status: order.status,
+      reservationStatus: order.reservationStatus,
+      reservationExpiresAt: order.reservationExpiresAt,
+      reservationProductIds: [...order.reservationProductIds],
+      items: order.items.map(({ product: itemProduct, quantity }) => ({ product: itemProduct, quantity })),
+      providerOrderId: order.providerOrderId,
+      providerOrderStatus: order.providerOrderStatus,
+      paymentFailureReason: order.paymentFailureReason,
+    };
+    const providerOrderCountBefore = gatewayCreateCount;
+    invalidateHierarchy();
+
+    const resumed = await checkout(cookie, product._id, 'academic_released_resume_checkout');
+
+    assert.equal(resumed.response.status, 409);
+    assert.deepEqual({
+      status: order.status,
+      reservationStatus: order.reservationStatus,
+      reservationExpiresAt: order.reservationExpiresAt,
+      reservationProductIds: order.reservationProductIds,
+      items: order.items.map(({ product: itemProduct, quantity }) => ({ product: itemProduct, quantity })),
+      providerOrderId: order.providerOrderId,
+      providerOrderStatus: order.providerOrderStatus,
+      paymentFailureReason: order.paymentFailureReason,
+    }, before);
+    assert.equal(gatewayCreateCount, providerOrderCountBefore);
+  });
+}
+
+test('eligible released academic reservation resumes without duplicating a ready provider order', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-released-eligible@example.com');
+  const created = await checkout(cookie, product._id, 'academic_released_eligible_checkout');
+  const order = [...orders.values()][0];
+  order.status = 'cancelled';
+  order.reservationStatus = 'released';
+  order.reservationExpiresAt = new Date('2020-01-01T00:00:00.000Z');
+  order.providerOrderId = '';
+  order.providerOrderStatus = 'error';
+
+  const resumed = await checkout(cookie, product._id, 'academic_released_eligible_checkout');
+  assert.equal(resumed.response.status, 200);
+  assert.equal(order.status, 'pending');
+  assert.equal(order.reservationStatus, 'active');
+  assert.equal(order.reservationExpiresAt, null, 'a prepared provider order is no longer protected by the short setup expiry');
+  assert.equal(order.providerOrderStatus, 'ready');
+  assert.equal(gatewayCreateCount, 2, 'one prior provider order and one replacement after the released reservation is reopened');
+  assert.notEqual(resumed.body.checkout.providerOrderId, created.body.checkout.providerOrderId);
+});
+
+test('captured academic payment remains recorded but does not grant access after its subject is unpublished', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-paid-after-unpublish@example.com');
+  const created = await checkout(cookie, product._id, 'academic_paid_then_unpublished_checkout');
+  const paymentId = 'pay_test_academic_unpublished_1';
+  payments.set(paymentId, {
+    id: paymentId,
+    order_id: created.body.checkout.providerOrderId,
+    amount: created.body.order.amountPaise,
+    currency: 'INR',
+    status: 'captured',
+    captured: true,
+  });
+  academicSubjects[0].publicationStatus = 'draft';
+
+  const result = await request(`/api/payments/orders/${created.body.order.id}/verify`, {
+    method: 'POST',
+    cookie,
+    body: {
+      razorpay_order_id: created.body.checkout.providerOrderId,
+      razorpay_payment_id: paymentId,
+      razorpay_signature: checkoutSignature(created.body.checkout.providerOrderId, paymentId),
+    },
+  });
+
+  assert.equal(result.response.status, 409);
+  const order = orders.get(created.body.order.id);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.providerPaymentId, paymentId);
+  assert.ok(order.paymentVerifiedAt instanceof Date);
+  assert.equal(order.accessGrantedAt, null);
+  assert.equal(accesses.length, 0, 'a paid but ineligible academic course receives no new entitlement');
+});
+
+test('captured academic webhook is retryable and grants no access while its programme is unpublished', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('academic-webhook-after-unpublish@example.com');
+  const created = await checkout(cookie, product._id, 'academic_webhook_unpublished_checkout');
+  const order = orders.get(created.body.order.id);
+  const paymentId = 'pay_test_academic_webhook_unpublished_1';
+  academicPrograms[0].publicationStatus = 'draft';
+
+  const webhook = await sendCaptureWebhook({
+    id: paymentId,
+    order_id: created.body.checkout.providerOrderId,
+    amount: order.amountPaise,
+    currency: order.currency,
+    status: 'captured',
+    captured: true,
+  }, 'evt_test_academic_webhook_unpublished_1');
+
+  assert.equal(webhook.response.status, 409);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.providerPaymentId, paymentId);
+  assert.ok(order.paymentVerifiedAt instanceof Date);
+  assert.equal(order.accessGrantedAt, null);
+  assert.equal(accesses.length, 0);
+  assert.equal(webhookEvents.get('evt_test_academic_webhook_unpublished_1').status, 'received', 'failed eligibility leaves the signed event retryable');
+});
+
+test('a pending checkout is not resumed after a required product record is removed', async () => {
+  const product = addAcademicCourseFixture();
+  const cookie = await registerAndLogin('missing-academic-product@example.com');
+  const first = await checkout(cookie, product._id, 'missing_academic_product_checkout');
+  assert.equal(first.response.status, 201);
+  assert.equal(gatewayCreateCount, 1);
+
+  academicProducts.splice(0, academicProducts.length);
+  const resumed = await checkout(cookie, product._id, 'missing_academic_product_checkout');
+  assert.equal(resumed.response.status, 409);
   assert.equal(gatewayCreateCount, 1);
 });
 
@@ -557,6 +1093,151 @@ test('failed payments remain unentitled and a delayed captured webhook is idempo
   assert.equal(orders.get(created.body.order.id).status, 'paid', 'conflicting event reuse cannot downgrade a paid order');
 });
 
+test('concurrent capture webhooks with distinct and duplicate event IDs create one entitlement', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie, productId, 'concurrent-capture-webhook');
+  const payment = {
+    id: 'pay_test_capture_concurrent',
+    order_id: created.body.checkout.providerOrderId,
+    amount: created.body.order.amountPaise,
+    currency: 'INR',
+    status: 'captured',
+    captured: true,
+  };
+  payments.set(payment.id, payment);
+
+  const distinct = await Promise.all([
+    sendCaptureWebhook(payment, 'evt_capture_concurrent_a'),
+    sendCaptureWebhook(payment, 'evt_capture_concurrent_b'),
+  ]);
+  assert.ok(distinct.every((result) => result.response.status === 200));
+  const duplicateEvent = await Promise.all([
+    sendCaptureWebhook(payment, 'evt_capture_concurrent_duplicate'),
+    sendCaptureWebhook(payment, 'evt_capture_concurrent_duplicate'),
+  ]);
+  assert.ok(duplicateEvent.every((result) => result.response.status === 200));
+
+  const order = orders.get(created.body.order.id);
+  assert.equal(order.status, 'paid');
+  assert.equal(order.providerPaymentId, payment.id);
+  assert.equal(order.paymentVerifiedAt instanceof Date, true);
+  assert.equal(accesses.length, 1, 'the unique student/product entitlement is granted once');
+  assert.equal(accesses[0].status, 'active');
+  assert.equal(entitlementCreateAttempts, 1, 'the fake database serializes the unique insert operation');
+  assert.equal([...webhookEvents.values()].filter((event) => event.status === 'processed').length, 3);
+});
+
+test('capture committed with a lost database acknowledgement is safely reconciled on retry', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie, productId, 'capture-lost-ack');
+  const payment = {
+    id: 'pay_test_capture_lost_ack',
+    order_id: created.body.checkout.providerOrderId,
+    amount: created.body.order.amountPaise,
+    currency: 'INR',
+    status: 'captured',
+    captured: true,
+  };
+  payments.set(payment.id, payment);
+  loseCaptureAcknowledgementAfterCommit = true;
+
+  const first = await sendCaptureWebhook(payment, 'evt_capture_lost_ack');
+  assert.equal(first.response.status, 500, 'the simulated post-commit acknowledgement loss is not treated as success');
+  assert.equal(orders.get(created.body.order.id).status, 'paid', 'the database mutation committed before the simulated error');
+  assert.equal(accesses.length, 0, 'the uncertain request does not continue to entitlement grants');
+
+  const retry = await sendCaptureWebhook(payment, 'evt_capture_lost_ack');
+  assert.equal(retry.response.status, 200);
+  assert.equal(orders.get(created.body.order.id).status, 'paid');
+  assert.equal(accesses.length, 1);
+  assert.equal(accesses[0].status, 'active');
+  assert.equal(entitlementCreateAttempts, 1);
+});
+
+test('full refund committed with a lost acknowledgement is not double-counted on retry', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie, productId, 'refund-lost-ack');
+  const { paymentId } = await captureOrder(cookie, created, 'pay_test_refund_lost_ack');
+  loseRefundAcknowledgementAfterCommit = true;
+  const refundEntity = {
+    id: 'rfnd_test_refund_lost_ack',
+    payment_id: paymentId,
+    amount: created.body.order.amountPaise,
+    currency: 'INR',
+    status: 'processed',
+  };
+
+  const first = await sendWebhook('refund.processed', refundEntity, 'evt_refund_lost_ack');
+  assert.equal(first.response.status, 500, 'the request reports the uncertain post-commit outcome');
+  assert.equal(orders.get(created.body.order.id).status, 'refunded');
+  assert.equal(orders.get(created.body.order.id).totalRefundedPaise, created.body.order.amountPaise);
+
+  const retry = await sendWebhook('refund.processed', refundEntity, 'evt_refund_lost_ack');
+  assert.equal(retry.response.status, 200);
+  assert.equal(orders.get(created.body.order.id).totalRefundedPaise, created.body.order.amountPaise);
+  assert.deepEqual(orders.get(created.body.order.id).appliedRefundIds, [refundEntity.id]);
+  assert.equal(refunds.length, 1);
+  assert.equal(accesses.length, 1);
+  assert.equal(accesses[0].status, 'revoked');
+  assert.equal(entitlementCreateAttempts, 1, 'retry does not repeat entitlement creation');
+});
+
+test('a full refund racing capture and entitlement creation leaves no active access', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie, productId, 'capture-refund-race');
+  const paymentId = 'pay_test_capture_refund_race';
+  const capturedPayment = {
+    id: paymentId,
+    order_id: created.body.checkout.providerOrderId,
+    amount: created.body.order.amountPaise,
+    currency: 'INR',
+    status: 'captured',
+    captured: true,
+  };
+  payments.set(paymentId, capturedPayment);
+
+  let signalEntitlementCreated;
+  let releaseEntitlement;
+  const entitlementCreated = new Promise((resolve) => { signalEntitlementCreated = resolve; });
+  const entitlementGate = new Promise((resolve) => { releaseEntitlement = resolve; });
+  entitlementCreateGate = { markCreated: signalEntitlementCreated, result: entitlementGate };
+
+  const captureRawBody = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: capturedPayment } } });
+  const captureRequest = request('/api/payments/webhook', {
+    method: 'POST',
+    rawBody: captureRawBody,
+    headers: { 'X-Razorpay-Signature': webhookSignature(captureRawBody), 'X-Razorpay-Event-Id': 'evt_capture_refund_race' },
+  });
+  await entitlementCreated;
+  assert.equal(accesses[0].status, 'active', 'the test holds capture after a provisional entitlement insert');
+
+  const refund = await sendWebhook('refund.processed', {
+    id: 'rfnd_test_capture_refund_race',
+    payment_id: paymentId,
+    amount: created.body.order.amountPaise,
+    currency: 'INR',
+    status: 'processed',
+  }, 'evt_refund_during_entitlement_grant');
+  assert.equal(refund.response.status, 200);
+  assert.equal(orders.get(created.body.order.id).status, 'refunded');
+  assert.equal(accesses[0].status, 'revoked');
+
+  releaseEntitlement();
+  const capture = await captureRequest;
+  assert.equal(capture.response.status, 200);
+  assert.equal(orders.get(created.body.order.id).status, 'refunded');
+  assert.equal(accesses[0].status, 'revoked', 'capture reconciliation rechecks the order and cannot restore access');
+  assert.equal(accesses.length, 1, 'concurrent capture does not create a duplicate entitlement');
+
+  const replay = await request('/api/payments/webhook', {
+    method: 'POST',
+    rawBody: captureRawBody,
+    headers: { 'X-Razorpay-Signature': webhookSignature(captureRawBody), 'X-Razorpay-Event-Id': 'evt_capture_refund_race_replay' },
+  });
+  assert.equal(replay.response.status, 200);
+  assert.equal(accesses[0].status, 'revoked');
+});
+
 test('orders and purchase verification are isolated to the authenticated student', async () => {
   const firstCookie = await registerAndLogin('first@example.com');
   const created = await checkout(firstCookie);
@@ -612,10 +1293,56 @@ test('a verified full refund revokes the purchase entitlement and blocks PDF dow
   assert.equal(download.response.status, 403);
 });
 
+test('full refund remains fail-closed when revocation fails, then webhook retry and reconciliation repair it idempotently', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie);
+  const { paymentId } = await captureOrder(cookie, created);
+  const originalAccess = accesses[0];
+  const otherProduct = '507f1f77bcf86cd799439299';
+  const otherOrderId = '507f1f77bcf86cd799439298';
+  const studentId = usersByEmail.get('student@example.com')._id;
+  orders.set(otherOrderId, {
+    _id: otherOrderId,
+    student: studentId,
+    status: 'paid',
+    paymentVerifiedAt: new Date(),
+    entitledProductIds: [otherProduct],
+    items: [{ product: otherProduct }],
+  });
+  accesses.push({ student: studentId, product: otherProduct, order: otherOrderId, source: 'purchase', status: 'active' });
+
+  failNextEntitlementRevocation = true;
+  const refundEntity = {
+    id: 'rfnd_test_revoke_outage_1', payment_id: paymentId,
+    amount: created.body.order.amountPaise, currency: 'INR', status: 'processed',
+  };
+  const failedDelivery = await sendWebhook('refund.processed', refundEntity, 'evt_test_revoke_outage_1');
+  assert.equal(failedDelivery.response.status, 500, 'webhook does not claim completion when entitlement repair fails');
+  assert.equal(orders.get(created.body.order.id).status, 'refunded', 'the authoritative order state records the full refund first');
+  assert.equal(originalAccess.status, 'active', 'the test models a crash/outage after refund commit and before revocation');
+
+  const repairedByWebhook = await sendWebhook('refund.processed', refundEntity, 'evt_test_revoke_outage_retry');
+  assert.equal(repairedByWebhook.response.status, 200);
+  assert.equal(originalAccess.status, 'revoked');
+  assert.equal(orders.get(created.body.order.id).totalRefundedPaise, created.body.order.amountPaise);
+  assert.deepEqual(orders.get(created.body.order.id).appliedRefundIds, [refundEntity.id]);
+  assert.equal(refunds[0].reconciliationStatus, 'verified');
+  assert.equal(accesses[1].status, 'active', 'repair is scoped to the refunded order and preserves another valid entitlement');
+
+  originalAccess.status = 'active';
+  originalAccess.revokedAt = null;
+  const repairedByReconciliation = await request(`/api/payments/orders/${created.body.order.id}/reconcile`, { method: 'POST', cookie, body: {} });
+  assert.equal(repairedByReconciliation.response.status, 200);
+  assert.equal(originalAccess.status, 'revoked', 'owner reconciliation repairs an incomplete revocation even when the order is already refunded');
+  assert.equal(accesses[1].status, 'active');
+});
+
 test('partial refunds accumulate, retain access pending review, and revoke only when total reaches capture', async () => {
   const cookie = await registerAndLogin();
   const created = await checkout(cookie);
   const { paymentId } = await captureOrder(cookie, created);
+  // Model the short captured-but-not-yet-settled reservation window.
+  orders.get(created.body.order.id).reservationStatus = 'active';
 
   const first = await sendWebhook('refund.processed', {
     id: 'rfnd_test_partial_refund_1', payment_id: paymentId, amount: 5000, currency: 'INR', status: 'processed',
@@ -625,6 +1352,7 @@ test('partial refunds accumulate, retain access pending review, and revoke only 
   assert.equal(order.status, 'partially_refunded');
   assert.equal(order.totalRefundedPaise, 5000);
   assert.equal(order.refundReviewStatus, 'pending');
+  assert.equal(order.reservationStatus, 'active', 'a partial refund keeps the active reservation intact');
   assert.equal(accesses[0].status, 'active', 'partial refund does not automatically revoke access');
 
   const second = await sendWebhook('refund.processed', {
@@ -635,7 +1363,57 @@ test('partial refunds accumulate, retain access pending review, and revoke only 
   assert.equal(order.status, 'refunded');
   assert.equal(order.totalRefundedPaise, 20900);
   assert.equal(order.refundReviewStatus, 'not-required');
+  assert.equal(order.reservationStatus, 'released', 'a full refund releases the active reservation');
   assert.equal(accesses[0].status, 'revoked');
+});
+
+test('capture retry cannot restore a product with a durable product-level access revocation', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie);
+  const { paymentId } = await captureOrder(cookie, created);
+  const partial = await sendWebhook('refund.processed', {
+    id: 'rfnd_test_product_revoke_1', payment_id: paymentId, amount: 1000, currency: 'INR', status: 'processed',
+  }, 'evt_test_product_revoke_1');
+  assert.equal(partial.response.status, 200);
+  const order = orders.get(created.body.order.id);
+  const access = accesses.find((entry) => entry.order === order._id);
+  order.refundReviewStatus = 'product-specific';
+  const actorId = '507f1f77bcf86cd799439088';
+  await FakeProductAccessRevocationModel.updateOne(
+    { order: order._id, product: access.product },
+    { $setOnInsert: {
+      order: order._id,
+      student: order.student,
+      product: access.product,
+      actor: actorId,
+      source: 'admin-partial-refund-review',
+      reason: 'product-access-revoked',
+      refund: null,
+      recordedAt: new Date(),
+    } },
+    { upsert: true },
+  );
+  access.status = 'active';
+  access.revokedAt = null;
+  order.accessGrantedAt = null;
+
+  const retry = await sendCaptureWebhook({
+    id: paymentId,
+    order_id: order.providerOrderId,
+    amount: order.amountPaise,
+    currency: order.currency,
+    status: 'captured',
+    captured: true,
+  }, 'evt_test_capture_after_product_revoke');
+  assert.equal(retry.response.status, 200);
+  assert.equal(access.status, 'revoked', 'capture reconciliation repairs stale entitlement without regranting it');
+  assert.equal(await isVerifiedPurchasedAccess({
+    access,
+    OrderModel: FakeOrderModel,
+    ProductAccessRevocationModel: FakeProductAccessRevocationModel,
+    studentId: order.student,
+    productId: access.product,
+  }), false);
 });
 
 test('refund webhook processing is idempotent for duplicate event delivery and distinct event IDs for one refund', async () => {
@@ -671,6 +1449,7 @@ test('refunds arriving before payment capture wait for capture and then reconcil
   }, 'evt_test_refund_before_capture_1');
   assert.equal(early.response.status, 200);
   assert.equal(orders.get(created.body.order.id).status, 'pending');
+  assert.equal(orders.get(created.body.order.id).reservationStatus, 'active', 'an unresolved refund does not release a pending reservation');
   assert.equal(refunds[0].reconciliationStatus, 'awaiting-capture');
   assert.equal(accesses.length, 0, 'refund events never grant entitlements');
 
@@ -682,7 +1461,22 @@ test('refunds arriving before payment capture wait for capture and then reconcil
   });
   assert.equal(captureWebhook.response.status, 200);
   assert.equal(orders.get(created.body.order.id).status, 'refunded');
+  assert.equal(orders.get(created.body.order.id).reservationStatus, 'released', 'full refund reconciliation atomically releases the captured order reservation');
   assert.equal(accesses.length, 0, 'a full refund reconciled before capture prevents access grant');
+
+  // Simulate a legacy/partially repaired refunded order so replay also proves
+  // the idempotent repair path releases a still-active reservation.
+  orders.get(created.body.order.id).reservationStatus = 'active';
+  const duplicateRefund = await sendWebhook('refund.processed', {
+    id: 'rfnd_test_before_capture_1', payment_id: paymentId, amount: 20900, currency: 'INR', status: 'processed',
+  }, 'evt_test_refund_after_capture_replay');
+  assert.equal(duplicateRefund.response.status, 200);
+  assert.equal(orders.get(created.body.order.id).reservationStatus, 'released', 'refund replay does not reacquire the old reservation');
+  assert.equal(orders.get(created.body.order.id).totalRefundedPaise, 20900);
+
+  const nextCheckout = await checkout(cookie, productId, 'checkout_after_full_refund');
+  assert.equal(nextCheckout.response.status, 201, 'a new order can reserve the product after the full refund');
+  assert.equal(orders.get(nextCheckout.body.order.id).reservationStatus, 'active');
 });
 
 test('invalid refund signatures, mismatched payment references and amounts are rejected', async () => {
@@ -719,11 +1513,13 @@ test('failed refunds do not revoke access or increase the verified refunded tota
   const cookie = await registerAndLogin();
   const created = await checkout(cookie);
   const { paymentId } = await captureOrder(cookie, created);
+  orders.get(created.body.order.id).reservationStatus = 'active';
   const pending = await sendWebhook('refund.created', {
     id: 'rfnd_test_failed_1', payment_id: paymentId, amount: 20900, currency: 'INR', status: 'pending',
   }, 'evt_test_pending_refund_1');
   assert.equal(pending.response.status, 200);
   assert.equal(orders.get(created.body.order.id).status, 'paid');
+  assert.equal(orders.get(created.body.order.id).reservationStatus, 'active', 'a pending refund does not release the active reservation');
   assert.equal(accesses[0].status, 'active');
 
   const result = await sendWebhook('refund.failed', {
@@ -731,6 +1527,7 @@ test('failed refunds do not revoke access or increase the verified refunded tota
   }, 'evt_test_failed_refund_1');
   assert.equal(result.response.status, 200);
   assert.equal(orders.get(created.body.order.id).status, 'paid');
+  assert.equal(orders.get(created.body.order.id).reservationStatus, 'active', 'a failed refund does not release the active reservation');
   assert.equal(orders.get(created.body.order.id).totalRefundedPaise, 0);
   assert.equal(refunds[0].reconciliationStatus, 'verified');
   assert.equal(accesses[0].status, 'active');
@@ -752,6 +1549,32 @@ test('cumulative refund attempts cannot exceed the captured amount', async () =>
   assert.equal(refunds.find((item) => item.providerRefundId === 'rfnd_test_cap_2').reconciliationStatus, 'rejected');
   assert.ok(orders.get(created.body.order.id).totalRefundedPaise <= orders.get(created.body.order.id).amountPaise);
   assert.equal(accesses[0].status, 'active');
+});
+
+test('a rejected excessive refund cannot erase a legacy order-wide access-revocation decision', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie);
+  const { paymentId } = await captureOrder(cookie, created);
+  await sendWebhook('refund.processed', {
+    id: 'rfnd_test_legacy_revoke_partial', payment_id: paymentId, amount: 1000, currency: 'INR', status: 'processed',
+  }, 'evt_test_legacy_revoke_partial');
+  const order = orders.get(created.body.order.id);
+  const access = accesses.find((entry) => entry.order === order._id);
+  order.refundReviewStatus = 'revoke-access';
+
+  const excessive = await sendWebhook('refund.processed', {
+    id: 'rfnd_test_legacy_revoke_excessive', payment_id: paymentId, amount: order.amountPaise, currency: 'INR', status: 'processed',
+  }, 'evt_test_legacy_revoke_excessive');
+  assert.equal(excessive.response.status, 200);
+  assert.equal(refunds.find((refund) => refund.providerRefundId === 'rfnd_test_legacy_revoke_excessive').reconciliationStatus, 'rejected');
+  assert.equal(order.refundReviewStatus, 'revoke-access', 'a rejected money event cannot weaken a previous admin decision');
+  assert.equal(await isVerifiedPurchasedAccess({
+    access,
+    OrderModel: FakeOrderModel,
+    ProductAccessRevocationModel: FakeProductAccessRevocationModel,
+    studentId: order.student,
+    productId: access.product,
+  }), false);
 });
 
 test('simultaneous distinct partial refunds cannot race the captured-amount ceiling', async () => {

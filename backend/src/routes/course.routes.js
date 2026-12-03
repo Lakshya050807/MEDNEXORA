@@ -8,6 +8,7 @@ export function createCourseRoutes(models) {
   const controller = createCourseController(models);
   router.get('/flagship-preview', controller.getFlagshipDraftPreview);
   router.get('/', controller.listCourses);
+  router.get('/semester/:programSlug/:semesterNumber', controller.getSemesterCatalog);
   router.get('/:id', controller.getCourse);
   router.get('/:courseId/lessons/:lessonId/preview', controller.getPreviewPlayback);
   return router;

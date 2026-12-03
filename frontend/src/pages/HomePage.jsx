@@ -6,6 +6,7 @@ import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
 import { categories } from '../data/catalog.js';
 import { catalogApi } from '../services/catalogApi.js';
+import './NursingSemesterPage.css';
 
 function scrollToFeatured() {
   requestAnimationFrame(() => document.getElementById('featured')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -134,6 +135,17 @@ export default function HomePage() {
             </div>
           </div>
           <div className="hero-bottom-rule"><span /> <span>PREPARE FOR YOUR NEXT GOVERNMENT COMPETITIVE EXAM</span> <span /></div>
+        </section>
+
+        <section className="nursing-launch-banner" aria-labelledby="nursing-launch-title">
+          <div className="page-width nursing-launch-inner">
+            <div>
+              <p className="eyebrow">NOW OPENING · B.SC. NURSING</p>
+              <h2 id="nursing-launch-title">Explore <span>1st Semester.</span></h2>
+              <p>Browse the subjects and courses that MEDNEXORA has configured for the first semester. Published content appears as it is prepared.</p>
+            </div>
+            <a className="nursing-launch-link" href="/bsc-nursing/semester-1">Explore 1st Semester <span aria-hidden="true">→</span></a>
+          </div>
         </section>
 
         <section className="section target-exams-section" id="target-exams" aria-labelledby="target-exams-title">
