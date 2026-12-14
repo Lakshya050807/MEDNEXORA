@@ -117,6 +117,27 @@ test('production refuses staging project identity, missing target, and preview r
   }), /must be explicitly set/u);
 });
 
+test('the production Vercel project skips Preview builds without resolving an API origin', () => {
+  const config = createVercelConfig({
+    deploymentEnv: 'preview',
+    vercelProjectProductionUrl: productionProjectHost,
+  });
+
+  assert.deepEqual(config, { ignoreCommand: 'node -e "process.exit(0)"' });
+  assert.equal(JSON.stringify(config).includes(PRODUCTION_API_ORIGIN), false);
+  assert.equal(JSON.stringify(config).includes(STAGING_API_ORIGIN), false);
+});
+
+test('staging Preview deployments still use the dedicated staging project and API', () => {
+  const config = createVercelConfig({
+    ...stagingSettings,
+    deploymentEnv: 'preview',
+  });
+
+  assert.equal(config.rewrites[0].destination, `${STAGING_API_ORIGIN}/api/:path*`);
+  assert.equal(config.ignoreCommand, undefined);
+});
+
 test('frontend response security headers preserve app and checkout resources without unsafe-eval', () => {
   const config = createVercelConfig(stagingSettings);
   const headers = config.headers.find((item) => item.source === '/(.*)')?.headers ?? [];
@@ -178,6 +199,22 @@ test('the Vercel config module reads staging settings and fails closed on projec
     },
   });
   assert.notEqual(mismatchedProjectProcess.status, 0);
+
+  const ignoredProductionPreviewProcess = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { config } from ${JSON.stringify(configModule)};
+    process.stdout.write(JSON.stringify(config));
+  `], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      VERCEL_ENV: 'preview',
+      VERCEL_PROJECT_PRODUCTION_URL: productionProjectHost,
+    },
+  });
+  assert.equal(ignoredProductionPreviewProcess.status, 0, ignoredProductionPreviewProcess.stderr);
+  assert.deepEqual(JSON.parse(ignoredProductionPreviewProcess.stdout), {
+    ignoreCommand: 'node -e "process.exit(0)"',
+  });
 });
 
 test('only the dynamic Vercel config is active and the prior JSON is preserved as an inert reference', async () => {
