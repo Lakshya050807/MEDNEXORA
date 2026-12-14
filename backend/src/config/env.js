@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { isIP } from 'node:net';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isApprovedStagingMongoUri, isApprovedStagingRailwayRuntime } from './stagingDatabaseTarget.js';
 
 const port = Number(process.env.PORT ?? '5000');
 const sessionSecret = process.env.SESSION_SECRET ?? '';
@@ -35,11 +36,30 @@ const launchApprovalsComplete = Object.values(launchApprovals).every(Boolean);
 const registrationRequested = readBooleanSetting('PUBLIC_BETA_REGISTRATION_ENABLED', !productionRuntime);
 const paidPurchasesRequested = readBooleanSetting('PUBLIC_BETA_PAID_PURCHASES_ENABLED', !productionRuntime);
 const passwordResetEmailEnabled = readBooleanSetting('PASSWORD_RESET_EMAIL_ENABLED', false);
-const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? '';
-const resendApiKeyValid = resendApiKey.length > 0 && resendApiKey.length <= 512 && /^[!-~]+$/u.test(resendApiKey);
-if (passwordResetEmailEnabled && !resendApiKeyValid) {
-  throw new Error('Configure a valid RESEND_API_KEY before enabling PASSWORD_RESET_EMAIL_ENABLED.');
+const registrationEmailVerificationEnabled = readBooleanSetting('REGISTRATION_EMAIL_VERIFICATION_ENABLED', false);
+const stagingRestrictedRegistrationEnabled = readBooleanSetting('STAGING_RESTRICTED_REGISTRATION_ENABLED', false);
+const stagingControlledRegistrationEnabled = readBooleanSetting('STAGING_CONTROLLED_REGISTRATION_ENABLED', false);
+const stagingRegistrationEmailAllowlistValue = process.env.STAGING_REGISTRATION_EMAIL_ALLOWLIST;
+const stagingRegistrationEmailAllowlist = stagingRegistrationEmailAllowlistValue === undefined
+  || stagingRegistrationEmailAllowlistValue.trim() === ''
+  ? []
+  : stagingRegistrationEmailAllowlistValue.split(',').map((entry) => entry.trim().toLowerCase());
+const stagingRegistrationEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
+if (stagingRegistrationEmailAllowlist.some((email) => email.length > 254
+  || !stagingRegistrationEmailPattern.test(email)
+  || email.includes('*')
+  || email.includes('?'))) {
+  throw new Error('STAGING_REGISTRATION_EMAIL_ALLOWLIST must contain comma-separated valid email addresses.');
 }
+const uniqueStagingRegistrationEmailAllowlist = [...new Set(stagingRegistrationEmailAllowlist)];
+const stagingOriginGuardDiagnosticsRequested = readBooleanSetting('STAGING_ORIGIN_GUARD_DIAGNOSTICS_ENABLED', false);
+const mongoStartupRejectionDiagnosticsEnabled = appEnv === 'staging'
+  && readBooleanSetting('MONGODB_STARTUP_REJECTION_DIAGNOSTICS_ENABLED', false);
+const stagingRegistrationInvitationTtlMinutes = Number(process.env.STAGING_REGISTRATION_INVITATION_TTL_MINUTES ?? '120');
+const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? '';
+const passwordResetFromEmail = process.env.PASSWORD_RESET_FROM_EMAIL?.trim() ?? '';
+const passwordResetOtpPepper = process.env.PASSWORD_RESET_OTP_PEPPER?.trim() ?? '';
+const registrationOtpPepper = process.env.REGISTRATION_OTP_PEPPER?.trim() ?? '';
 const configuredRazorpayMode = process.env.RAZORPAY_MODE;
 const razorpayMode = configuredRazorpayMode ?? 'test';
 const razorpayKeyId = process.env.RAZORPAY_KEY_ID ?? '';
@@ -76,6 +96,63 @@ if (nodeEnv === 'production' && !['staging', 'production'].includes(appEnv)) {
 if (['staging', 'production'].includes(appEnv) && nodeEnv !== 'production') {
   throw new Error('NODE_ENV=production is required when APP_ENV=staging or production.');
 }
+if (stagingOriginGuardDiagnosticsRequested && appEnv !== 'staging') {
+  throw new Error('STAGING_ORIGIN_GUARD_DIAGNOSTICS_ENABLED may only be enabled when APP_ENV=staging.');
+}
+const stagingOriginGuardDiagnosticsEnabled = appEnv === 'staging' && stagingOriginGuardDiagnosticsRequested;
+if (stagingControlledRegistrationEnabled && appEnv !== 'staging') {
+  throw new Error('STAGING_CONTROLLED_REGISTRATION_ENABLED may only be enabled when APP_ENV=staging.');
+}
+if (appEnv === 'staging' && paidPurchasesRequested) {
+  throw new Error('Paid purchases must remain disabled in staging.');
+}
+const stagingRailwayRuntime = {
+  appEnv,
+  projectId: process.env.RAILWAY_PROJECT_ID,
+  environmentId: process.env.RAILWAY_ENVIRONMENT_ID,
+  serviceId: process.env.RAILWAY_SERVICE_ID,
+  projectName: process.env.RAILWAY_PROJECT_NAME,
+  environmentName: process.env.RAILWAY_ENVIRONMENT_NAME,
+  serviceName: process.env.RAILWAY_SERVICE_NAME,
+};
+if (stagingRestrictedRegistrationEnabled && appEnv !== 'staging') {
+  throw new Error('STAGING_RESTRICTED_REGISTRATION_ENABLED may only be enabled when APP_ENV=staging.');
+}
+if (stagingRestrictedRegistrationEnabled && !registrationEmailVerificationEnabled) {
+  throw new Error('REGISTRATION_EMAIL_VERIFICATION_ENABLED must be true when restricted staging registration is enabled.');
+}
+if (stagingRestrictedRegistrationEnabled && registrationRequested) {
+  throw new Error('Public registration cannot be enabled while invitation-restricted Staging registration is active.');
+}
+if (stagingControlledRegistrationEnabled) {
+  if (registrationRequested || paidPurchasesRequested) {
+    throw new Error('Controlled Staging registration requires public registration and paid purchases to remain disabled.');
+  }
+  if (stagingRestrictedRegistrationEnabled || registrationEmailVerificationEnabled) {
+    throw new Error('Controlled Staging registration cannot be combined with OTP, email verification, or invitations.');
+  }
+  if (!isApprovedStagingRailwayRuntime(stagingRailwayRuntime)) {
+    throw new Error('Controlled registration is restricted to the verified MEDNEXORA Staging API Railway service.');
+  }
+  if (uniqueStagingRegistrationEmailAllowlist.length === 0) {
+    throw new Error('STAGING_REGISTRATION_EMAIL_ALLOWLIST must contain at least one address when controlled registration is enabled.');
+  }
+  if (!isApprovedStagingMongoUri(configuredMongoUri)) {
+    throw new Error('MONGODB_URI must target the approved Staging database to enable controlled registration.');
+  }
+}
+if (appEnv === 'staging' && registrationRequested && !stagingRestrictedRegistrationEnabled) {
+  if (!isApprovedStagingRailwayRuntime(stagingRailwayRuntime)) {
+    throw new Error('Public Staging registration is restricted to the verified MEDNEXORA Staging API Railway service.');
+  }
+  if (!isApprovedStagingMongoUri(configuredMongoUri)) {
+    throw new Error('MONGODB_URI must target the approved Staging database to enable public Staging registration.');
+  }
+}
+if (!Number.isSafeInteger(stagingRegistrationInvitationTtlMinutes)
+  || stagingRegistrationInvitationTtlMinutes < 5 || stagingRegistrationInvitationTtlMinutes > 1440) {
+  throw new Error('STAGING_REGISTRATION_INVITATION_TTL_MINUTES must be an integer from 5 to 1440.');
+}
 if (nodeEnv === 'production' && !privateStorageDirValue) {
   throw new Error('Set PRIVATE_STORAGE_DIR to an explicit mounted storage path in production.');
 }
@@ -88,11 +165,32 @@ if (nodeEnv === 'production' && !configuredMongoUri) {
 if (configuredMongoUri && !/^mongodb(?:\+srv)?:\/\//u.test(configuredMongoUri)) {
   throw new Error('MONGODB_URI must use the mongodb:// or mongodb+srv:// scheme.');
 }
-if (productionRuntime && (registrationRequested || paidPurchasesRequested) && !launchApprovalsComplete) {
+if (appEnv === 'production' && (registrationRequested || paidPurchasesRequested) && !launchApprovalsComplete) {
   throw new Error('Public registration and paid purchases require all six owner-approved public information and policy pages.');
 }
 if (productionRuntime && paidPurchasesRequested && appEnv !== 'production') {
   throw new Error('Paid purchases may only be enabled when APP_ENV=production; staging remains test-only.');
+}
+if (passwordResetEmailEnabled || registrationEmailVerificationEnabled) {
+  if (!/^re_[A-Za-z0-9_-]{16,}$/u.test(resendApiKey)) {
+    throw new Error('RESEND_API_KEY must be a valid Resend API key when an email verification feature is enabled.');
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u.test(passwordResetFromEmail)) {
+    throw new Error('PASSWORD_RESET_FROM_EMAIL must be a valid sender address when an email verification feature is enabled.');
+  }
+}
+if (passwordResetEmailEnabled) {
+  if (Buffer.byteLength(passwordResetOtpPepper, 'utf8') < 32 || passwordResetOtpPepper.startsWith('replace-')) {
+    throw new Error('PASSWORD_RESET_OTP_PEPPER must be a unique secret of at least 32 bytes when password reset email is enabled.');
+  }
+}
+if (registrationEmailVerificationEnabled
+  && (Buffer.byteLength(registrationOtpPepper, 'utf8') < 32 || registrationOtpPepper.startsWith('replace-'))) {
+  throw new Error('REGISTRATION_OTP_PEPPER must be a unique secret of at least 32 bytes when registration email verification is enabled.');
+}
+if (registrationEmailVerificationEnabled && passwordResetOtpPepper
+  && registrationOtpPepper === passwordResetOtpPepper) {
+  throw new Error('REGISTRATION_OTP_PEPPER must be different from PASSWORD_RESET_OTP_PEPPER.');
 }
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -102,7 +200,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 if (!['test', 'live'].includes(razorpayMode)) {
   throw new Error('RAZORPAY_MODE must be either test or live.');
 }
-if (appEnv === 'production' && configuredRazorpayMode !== 'live') {
+if (appEnv === 'production' && paidPurchasesRequested && configuredRazorpayMode !== 'live') {
   throw new Error('Set RAZORPAY_MODE=live explicitly in production.');
 }
 if (appEnv === 'staging' && configuredRazorpayMode !== 'test') {
@@ -111,19 +209,21 @@ if (appEnv === 'staging' && configuredRazorpayMode !== 'test') {
 if (!['production'].includes(appEnv) && razorpayMode !== 'test') {
   throw new Error('Razorpay live mode is only allowed when APP_ENV is production.');
 }
-if (appEnv === 'production' && !razorpayKeyId.trim()) {
+if (appEnv === 'production' && paidPurchasesRequested && !razorpayKeyId.trim()) {
   throw new Error('RAZORPAY_KEY_ID must be configured in production.');
 }
-if (appEnv === 'production' && !razorpayKeySecret.trim()) {
+if (appEnv === 'production' && paidPurchasesRequested && !razorpayKeySecret.trim()) {
   throw new Error('RAZORPAY_KEY_SECRET must be configured in production.');
 }
-if (appEnv === 'production' && !razorpayWebhookSecret.trim()) {
+if (appEnv === 'production' && paidPurchasesRequested && !razorpayWebhookSecret.trim()) {
   throw new Error('RAZORPAY_WEBHOOK_SECRET must be configured in production.');
 }
-if (razorpayKeyId && razorpayMode === 'test' && !razorpayKeyId.startsWith('rzp_test_')) {
+if ((appEnv === 'staging' || paidPurchasesRequested)
+  && razorpayKeyId && razorpayMode === 'test' && !razorpayKeyId.startsWith('rzp_test_')) {
   throw new Error('RAZORPAY_KEY_ID must be a Razorpay Test Mode key when RAZORPAY_MODE=test.');
 }
-if (razorpayKeyId && razorpayMode === 'live' && !razorpayKeyId.startsWith('rzp_live_')) {
+if ((appEnv === 'staging' || paidPurchasesRequested)
+  && razorpayKeyId && razorpayMode === 'live' && !razorpayKeyId.startsWith('rzp_live_')) {
   throw new Error('RAZORPAY_KEY_ID must be a Razorpay Live Mode key when RAZORPAY_MODE=live.');
 }
 
@@ -195,13 +295,20 @@ export const env = Object.freeze({
   port,
   nodeEnv,
   appEnv,
-  publicRegistrationEnabled: registrationRequested && (!productionRuntime || launchApprovalsComplete),
-  paidPurchasesEnabled: paidPurchasesRequested && (!productionRuntime || launchApprovalsComplete),
+  publicRegistrationEnabled: registrationRequested && (appEnv !== 'production' || launchApprovalsComplete),
+  paidPurchasesEnabled: paidPurchasesRequested && (appEnv !== 'production' || launchApprovalsComplete),
   passwordResetEmailEnabled,
-  passwordResetEmail: Object.freeze({
-    apiKey: resendApiKeyValid ? resendApiKey : '',
-    configured: resendApiKeyValid,
-  }),
+  registrationEmailVerificationEnabled,
+  stagingRestrictedRegistrationEnabled,
+  stagingControlledRegistrationEnabled,
+  stagingRegistrationEmailAllowlist: uniqueStagingRegistrationEmailAllowlist,
+  stagingOriginGuardDiagnosticsEnabled,
+  mongoStartupRejectionDiagnosticsEnabled,
+  stagingRegistrationInvitationTtlMinutes,
+  registrationOtpPepper,
+  resendApiKey,
+  passwordResetFromEmail,
+  passwordResetOtpPepper,
   mongoUri: configuredMongoUri || 'mongodb://127.0.0.1:27017/nursing_education',
   sessionSecret,
   sessionMaxAgeMs: sessionMaxAgeDays * 24 * 60 * 60 * 1000,

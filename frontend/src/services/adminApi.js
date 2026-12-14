@@ -71,12 +71,14 @@ export const adminApi = {
   logout: () => request('/logout', { method: 'POST', body: {} }),
   changePassword: (credentials) => request('/password', { method: 'POST', body: credentials }),
   profile: (options = {}) => request('/me', options),
-  overview: ({ includeContentReadiness = false, ...options } = {}) => request(includeContentReadiness ? '/overview?includeContentReadiness=true' : '/overview', options),
+  overview: (options = {}) => request('/overview', options),
   list: (resource, filters = {}, options = {}) => request(`/${resource}${queryString(filters)}`, options),
+  listStagingRegistrationInvitations: (options = {}) => request('/staging-registration-invitations', options),
+  issueStagingRegistrationInvitation: (email) => request('/staging-registration-invitations', { method: 'POST', body: { email } }),
+  revokeStagingRegistrationInvitation: (id) => request(`/staging-registration-invitations/${encodeURIComponent(id)}`, { method: 'DELETE', body: {} }),
   create: (resource, data, options = {}) => request(`/${resource}`, { ...options, method: 'POST', body: data }),
   update: (resource, id, data, options = {}) => request(`/${resource}/${encodeURIComponent(id)}`, { ...options, method: 'PATCH', body: data }),
   remove: (resource, id, options = {}) => request(`/${resource}/${encodeURIComponent(id)}`, { ...options, method: 'DELETE' }),
-  removeCourseLesson: (courseId, lessonId, options = {}) => request(`/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}`, { ...options, method: 'DELETE' }),
   uploadPdf,
 };
 

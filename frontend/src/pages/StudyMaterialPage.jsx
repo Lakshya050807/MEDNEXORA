@@ -21,6 +21,7 @@ export default function StudyMaterialPage() {
   const [configError, setConfigError] = useState('');
   const [searchText, setSearchText] = useState(searchParams.get('q') ?? '');
   const [examId, setExamId] = useState(searchParams.get('examId') ?? searchParams.get('exam') ?? 'all');
+  const academicSemesterId = searchParams.get('academicSemesterId') ?? '';
   const [subjectId, setSubjectId] = useState(searchParams.get('subjectId') ?? 'all');
   const [chapterId, setChapterId] = useState(searchParams.get('chapterId') ?? 'all');
   const [topicId, setTopicId] = useState(searchParams.get('topicId') ?? 'all');
@@ -39,7 +40,7 @@ export default function StudyMaterialPage() {
     setConfigError('');
     Promise.all([
       catalogApi.listExams({ signal: controller.signal }),
-      catalogApi.listSubjects(examId === 'all' ? undefined : examId, { signal: controller.signal }),
+      catalogApi.listSubjects(examId === 'all' ? undefined : examId, { signal: controller.signal, academicSemesterId }),
     ]).then(([availableExams, availableSubjects]) => {
       setExams(availableExams);
       setSubjects(availableSubjects);
@@ -52,7 +53,7 @@ export default function StudyMaterialPage() {
       if (error?.name !== 'AbortError') setConfigError(error.message || 'Exam filters could not be loaded.');
     });
     return () => controller.abort();
-  }, [examId]);
+  }, [examId, academicSemesterId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,6 +96,7 @@ export default function StudyMaterialPage() {
     catalogApi.listProducts({
       q: searchText.trim(),
       examId: examId === 'all' ? undefined : examId,
+      academicSemesterId: academicSemesterId || undefined,
       subjectId: subjectId === 'all' ? undefined : subjectId,
       chapterId: chapterId === 'all' ? undefined : chapterId,
       topicId: topicId === 'all' ? undefined : topicId,
@@ -117,7 +119,7 @@ export default function StudyMaterialPage() {
       }
     });
     return () => controller.abort();
-  }, [searchText, examId, subjectId, chapterId, topicId, resourceType, category, availability, minPrice, maxPrice, sortBy, page, retryCount]);
+  }, [searchText, examId, academicSemesterId, subjectId, chapterId, topicId, resourceType, category, availability, minPrice, maxPrice, sortBy, page, retryCount]);
 
   const clearFilters = () => {
     setSearchText('');
@@ -135,7 +137,7 @@ export default function StudyMaterialPage() {
   };
 
   const hasActiveFilters = Boolean(
-    searchText || examId !== 'all' || subjectId !== 'all' || chapterId !== 'all' || topicId !== 'all' || resourceType !== 'all' || category !== 'all' || availability !== 'all' || minPrice || maxPrice,
+    searchText || examId !== 'all' || academicSemesterId || subjectId !== 'all' || chapterId !== 'all' || topicId !== 'all' || resourceType !== 'all' || category !== 'all' || availability !== 'all' || minPrice || maxPrice,
   );
 
   return (

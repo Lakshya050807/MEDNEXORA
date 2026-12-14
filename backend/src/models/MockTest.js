@@ -4,7 +4,8 @@ const isOptionalSafeInteger = (value) => value === null || Number.isSafeInteger(
 
 const mockTestSchema = new mongoose.Schema({
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'StudyMaterial', required: true, unique: true },
-  exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', required: true, index: true },
+  exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', required: function examRequired() { return !this.academicSemester; }, index: true },
+  academicSemester: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicSemester', default: null, index: true },
   title: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 },
   description: { type: String, trim: true, maxlength: 5000, default: '' },
   instructions: { type: String, trim: true, maxlength: 10000, default: '' },
@@ -23,6 +24,8 @@ const mockTestSchema = new mongoose.Schema({
 
 mockTestSchema.index({ exam: 1, publicationStatus: 1, createdAt: -1 });
 mockTestSchema.pre('validate', function validateNegativeMarking() {
+  if (!this.exam && !this.academicSemester) this.invalidate('academicSemester', 'Choose a target examination or an academic semester.');
+  if (this.exam && this.academicSemester) this.invalidate('academicSemester', 'Choose either a target examination or an academic semester, not both.');
   if (this.publicationStatus === 'published') {
     if (!this.durationMinutes) this.invalidate('durationMinutes', 'A published mock test requires a duration.');
     if (!this.questionCount) this.invalidate('questionCount', 'A published mock test requires a question count.');

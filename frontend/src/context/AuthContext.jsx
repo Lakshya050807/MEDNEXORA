@@ -48,9 +48,14 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async (details) => {
     const result = await authApi.register(details);
-    setUser(result.user);
-    setStatus('authenticated');
-    return result.user;
+    if (result.authenticated === true) {
+      setUser(result.user);
+      setStatus('authenticated');
+    } else {
+      setUser(null);
+      setStatus('anonymous');
+    }
+    return result;
   }, []);
 
   const logout = useCallback(async () => {

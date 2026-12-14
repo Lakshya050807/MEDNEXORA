@@ -11,7 +11,7 @@ const questionSchema = new mongoose.Schema({
 }, { _id: true });
 
 const questionBankSchema = new mongoose.Schema({
-  exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', required: true, index: true },
+  exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', default: null, index: true },
   subject: { type: mongoose.Schema.Types.ObjectId, ref: 'Subject', required: true, index: true },
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'StudyMaterial', default: null, index: true },
   title: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 },
