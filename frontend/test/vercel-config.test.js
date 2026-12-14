@@ -1,3 +1,4 @@
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
@@ -224,6 +225,26 @@ test('the Vercel config module skips Production-project Preview builds', () => {
       ...process.env,
       VERCEL_ENV: 'preview',
       VERCEL_PROJECT_PRODUCTION_URL: productionProjectHost,
+    },
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    ignoreCommand: 'node -e "process.exit(0)"',
+  });
+});
+
+
+test('the Vercel config module skips untargeted Preview builds with a custom production domain', () => {
+  const configModule = new URL('../vercel.mjs', import.meta.url).href;
+  const script = 'import { config } from ' + JSON.stringify(configModule) + '; process.stdout.write(JSON.stringify(config));';
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      VERCEL_ENV: 'preview',
+      MEDNEXORA_DEPLOYMENT_TARGET: '',
+      VERCEL_PROJECT_PRODUCTION_URL: 'mednexora.site',
     },
   });
 
