@@ -13,6 +13,7 @@ test('SEO files use the confirmed HTTPS origin and list only public pages', asyn
     const sitemap = await readFile(join(outputDir, 'sitemap.xml'), 'utf8');
     const robots = await readFile(join(outputDir, 'robots.txt'), 'utf8');
     assert.equal(result.sitemapGenerated, true);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/bsc-nursing\/semester-1/u);
     assert.match(sitemap, /https:\/\/mednexora\.example\/study-material/u);
     assert.doesNotMatch(sitemap, /\/student\/dashboard|\/admin|\/orders/u);
     assert.doesNotMatch(sitemap, /\/about|\/faq|\/contact|\/privacy-policy|\/terms-and-conditions|\/refund-cancellation-policy/u);

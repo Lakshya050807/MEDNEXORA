@@ -25,7 +25,7 @@ describe('flagship course overview', () => {
   it('shows the content-preparation state without inventing course or subject details', async () => {
     render(<FlagshipCourseOverviewPage />);
 
-    expect(screen.getByRole('heading', { name: 'Course content is being prepared' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Course content is being prepared' })).toBeTruthy();
     expect(screen.getByText(/No course subjects or materials are listed here yet/u)).toBeTruthy();
     expect(screen.queryByText(/Physics|Chemistry|Biology/u)).toBeNull();
     expect(screen.getByRole('link', { name: /View Semester 1 catalogue/u }).getAttribute('href')).toBe('/bsc-nursing/semester-1');
@@ -38,6 +38,6 @@ describe('flagship course overview', () => {
     window.history.pushState({}, '', '/courses/bsc-nursing-entrance-preparation/overview');
     render(<AppRoutes />);
 
-    expect(screen.getByRole('heading', { name: 'Course content is being prepared' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Course content is being prepared' })).toBeTruthy();
   });
 });

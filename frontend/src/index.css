@@ -1825,6 +1825,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .information-notice p { margin: 0; font-size: 13px; line-height: 1.65; }
 .information-notice.is-draft { border-color: var(--gold-border); color: #5A481B; background: #FBF6E5; }
 .information-notice.is-draft svg { color: #816314; }
+.route-loading-state { display: grid; min-height: 45vh; place-content: center; padding: 24px; color: var(--deep-emerald); font-size: 14px; text-align: center; }
 .information-section-list, .information-faq-list { max-width: 820px; display: grid; gap: 13px; margin: 0 auto; }
 .information-section, .information-faq-list details { min-width: 0; padding: 22px 24px; border: 1px solid var(--muted-border); border-radius: 13px; background: var(--white); box-shadow: 0 7px 20px rgba(3, 26, 20, .04); }
 .information-section h2 { margin-bottom: 8px; color: var(--deep-emerald); font-size: 19px; }

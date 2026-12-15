@@ -8,6 +8,7 @@ const frontendRoot = resolve(scriptDirectory, '..');
 const sourceRobotsPath = resolve(scriptDirectory, '../public/robots.txt');
 const publicRoutes = [
   '/',
+  '/bsc-nursing/semester-1',
   '/target-exams',
   '/study-material',
   '/courses',

@@ -77,23 +77,44 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
     <div className="site-shell">
       <SiteHeader />
       <main className="nursing-semester-page">
+        <section className="hero-section" aria-labelledby="nursing-semester-title">
+          <div className="page-width hero-layout">
+            <div className="hero-copy">
+              <p className="eyebrow"><span className="eyebrow-dot" /> B.SC. NURSING · SEMESTER {semesterNumber}</p>
+              <h1 id="nursing-semester-title">B.Sc. Nursing, <span>{ordinal} Semester.</span></h1>
+              <p className="hero-description">Explore the Semester {semesterNumber} academic catalogue. Subjects and learning materials appear as the MEDNEXORA team publishes them, with content verification status shown clearly.</p>
+              <a className="hero-text-link" href="#semester-subjects">Explore published subjects <Icon name="arrow" size={17} /></a>
+            </div>
+            <div className="hero-visual" aria-label="Semester catalogue overview">
+              <div className="visual-top-label"><span className="status-dot" /> ACADEMIC CATALOGUE</div>
+              <div className="visual-main-card">
+                <div className="planner-heading">
+                  <span className="planner-icon"><Icon name="bookmark" size={20} /></span>
+                  <span><small>ACADEMIC PROGRAMME</small><strong>{catalogue.program?.name || 'B.Sc. Nursing'}</strong></span>
+                  <Icon name="arrowUpRight" className="planner-arrow" size={18} />
+                </div>
+                <div className="planner-divider" />
+                <p className="planner-label">{catalogue.semester?.name || `${ordinal} Semester`}</p>
+                <div className="planner-subject">
+                  <span className="subject-mark anatomy-mark"><Icon name="book" size={19} /></span>
+                  <span><strong>Published subjects</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue temporarily unavailable' : catalogue.subjects.length}</small></span>
+                </div>
+                <div className="planner-subject">
+                  <span className="subject-mark practice-mark"><Icon name="checklist" size={19} /></span>
+                  <span><strong>Published courses</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue temporarily unavailable' : catalogue.courses.length}</small></span>
+                </div>
+                <a className="planner-link" href="#semester-subjects">View configured subjects <Icon name="arrow" size={16} /></a>
+              </div>
+              <div className="floating-note note-top"><Icon name="spark" size={17} /><span>Content status stays visible</span></div>
+              <div className="floating-note note-bottom"><span className="note-check">✓</span><span>No invented syllabus</span></div>
+              <span className="visual-orbit visual-orbit-one" />
+              <span className="visual-orbit visual-orbit-two" />
+            </div>
+          </div>
+          <div className="hero-bottom-rule"><span /> <span>SEMESTER {semesterNumber} · PUBLISHED CONTENT STATUS</span> <span /></div>
+        </section>
         <div className="page-width">
           <nav className="catalog-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><span>{catalogue.program?.name || 'Academic programme'}</span><span>/</span><span aria-current="page">{catalogue.semester?.name || `${ordinal} Semester`}</span></nav>
-          <section className="nursing-semester-hero" aria-labelledby="nursing-semester-title">
-            <div className="nursing-semester-hero-copy">
-              <p className="eyebrow"><span className="eyebrow-dot" /> {catalogue.program?.name?.toUpperCase() || programSlug.toUpperCase()} · SEMESTER {semesterNumber}</p>
-              <h1 id="nursing-semester-title">Your {ordinal.toLowerCase()}-semester <span>learning space.</span></h1>
-              <p>{catalogue.semester?.description || catalogue.program?.description || 'Browse subjects and learning resources configured by MEDNEXORA. Syllabus details and study materials appear only after they have been added and published.'}</p>
-              <a className="nursing-semester-primary-link" href="#semester-subjects">Explore published subjects <Icon name="arrow" size={16} /></a>
-            </div>
-            <aside className="nursing-semester-overview" aria-labelledby="semester-overview-title">
-              <p className="eyebrow">SEMESTER OVERVIEW</p>
-              <h2 id="semester-overview-title">Built around published content</h2>
-              <p>Course details, lesson outlines, study materials and practice options appear here when the content team publishes them.</p>
-              <div className="nursing-overview-items"><span><Icon name="book" size={17} /> Subject catalogue</span><span><Icon name="play" size={17} /> Video courses</span><span><Icon name="file" size={17} /> Notes and practice</span></div>
-            </aside>
-          </section>
-
           {state !== 'ready' && <SemesterState state={state} error={error} onRetry={() => setRetry((value) => value + 1)} />}
 
           {state === 'ready' && <>

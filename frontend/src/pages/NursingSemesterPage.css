@@ -6,8 +6,8 @@
 .nursing-launch-inner > div > p:last-child { max-width: 580px; margin: 8px 0 0; color: var(--muted-on-dark); font-size: 13px; line-height: 1.65; }
 .nursing-launch-link, .nursing-semester-primary-link { min-height: 46px; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 14px; padding: 0 17px; border: 1px solid var(--royal-gold); border-radius: 9px; color: var(--deep-emerald); background: var(--royal-gold); font-size: 13px; font-weight: 780; text-decoration: none; }
 .nursing-launch-link:hover, .nursing-semester-primary-link:hover { filter: brightness(1.04); }
-.nursing-semester-page { padding: 17px 0 52px; background: var(--warm-ivory); }
-.nursing-semester-page .catalog-breadcrumb { margin-bottom: 19px; }
+.nursing-semester-page { padding: 0 0 52px; background: var(--warm-ivory); }
+.nursing-semester-page .catalog-breadcrumb { margin: 18px 0 19px; }
 .nursing-semester-hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(270px, .7fr); gap: clamp(24px, 5vw, 62px); align-items: center; padding: clamp(28px, 5vw, 56px); border: 1px solid var(--gold-border); border-radius: 18px; color: var(--text-on-dark); background: linear-gradient(118deg, var(--deep-emerald), var(--dark-forest)); box-shadow: 0 18px 45px rgba(3, 26, 20, .09); }
 .nursing-semester-hero .eyebrow { color: var(--champagne-gold); }
 .nursing-semester-hero h1 { max-width: 660px; margin: 0 0 13px; color: var(--text-on-dark); font-size: clamp(34px, 5vw, 53px); font-weight: 780; letter-spacing: -1.7px; line-height: 1.08; }
@@ -66,3 +66,15 @@
 .nursing-semester-page a:focus-visible, .nursing-launch-banner a:focus-visible { outline: 3px solid var(--royal-gold); outline-offset: 3px; }
 @media (max-width: 900px) { .nursing-semester-hero { grid-template-columns: 1fr; } .nursing-semester-overview { max-width: none; } .nursing-subject-grid, .nursing-course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .nursing-launch-inner { align-items: flex-start; flex-direction: column; } .nursing-launch-link { width: 100%; } .nursing-semester-hero { padding: 25px 20px; border-radius: 13px; } .nursing-semester-hero h1 { font-size: clamp(32px, 10vw, 43px); letter-spacing: -1.2px; } .nursing-semester-hero-copy > p:not(.eyebrow) { font-size: 13px; } .nursing-semester-primary-link { width: 100%; } .nursing-section-heading { align-items: flex-start; flex-direction: column; gap: 8px; } .nursing-subject-grid, .nursing-course-grid { grid-template-columns: 1fr; } .nursing-subject-card, .nursing-course-card { padding: 18px; } .nursing-subject-card { padding-top: 42px; } }
+
+.nursing-home-launch-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 25px 28px; border: 1px solid var(--gold-border); border-radius: 14px; background: #fffefa; box-shadow: 0 8px 24px rgba(3, 26, 20, .045); }
+.nursing-home-launch-card h3 { margin: 0 0 7px; color: var(--deep-emerald); font-size: 19px; letter-spacing: -.3px; }
+.nursing-home-launch-card p { max-width: 760px; margin: 0; color: #52645A; font-size: 12px; line-height: 1.75; }
+.nursing-home-launch-card .nursing-home-launch-note { margin-top: 11px; color: var(--warning); font-weight: 700; }
+.nursing-home-launch-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; }
+.nursing-home-launch-actions .course-primary-link { flex: 0 0 auto; }
+@media (max-width: 650px) {
+  .nursing-home-launch-card { grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 20px; }
+  .nursing-home-launch-actions { justify-content: flex-start; }
+  .nursing-home-launch-actions > a, .nursing-home-launch-actions > button { width: 100%; justify-content: center; }
+}

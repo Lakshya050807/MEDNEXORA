@@ -52,11 +52,16 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('makes the semester section discoverable from the homepage', () => {
+  it('keeps the approved homepage hero and Exam catalogue while foregrounding Semester 1', async () => {
+    catalogApi.getSemesterCatalog.mockResolvedValueOnce({ subjects: [], courses: [] });
     render(<HomePage />);
-    const link = screen.getByRole('link', { name: /Explore Semester 1/u });
-    expect(link.getAttribute('href')).toBe('/bsc-nursing/semester-1');
-    expect(screen.getByRole('heading', { name: 'Start with 1st Semester.' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Learn with focus for B.Sc. Nursing.' })).toBeTruthy();
+    expect(document.querySelector('.hero-section .hero-visual')).toBeTruthy();
+    expect((await screen.findByRole('heading', { name: /Browse configured target examinations/u })).textContent).toContain('Browse configured');
+    const semesterLinks = screen.getAllByRole('link', { name: /Explore Semester 1/u });
+    expect(semesterLinks).toHaveLength(2);
+    expect(semesterLinks.every((link) => link.getAttribute('href') === '/bsc-nursing/semester-1')).toBe(true);
+    expect(await screen.findByRole('heading', { name: 'Semester 1 content is being prepared' })).toBeTruthy();
   });
 
   it('shows the truthful content-preparation state on the homepage when Semester 1 is unpublished', async () => {
@@ -69,8 +74,8 @@ describe('B.Sc. Nursing 1st Semester section', () => {
 
     expect(await screen.findByRole('heading', { name: 'Semester 1 content is being prepared' })).toBeTruthy();
     expect(screen.getByText('0 published subjects')).toBeTruthy();
-    expect(screen.getByText('0 published courses')).toBeTruthy();
-    expect(screen.getByText(/registration and paid course purchases remain unavailable/u)).toBeTruthy();
+    expect(screen.getByText(/0 published courses/u)).toBeTruthy();
+    expect(screen.getByText(/Student registration and paid purchases remain unavailable/u)).toBeTruthy();
     expect(screen.queryByText(/Anatomy|Physiology|Microbiology/u)).toBeNull();
   });
 
