@@ -2,7 +2,7 @@ export async function ensurePurchaseReservationBackfill(OrderModel) {
   const legacyActiveOrders = await OrderModel.countDocuments({
     status: { $in: ['pending', 'failed', 'paid', 'partially_refunded'] },
     $or: [
-      { reservationProductIds: { $exists: false } },
+      { reservationProductIds: { $not: { $type: 'array' } } },
       { reservationProductIds: { $size: 0 } },
     ],
   });
