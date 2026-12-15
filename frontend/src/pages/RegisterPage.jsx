@@ -243,8 +243,8 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
 
   return (
     <AuthPageShell
-      eyebrow="GOVERNMENT COMPETITIVE EXAM PREPARATION"
-      title={stage === 'details' ? (emailVerificationRequired ? 'Create your candidate account.' : 'Create your student account.') : stage === 'success' ? 'Your account is ready.' : stage === 'created-unverified' ? 'Account created, but you are not signed in.' : 'Verify your email to begin.'}
+      eyebrow="B.SC. NURSING STUDENT REGISTRATION"
+      title={stage === 'details' ? 'Create your student account.' : stage === 'success' ? 'Your account is ready.' : stage === 'created-unverified' ? 'Account created, but you are not signed in.' : 'Verify your email to begin.'}
       description={stage === 'details'
         ? emailVerificationRequired
           ? 'Your email is verified. Add your account details to finish registration.'

@@ -224,7 +224,7 @@ const mockTestFields = [
 const courseFields = [
   { name: 'catalogueParent', label: 'Catalogue parent', type: 'select', options: academicParentOptions, required: true, toForm: parentValue, toApi: parentToApi, help: 'Choose a real entrance examination or an academic semester.' },
   { name: 'product', label: 'Catalogue product', type: 'select', options: courseProductOptions, required: true },
-  { name: 'category', label: 'Category', type: 'text', placeholder: 'Government Competitive Exam Preparation' },
+  { name: 'category', label: 'Category', type: 'text', placeholder: 'Study resource' },
   { name: 'targetAudience', label: 'Target audience', type: 'textarea', wide: true },
   { name: 'subjects', label: 'Subjects', type: 'multi-select', options: parentSubjectOptions },
   { name: 'courseType', label: 'Course type', type: 'select', required: true, options: [{ value: 'video-course', label: 'Video course' }, { value: 'crash-course', label: 'Crash course' }] },

@@ -148,12 +148,12 @@ export default function StudyMaterialPage() {
         <section className="catalog-hero" aria-labelledby="catalog-title">
           <div className="page-width">
             <nav className="catalog-breadcrumb" aria-label="Breadcrumb">
-              <a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Government exam resources</span>
+              <a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Study resources</span>
             </nav>
             <div className="catalog-hero-copy">
-              <p className="eyebrow"><span className="eyebrow-dot" /> GOVERNMENT COMPETITIVE EXAM PREPARATION</p>
-              <h1 id="catalog-title">Find resources for your <span>target entrance exam.</span></h1>
-              <p>Search published notes, original practice papers, verified previous-year papers, mock tests and courses. Subject, chapter and topic filters come from the configured exam catalogue.</p>
+              <p className="eyebrow"><span className="eyebrow-dot" /> ACADEMIC LEARNING RESOURCES</p>
+              <h1 id="catalog-title">Browse published <span>learning resources.</span></h1>
+              <p>B.Sc. Nursing students can use the dedicated Semester 1 catalogue. This library lists resources from configured academic programmes and examinations after they are reviewed and published.</p>
             </div>
             <form className="catalog-search" role="search" onSubmit={(event) => event.preventDefault()}>
               <Icon name="search" size={21} />
@@ -176,7 +176,7 @@ export default function StudyMaterialPage() {
                   {hasActiveFilters && <button type="button" onClick={clearFilters}>Clear all</button>}
                 </div>
                 <div className="catalog-filter-fields">
-                  <label className="catalog-field" htmlFor="exam-filter"><span>Target entrance exam</span>
+                  <label className="catalog-field" htmlFor="exam-filter"><span>Filter by examination</span>
                     <select id="exam-filter" value={examId} onChange={(event) => { setExamId(event.target.value); setSubjectId('all'); setChapterId('all'); setTopicId('all'); setPage(1); }}>
                       <option value="all">All published exams</option>
                       {exams.map((exam) => <option key={exam._id ?? exam.id} value={exam._id ?? exam.id}>{exam.name}</option>)}
@@ -231,7 +231,7 @@ export default function StudyMaterialPage() {
 
               <div className="catalog-results">
                 <div className="catalog-results-heading">
-                  <div><p className="eyebrow">GOVERNMENT EXAM CATALOGUE</p><h2 id="results-title">Study materials and practice</h2></div>
+                  <div><p className="eyebrow">PUBLISHED RESOURCE CATALOGUE</p><h2 id="results-title">Study materials and practice</h2></div>
                   <label className="catalog-sort" htmlFor="sort-materials"><span>Sort by</span>
                     <select id="sort-materials" value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }}>
                       {sortOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
@@ -244,7 +244,7 @@ export default function StudyMaterialPage() {
                   {hasActiveFilters && loadState === 'ready' && <button type="button" onClick={clearFilters}>Reset filters</button>}
                 </div>
 
-                {loadState === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Loading entrance resources</h3><p>Searching the published catalogue.</p></div>}
+                {loadState === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Loading published resources</h3><p>Searching the published catalogue.</p></div>}
                 {loadState === 'error' && <div className="catalog-state-panel" role="alert"><span className="state-icon"><Icon name="file" size={23} /></span><h3>We couldn’t load the catalogue</h3><p>{loadError}</p><button className="secondary-button" type="button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button></div>}
                 {loadState === 'ready' && materials.length > 0 && <div className="product-grid catalog-product-grid">{materials.map((material) => <ProductCard key={material.id} product={material} />)}</div>}
                 {loadState === 'ready' && materials.length === 0 && <div className="empty-results"><span className="empty-icon"><Icon name="search" size={25} /></span><h3>No matching published resources</h3><p>{resourceType === 'previous-year-paper' ? 'No verified previous-year papers are currently published for these filters.' : 'Try another subject or topic, widen the price range, or clear the filters.'}</p><button className="secondary-button" type="button" onClick={clearFilters}>Clear filters</button></div>}

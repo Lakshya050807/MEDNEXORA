@@ -130,7 +130,7 @@ export default function StudentDashboardPage() {
         <div className="page-width">
           <div className="student-dash-welcome">
             <div className="student-dash-welcome-copy">
-              <p className="eyebrow"><span className="eyebrow-dot" /> YOUR EXAM PREPARATION</p>
+              <p className="eyebrow"><span className="eyebrow-dot" /> YOUR LEARNING SPACE</p>
               <h1>Welcome back, <span>{profile?.name || 'student'}.</span></h1>
               <p>Your study space brings together purchased resources, course progress and results you have recorded.</p>
               <div className="student-dash-quick-links">
@@ -140,7 +140,7 @@ export default function StudentDashboardPage() {
             </div>
             <aside className="student-dash-profile" aria-label="Student profile">
               <span className="student-dash-avatar"><Icon name="user" size={22} /></span>
-              <div><strong>{profile?.name || 'Student'}</strong><span>{profile?.email || 'Student account'}</span><small>Government exam candidate</small></div>
+              <div><strong>{profile?.name || 'Student'}</strong><span>{profile?.email || 'Student account'}</span><small>MEDNEXORA student</small></div>
             </aside>
           </div>
 
@@ -174,7 +174,7 @@ export default function StudentDashboardPage() {
 
               <Section eyebrow="MY LIBRARY" title="Your study materials" action={{ href: '/study-material', label: 'Browse materials' }}>
                 {materials.length > 0 && <label className="student-library-search"><Icon name="search" size={16} /><span className="sr-only">Search your library</span><input type="search" value={librarySearch} onChange={(event) => setLibrarySearch(event.target.value)} placeholder="Search your library…" /></label>}
-                {filteredMaterials.length ? <div className="student-dash-resource-list">{filteredMaterials.map((resource) => <ResourceRow key={resource.id} resource={resource} />)}</div> : materials.length ? <EmptyState title="No library items match">Try another title, subject or exam search.</EmptyState> : <EmptyState title="Your library is ready for resources">Add free materials or purchase a resource to see it here.<a href="/study-material">Browse study materials<Icon name="arrow" size={14} /></a></EmptyState>}
+                {filteredMaterials.length ? <div className="student-dash-resource-list">{filteredMaterials.map((resource) => <ResourceRow key={resource.id} resource={resource} />)}</div> : materials.length ? <EmptyState title="No library items match">Try another title, subject or exam search.</EmptyState> : <EmptyState title="Your library is ready for resources">Free resources you add and materials available to your account appear here. Paid purchases are currently unavailable.<a href="/study-material">Browse published learning resources<Icon name="arrow" size={14} /></a></EmptyState>}
               </Section>
 
               <div className="student-dash-two-column">

@@ -65,6 +65,9 @@ describe('study material marketplace', () => {
   it('combines category, search, price sorting and actual catalogue results', async () => {
     render(<StudyMaterialPage />);
     expect(await screen.findByText('Biology practice worksheet')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Browse published learning resources.' })).toBeTruthy();
+    expect(screen.getByText('ACADEMIC LEARNING RESOURCES')).toBeTruthy();
+    expect(screen.queryByText(/Government Competitive Exam Preparation/u)).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Material category'), { target: { value: 'practice-worksheets' } });
     fireEvent.change(screen.getByLabelText('Search titles, subjects and topics'), { target: { value: 'biology' } });
@@ -109,5 +112,24 @@ describe('study material marketplace', () => {
     expect(screen.getByText('Paid purchases are currently unavailable.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Buy Now|Add to Cart/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /checkout|purchase/i })).toBeNull();
+  });
+
+  it('shows the academic semester relationship instead of an invented exam association', async () => {
+    const semesterResource = {
+      ...freeMaterial,
+      id: 'nursing-semester-resource',
+      title: 'Published semester resource',
+      exam: null,
+      academicSemester: { id: 'semester-1', name: 'Semester 1' },
+    };
+    catalogApi.getProduct.mockResolvedValueOnce({ product: semesterResource });
+
+    render(<ProductDetailPage productId={semesterResource.id} />);
+
+    expect(await screen.findByRole('heading', { name: semesterResource.title })).toBeTruthy();
+    expect(screen.getAllByText('Academic semester').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Semester 1').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Associated examination')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Related learning resources' })).toBeTruthy();
   });
 });

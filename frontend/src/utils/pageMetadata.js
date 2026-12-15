@@ -14,11 +14,11 @@ const metadata = {
   '/student/dashboard': ['Student Dashboard — MEDNEXORA', 'View your MEDNEXORA resources, courses and recorded practice activity.'],
   '/my-courses': ['My Courses — MEDNEXORA', 'Continue courses available to your MEDNEXORA student account.'],
   '/study-material': ['Study Materials — MEDNEXORA', 'Browse learning resources published by MEDNEXORA. Content appears after it has been reviewed and approved.'],
-  '/target-exams': ['Target Examinations — MEDNEXORA', 'Browse published examination details and configured subject outlines.'],
-  '/courses': ['Courses — MEDNEXORA', 'Explore published MEDNEXORA courses and preparation programmes.'],
+  '/target-exams': ['Examinations — MEDNEXORA', 'Browse examination records and any published subject outlines.'],
+  '/courses': ['Courses — MEDNEXORA', 'Browse published courses and their configured academic or examination associations.'],
   '/bsc-nursing/semester-1': ['B.Sc. Nursing 1st Semester — MEDNEXORA', 'See the B.Sc. Nursing 1st Semester catalogue. Subjects and learning resources appear after approved content is published.'],
   '/practice': ['Practice and Mock Tests — MEDNEXORA', 'Use published MCQ practice and mock tests available to your student account.'],
-  '/cart': ['Your Cart — MEDNEXORA', 'Review study resources selected for checkout.'],
+  '/cart': ['Your Cart — MEDNEXORA', 'Review resources in your cart. Checkout availability is shown using the current launch settings.'],
   '/orders': ['Order History — MEDNEXORA', 'Review purchase orders and payment status for your student account.'],
 };
 

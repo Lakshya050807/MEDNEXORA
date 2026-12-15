@@ -51,3 +51,10 @@ test('protected routes and owner-confirmation placeholders are marked noindex', 
   assert.equal(pageMetadataFor('/refund-cancellation-policy').robots, 'noindex, nofollow, noarchive');
   assert.match(pageMetadataFor('/about').title, /About MEDNEXORA/u);
 });
+
+test('public catalogue metadata uses truthful academic and examination language', () => {
+  assert.match(pageMetadataFor('/').title, /B\.Sc\. Nursing Learning/u);
+  assert.match(pageMetadataFor('/bsc-nursing/semester-1').description, /approved content is published/u);
+  assert.doesNotMatch(pageMetadataFor('/courses').description, /preparation programmes/u);
+  assert.doesNotMatch(pageMetadataFor('/target-exams').title, /competitive/u);
+});

@@ -77,6 +77,9 @@ export default function ProductDetailPage({ productId }) {
   }
 
   const displayPrice = product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise) ?? 'Price unavailable';
+  const catalogueAssociation = product.academicSemester?.name
+    ? { label: 'Academic semester', value: product.academicSemester.name }
+    : { label: 'Associated examination', value: product.exam?.name || 'Not specified' };
   const hasFreeLibraryClaim = product.isFree && freePdfTypes.has(product.resourceType);
   const claimFreeMaterial = async () => {
     setClaimBusy(true);
@@ -110,7 +113,7 @@ export default function ProductDetailPage({ productId }) {
               <h1 id="product-title">{product.title}</h1>
               <p className="product-detail-description">{product.description}</p>
               <dl className="product-facts">
-                <div><dt>Associated exam</dt><dd>{product.exam?.name || 'Not specified'}</dd></div>
+                <div><dt>{catalogueAssociation.label}</dt><dd>{catalogueAssociation.value}</dd></div>
                 <div><dt>Subject</dt><dd>{product.subject?.name || 'Not specified'}</dd></div>
                 {product.chapter?.name && <div><dt>Chapter</dt><dd>{product.chapter.name}</dd></div>}
                 {product.topic?.name && <div><dt>Topic</dt><dd>{product.topic.name}</dd></div>}
@@ -140,10 +143,10 @@ export default function ProductDetailPage({ productId }) {
               {product.course?.id && <section className="detail-content-card" aria-labelledby="course-content-link-title"><p className="eyebrow">RECORDED LEARNING</p><h2 id="course-content-link-title">Open course lessons</h2><p className="detail-body-copy">Review the module outline, configured free previews and course access requirements.</p><a className="course-primary-link" href={`/courses/${encodeURIComponent(product.course.id)}`}>View course details <Icon name="arrow" size={15} /></a></section>}
               <section className="detail-content-card preview-content-card" aria-labelledby="preview-title"><p className="eyebrow">FREE PREVIEW</p><h2 id="preview-title">Preview this resource</h2>{product.freePreview ? <div className="free-preview-panel"><div className="preview-panel-label"><Icon name="file" size={17} /><span>SAMPLE PREVIEW</span></div><h3>{product.freePreview.title}</h3><p>{product.freePreview.excerpt}</p><span className="preview-limit-note">This is the public sample only. Paid resource files are not included in the catalogue response.</span></div> : <div className="preview-unavailable"><Icon name="file" size={18} /><p>A free preview is not available for this resource.</p></div>}</section>
             </div>
-            <aside className="product-detail-aside" aria-label="Resource information"><div className="detail-content-card quick-facts-card"><p className="eyebrow">AT A GLANCE</p><h2>Resource details</h2><dl><div><dt>Type</dt><dd>{product.resourceTypeLabel}</dd></div><div><dt>Associated exam</dt><dd>{product.exam?.name || 'Not specified'}</dd></div><div><dt>Subject</dt><dd>{product.subject?.name || 'Not specified'}</dd></div><div><dt>Availability</dt><dd>{product.isFree ? 'Free resource' : paidPurchasesEnabled ? 'Paid resource' : 'Purchases unavailable'}</dd></div>{product.paperLabel && <div><dt>Paper label</dt><dd>{product.paperLabel}</dd></div>}</dl>{product.previousYearSource?.url && <p className="detail-demo-note">Source: <a href={product.previousYearSource.url} target="_blank" rel="noreferrer">{product.previousYearSource.title || 'View source'}</a>{product.previousYearSource.verifiedAt && ` · Verified ${new Date(product.previousYearSource.verifiedAt).toLocaleDateString('en-IN')}`}</p>}<p className="detail-demo-note">Exam information appears only when supplied in the published resource record. Confirm official notices for current requirements.</p></div></aside>
+            <aside className="product-detail-aside" aria-label="Resource information"><div className="detail-content-card quick-facts-card"><p className="eyebrow">AT A GLANCE</p><h2>Resource details</h2><dl><div><dt>Type</dt><dd>{product.resourceTypeLabel}</dd></div><div><dt>{catalogueAssociation.label}</dt><dd>{catalogueAssociation.value}</dd></div><div><dt>Subject</dt><dd>{product.subject?.name || 'Not specified'}</dd></div><div><dt>Availability</dt><dd>{product.isFree ? 'Free resource' : paidPurchasesEnabled ? 'Paid resource' : 'Purchases unavailable'}</dd></div>{product.paperLabel && <div><dt>Paper label</dt><dd>{product.paperLabel}</dd></div>}</dl>{product.previousYearSource?.url && <p className="detail-demo-note">Source: <a href={product.previousYearSource.url} target="_blank" rel="noreferrer">{product.previousYearSource.title || 'View source'}</a>{product.previousYearSource.verifiedAt && ` · Verified ${new Date(product.previousYearSource.verifiedAt).toLocaleDateString('en-IN')}`}</p>}<p className="detail-demo-note">Resource context appears only when supplied in the published record. Check official notices for current examination requirements.</p></div></aside>
           </div>
 
-          <section className="related-materials-section" aria-labelledby="related-title"><div className="related-heading"><div><p className="eyebrow">KEEP PREPARING</p><h2 id="related-title">Related entrance resources</h2></div><a href="/study-material">Browse all <Icon name="arrow" size={16} /></a></div>{relatedMaterials.length ? <div className="product-grid related-product-grid">{relatedMaterials.map((material) => <ProductCard key={material.id} product={material} />)}</div> : <p className="progress-placeholder-note">No related published resources are available yet.</p>}</section>
+          <section className="related-materials-section" aria-labelledby="related-title"><div className="related-heading"><div><p className="eyebrow">MORE TO EXPLORE</p><h2 id="related-title">Related learning resources</h2></div><a href="/study-material">Browse all <Icon name="arrow" size={16} /></a></div>{relatedMaterials.length ? <div className="product-grid related-product-grid">{relatedMaterials.map((material) => <ProductCard key={material.id} product={material} />)}</div> : <p className="progress-placeholder-note">No related published resources are available yet.</p>}</section>
         </div>
       </main>
       <SiteFooter />

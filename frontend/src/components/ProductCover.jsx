@@ -12,7 +12,7 @@ export default function ProductCover({ product, className = '' }) {
   const coverTitle = typeof product.coverTitle === 'string' && product.coverTitle.trim()
     ? product.coverTitle
     : product.title || 'Study material';
-  const coverIndex = product.coverIndex || product.examName || product.exam?.name || product.subjectName || 'COMPETITIVE EXAM PREP';
+  const coverIndex = product.coverIndex || product.examName || product.exam?.name || product.subjectName || 'MEDNEXORA LEARNING';
   const iconName = cover === 'video'
     ? 'play'
     : cover === 'papers'

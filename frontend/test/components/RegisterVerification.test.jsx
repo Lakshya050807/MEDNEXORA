@@ -65,6 +65,8 @@ describe('student registration email verification flow', () => {
   it('registers /register explicitly and begins with an email-only step when verification is required', async () => {
     render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'Verify your email to begin.' })).toBeTruthy();
+    expect(screen.getByText('B.SC. NURSING STUDENT REGISTRATION')).toBeTruthy();
+    expect(screen.queryByText('GOVERNMENT COMPETITIVE EXAM PREPARATION')).toBeNull();
     expect(screen.getByLabelText('Email address')).toBeTruthy();
     expect(screen.queryByLabelText('Full name')).toBeNull();
   });
@@ -131,6 +133,7 @@ describe('student registration email verification flow', () => {
     fireEvent.change(await screen.findByLabelText(/^Six-digit verification code/u), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify Email' }));
     fireEvent.change(await screen.findByLabelText('Full name'), { target: { value: 'Student Name' } });
+    expect(screen.getByRole('heading', { name: 'Create your student account.' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Password/u), { target: { value: 'secure-student-password-2026' } });
     fireEvent.change(screen.getByLabelText(/^Confirm password/u), { target: { value: 'different-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
