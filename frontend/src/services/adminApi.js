@@ -78,6 +78,7 @@ export const adminApi = {
   revokeStagingRegistrationInvitation: (id) => request(`/staging-registration-invitations/${encodeURIComponent(id)}`, { method: 'DELETE', body: {} }),
   create: (resource, data, options = {}) => request(`/${resource}`, { ...options, method: 'POST', body: data }),
   update: (resource, id, data, options = {}) => request(`/${resource}/${encodeURIComponent(id)}`, { ...options, method: 'PATCH', body: data }),
+  setProductVerification: (id, status, note = '') => request(`/products/${encodeURIComponent(id)}/verification`, { method: 'PATCH', body: { status, note } }),
   remove: (resource, id, options = {}) => request(`/${resource}/${encodeURIComponent(id)}`, { ...options, method: 'DELETE' }),
   uploadPdf,
 };

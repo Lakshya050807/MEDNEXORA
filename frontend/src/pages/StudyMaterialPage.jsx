@@ -166,7 +166,7 @@ export default function StudyMaterialPage() {
 
         <section className="catalog-section" id="catalog-results" aria-labelledby="results-title">
           <div className="page-width">
-            <div className="catalog-notice"><Icon name="shield" size={16} /><span>Only published resources are listed. Original practice papers are labeled separately from verified previous-year papers, which require source and legal-availability records.</span></div>
+          <div className="catalog-notice"><Icon name="shield" size={16} /><span>Only published resources are listed. Published material may still be unverified and is labeled clearly. Original practice papers are distinguished from previous-year papers, which require separate source and legal-availability records.</span></div>
             {configError && <p className="catalog-config-warning" role="status">Exam, subject, chapter or topic options could not be loaded: {configError}</p>}
 
             <div className="catalog-content-layout">

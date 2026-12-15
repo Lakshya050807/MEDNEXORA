@@ -550,6 +550,59 @@ test('admin product create, publish, search/list, archive, and private URL handl
   assert.equal(archived.payload.product.publicationStatus, 'archived');
 });
 
+test('admin can publish unverified material, verification is separate and audited, and content edits reset verification', async () => {
+  const cookie = await loginAdmin();
+  const created = await request('/api/admin/products', {
+    method: 'POST', cookie,
+    body: {
+      exam: examId, subject: subjectId, title: 'Owner supplied nursing notes', slug: 'owner-supplied-nursing-notes',
+      description: 'Owner supplied academic notes for a published learning resource.', resourceType: 'notes',
+      publicationStatus: 'published', pricePaise: 0, contentSource: 'Source supplied by the owner',
+      contentVerificationStatus: 'verified', contentVerifiedAt: '2026-01-01T00:00:00.000Z', contentVerifiedBy: '507f1f77bcf86cd799439099',
+      publicationHistory: [{ status: 'verified', changedAt: '2026-01-01T00:00:00.000Z', changedBy: '507f1f77bcf86cd799439099' }],
+    },
+  });
+  assert.equal(created.response.status, 201, JSON.stringify(created.payload));
+  const productId = created.payload.product.id;
+  assert.equal(created.payload.product.publicationStatus, 'published');
+  assert.equal(created.payload.product.contentVerificationStatus, 'unverified');
+  assert.equal(created.payload.product.contentVerifiedAt, null);
+  assert.equal(created.payload.product.contentVerifiedBy, null);
+  assert.equal(created.payload.product.contentSource, 'Source supplied by the owner');
+  assert.equal(created.payload.product.publicationHistory.at(-1).status, 'published');
+  assert.equal(String(created.payload.product.publicationHistory.at(-1).changedBy), adminId);
+
+  const verified = await request(`/api/admin/products/${productId}/verification`, {
+    method: 'PATCH', cookie, body: { status: 'verified', note: 'Reviewed by the administrator.' },
+  });
+  assert.equal(verified.response.status, 200);
+  assert.equal(verified.payload.product.contentVerificationStatus, 'verified');
+  assert.ok(verified.payload.product.contentVerifiedAt);
+  assert.equal(String(verified.payload.product.contentVerifiedBy), adminId);
+  assert.equal(verified.payload.product.contentVerificationHistory.at(-1).action, 'verified');
+
+  const forged = await request(`/api/admin/products/${productId}`, {
+    method: 'PATCH', cookie,
+    body: { contentVerificationStatus: 'verified', contentVerifiedAt: null, contentVerifiedBy: null, contentSource: 'Updated source supplied by owner' },
+  });
+  assert.equal(forged.response.status, 200);
+  assert.equal(forged.payload.product.publicationStatus, 'published');
+  assert.equal(forged.payload.product.contentVerificationStatus, 'unverified');
+  assert.equal(forged.payload.product.contentVerifiedAt, null);
+  assert.equal(forged.payload.product.contentVerificationHistory.at(-1).action, 'reset-after-content-update');
+  assert.match(forged.payload.product.contentVerificationHistory.at(-1).note, /review is required again/u);
+});
+
+test('product verification requires admin authentication and accepts only explicit review states', async () => {
+  const anonymous = await request('/api/admin/products/507f1f77bcf86cd799439099/verification', { method: 'PATCH', body: { status: 'verified' } });
+  assert.equal(anonymous.response.status, 401);
+  const cookie = await loginAdmin();
+  const missing = await request('/api/admin/products/507f1f77bcf86cd799439099/verification', { method: 'PATCH', cookie, body: { status: 'verified' } });
+  assert.equal(missing.response.status, 404);
+  const invalid = await request('/api/admin/products/507f1f77bcf86cd799439099/verification', { method: 'PATCH', cookie, body: { status: 'official' } });
+  assert.equal(invalid.response.status, 400);
+});
+
 test('admin can save empty and named language metadata without using it as a MongoDB text-index override', async () => {
   const cookie = await loginAdmin();
   for (const [index, language] of ['', 'English'].entries()) {

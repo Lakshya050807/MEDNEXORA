@@ -201,6 +201,16 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
 .product-info h3 { min-height: 43px; margin-bottom: 15px; color: var(--navy); font-size: 13px; font-weight: 740; letter-spacing: -.15px; line-height: 1.5; }
 .product-access-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: -7px 0 10px; }
 .product-access-badges span { padding: 4px 7px; border: 1px solid var(--gold-border); border-radius: 99px; color: var(--deep-emerald); background: #fbf5df; font-size: 8px; font-weight: 750; }
+.content-verification-badge { display: inline-flex; width: fit-content; align-items: center; min-height: 22px; padding: 3px 8px; border: 1px solid #a23d34; border-radius: 99px; color: #7f211d; background: #fff0ed; font-size: 8px; font-weight: 850; letter-spacing: .035em; }
+.content-verification-badge.is-verified { border-color: #8caa91; color: #275d3c; background: #eef7ef; }
+.content-verification-notice { margin: 16px 0; padding: 14px 16px; border: 1px solid #d48b7f; border-left: 5px solid #a23d34; border-radius: 10px; color: #5b2521; background: #fff5f2; }
+.content-verification-notice.is-verified { border-color: #8caa91; border-left-color: #397151; color: #244d35; background: #f0f7f0; }
+.content-verification-notice > strong { display: block; margin-bottom: 5px; font-size: 11px; letter-spacing: .04em; }
+.content-verification-notice > p { margin: 0 0 10px; font-size: 12px; line-height: 1.55; }
+.content-verification-notice dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.content-verification-notice dl div { min-width: 0; }
+.content-verification-notice dt { font-size: 10px; font-weight: 750; }
+.content-verification-notice dd { overflow-wrap: anywhere; margin: 2px 0 0; font-size: 11px; }
 .product-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid #edf0f3; }
 .product-price { color: var(--navy); font-size: 16px; font-weight: 800; letter-spacing: -.3px; }
 .product-price-block { display: grid; gap: 4px; }
@@ -882,6 +892,8 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
   .student-dash-course-art { min-height: 170px; }
 }
 @media (max-width: 420px) {
+  .content-verification-notice { padding: 12px; }
+  .content-verification-notice dl { grid-template-columns: minmax(0, 1fr); }
   .student-dash-metrics { gap: 8px; }
   .student-dash-metric { gap: 8px; padding: 12px 10px; }
   .student-dash-metric-icon { flex-basis: 30px; width: 30px; height: 30px; }

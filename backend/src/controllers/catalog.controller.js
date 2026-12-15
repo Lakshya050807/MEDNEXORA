@@ -51,11 +51,20 @@ function normalizedReference(value) {
   };
 }
 
-export function serializeProduct(document) {
+export function serializeProduct(document, { includeAdminMetadata = false } = {}) {
   const product = typeof document?.toObject === 'function' ? document.toObject() : { ...document };
   if (!product) return null;
   delete product.__v;
   delete product.contentUrl;
+  const isVerified = product.contentVerificationStatus === 'verified'
+    && product.contentVerifiedAt instanceof Date
+    && product.contentVerifiedBy != null;
+  const contentVerificationStatus = isVerified ? 'verified' : 'unverified';
+  const contentVerifiedAt = isVerified ? product.contentVerifiedAt : null;
+  delete product.contentVerifiedBy;
+  delete product.contentVerificationNote;
+  delete product.contentVerificationHistory;
+  delete product.publicationHistory;
   const topics = (product.topics ?? []).map(normalizedReference).filter(Boolean);
   const bundleItems = (product.bundleItems ?? []).map(normalizedReference).filter(Boolean);
   const resourceType = product.resourceType;
@@ -75,6 +84,8 @@ export function serializeProduct(document) {
   return {
     ...product,
     id: String(product._id ?? product.id),
+    contentVerificationStatus,
+    contentVerifiedAt,
     exam: normalizedReference(product.exam),
     academicSemester: normalizedReference(product.academicSemester),
     subject: normalizedReference(product.subject),
@@ -89,6 +100,12 @@ export function serializeProduct(document) {
     discountPaise,
     currentPricePaise,
     isFree: currentPricePaise === 0,
+    ...(includeAdminMetadata ? {
+      contentVerifiedBy: isVerified ? String(document.contentVerifiedBy?._id ?? document.contentVerifiedBy) : null,
+      contentVerificationNote: document.contentVerificationNote ?? '',
+      contentVerificationHistory: document.contentVerificationHistory ?? [],
+      publicationHistory: document.publicationHistory ?? [],
+    } : {}),
   };
 }
 
@@ -293,7 +310,7 @@ const adminFields = {
   subject: ['exam', 'academicSemester', 'name', 'slug', 'programSlug', 'semesterNumber', 'description', 'sortOrder', 'publicationStatus'],
   chapter: ['exam', 'subject', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
   topic: ['exam', 'subject', 'chapter', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
-  product: ['exam', 'academicSemester', 'title', 'slug', 'description', 'detailedDescription', 'category', 'difficultyLevel', 'language', 'pricePaise', 'discountPaise', 'thumbnailUrl', 'subject', 'chapter', 'topic', 'topics', 'bundleItems', 'resourceType', 'publicationStatus', 'paperClassification', 'previousYearSource', 'format', 'fileSizeBytes', 'durationMinutes', 'course', 'keywords', 'learningOutcomes', 'preview', 'contentUrl'],
+  product: ['exam', 'academicSemester', 'title', 'slug', 'description', 'detailedDescription', 'contentSource', 'category', 'difficultyLevel', 'language', 'pricePaise', 'discountPaise', 'thumbnailUrl', 'subject', 'chapter', 'topic', 'topics', 'bundleItems', 'resourceType', 'publicationStatus', 'paperClassification', 'previousYearSource', 'format', 'fileSizeBytes', 'durationMinutes', 'course', 'keywords', 'learningOutcomes', 'preview', 'contentUrl'],
   course: ['product', 'exam', 'academicSemester', 'category', 'targetAudience', 'subjects', 'courseType', 'durationMinutes', 'lessonCount', 'outline', 'modules', 'publicationStatus'],
   questionBank: ['exam', 'subject', 'product', 'title', 'questions', 'publicationStatus'],
   mockTest: ['product', 'exam', 'academicSemester', 'title', 'description', 'instructions', 'questionBanks', 'durationMinutes', 'questionCount', 'marksPerQuestion', 'totalMarks', 'negativeMarkingEnabled', 'negativeMarksPerQuestion', 'patternVerified', 'allowAnswerReview', 'revealExplanations', 'publicationStatus'],
@@ -301,11 +318,27 @@ const adminFields = {
 
 function adminHandlers(Model, kind, validate = async () => {}) {
   const fields = adminFields[kind];
+  const addHistoryEvent = (document, field, event) => {
+    const history = Array.isArray(document[field]) ? document[field] : [];
+    document[field] = [...history, event].slice(-50);
+  };
   return {
     create: async (request, response, next) => {
       let operation = `${Model.modelName ?? kind}.validate`;
       try {
         const data = toAdminBody(request.body, fields);
+        if (kind === 'product') {
+          const now = new Date();
+          data.contentVerificationStatus = 'unverified';
+          data.contentVerifiedAt = null;
+          data.contentVerifiedBy = null;
+          data.contentVerificationNote = '';
+          data.contentVerificationHistory = [];
+          data.publicationHistory = data.publicationStatus === 'published'
+            ? [{ status: 'published', changedAt: now, changedBy: request.admin?._id }]
+            : [];
+          data.contentUploadedAt = data.contentUrl ? now : null;
+        }
         if (kind === 'course' && Array.isArray(data.modules)) {
           data.modules = preserveCourseModules([], data.modules, { allowNewIds: true });
           data.lessonCount = data.modules.reduce((count, module) => count + (module.lessons?.length ?? 0), 0);
@@ -313,7 +346,7 @@ function adminHandlers(Model, kind, validate = async () => {}) {
         await validate(data);
         operation = `${Model.modelName ?? kind}.create`;
         const document = await Model.create(data);
-        return response.status(201).json({ [kind]: kind === 'product' ? serializeProduct(document) : document.toJSON() });
+        return response.status(201).json({ [kind]: kind === 'product' ? serializeProduct(document, { includeAdminMetadata: true }) : document.toJSON() });
       } catch (error) {
         if (kind === 'product') logStudyMaterialMongoError(error, operation, Model);
         const validationMessage = safeValidationMessage(error);
@@ -329,16 +362,39 @@ function adminHandlers(Model, kind, validate = async () => {}) {
         const document = await Model.findById(request.params.id);
         if (!document) return response.status(404).json({ message: 'The catalogue item was not found.' });
         const data = toAdminBody(request.body, fields);
+        const previousPublicationStatus = document.publicationStatus;
+        const previousVerificationStatus = document.contentVerificationStatus ?? 'unverified';
+        const productContentFields = ['title', 'slug', 'description', 'detailedDescription', 'contentSource', 'contentUrl', 'resourceType', 'category', 'format', 'thumbnailUrl', 'fileSizeBytes', 'durationMinutes', 'subject', 'academicSemester', 'chapter', 'topic', 'topics', 'keywords', 'learningOutcomes', 'preview', 'paperClassification', 'previousYearSource'];
+        const contentChanged = kind === 'product' && productContentFields.some((field) => Object.hasOwn(data, field));
         if (kind === 'course' && Array.isArray(data.modules)) {
           data.modules = preserveCourseModules(document.modules ?? [], data.modules);
           data.lessonCount = data.modules.reduce((count, module) => count + (module.lessons?.length ?? 0), 0);
         }
         document.set(data);
+        if (kind === 'product') {
+          const actor = request.admin?._id;
+          const now = new Date();
+          if (document.publicationStatus !== previousPublicationStatus) {
+            const history = Array.isArray(document.publicationHistory) ? document.publicationHistory : [];
+            document.publicationHistory = [...history, { status: document.publicationStatus, changedAt: now, changedBy: actor }].slice(-50);
+          }
+          if (Object.hasOwn(data, 'contentUrl')) document.contentUploadedAt = data.contentUrl ? now : null;
+          if (contentChanged && previousVerificationStatus === 'verified') {
+            document.contentVerificationStatus = 'unverified';
+            document.contentVerifiedAt = null;
+            document.contentVerifiedBy = null;
+            document.contentVerificationNote = '';
+            addHistoryEvent(document, 'contentVerificationHistory', {
+              action: 'reset-after-content-update', changedAt: now, changedBy: actor,
+              note: 'Content changed; administrator review is required again.',
+            });
+          }
+        }
         operation = `${Model.modelName ?? kind}.validate`;
         await validate(document);
         operation = `${Model.modelName ?? kind}.save`;
         await document.save();
-        return response.status(200).json({ [kind]: kind === 'product' ? serializeProduct(document) : document.toJSON() });
+        return response.status(200).json({ [kind]: kind === 'product' ? serializeProduct(document, { includeAdminMetadata: true }) : document.toJSON() });
       } catch (error) {
         if (kind === 'product') logStudyMaterialMongoError(error, operation, Model);
         const validationMessage = safeValidationMessage(error);
@@ -351,6 +407,41 @@ function adminHandlers(Model, kind, validate = async () => {}) {
 }
 
 export function createCatalogController({ AcademicProgramModel, AcademicSemesterModel, ProductModel, ExamModel, SubjectModel, ChapterModel, TopicModel, CourseModel, QuestionBankModel, MockTestModel, TestAttemptModel, OrderModel, PurchasedAccessModel }) {
+  const setProductVerification = async (request, response, next) => {
+    try {
+      if (!validObjectId(request.params.id)) return badRequest(response, 'Enter a valid catalogue item ID.');
+      const status = request.body?.status;
+      if (!['verified', 'unverified'].includes(status)) return badRequest(response, 'Choose verified or unverified as the content review status.');
+      const note = typeof request.body?.note === 'string' ? request.body.note.trim() : '';
+      if (note.length > 1000) return badRequest(response, 'The review note must be 1,000 characters or fewer.');
+      const document = await ProductModel.findById(request.params.id);
+      if (!document) return response.status(404).json({ message: 'The catalogue item was not found.' });
+      const previous = document.contentVerificationStatus === 'verified' && document.contentVerifiedAt && document.contentVerifiedBy
+        ? 'verified'
+        : 'unverified';
+      if (previous === status) return response.status(200).json({ product: serializeProduct(document, { includeAdminMetadata: true }) });
+      const actor = request.admin?._id;
+      if (!validObjectId(actor)) return response.status(403).json({ message: 'Administrator identity could not be verified.' });
+      const now = new Date();
+      document.contentVerificationStatus = status;
+      document.contentVerifiedAt = status === 'verified' ? now : null;
+      document.contentVerifiedBy = status === 'verified' ? actor : null;
+      document.contentVerificationNote = status === 'verified' ? note : '';
+      const history = Array.isArray(document.contentVerificationHistory) ? document.contentVerificationHistory : [];
+      document.contentVerificationHistory = [...history, {
+        action: status === 'verified' ? 'verified' : 'marked-unverified',
+        changedAt: now,
+        changedBy: actor,
+        note,
+      }].slice(-50);
+      await document.save();
+      return response.status(200).json({ product: serializeProduct(document, { includeAdminMetadata: true }) });
+    } catch (error) {
+      const validationMessage = safeValidationMessage(error);
+      if (validationMessage) return badRequest(response, validationMessage);
+      return next(error);
+    }
+  };
   const validateAcademicProgram = async (data) => {
     const slug = String(data.slug ?? '').trim().toLowerCase();
     if (slug && AcademicProgramModel?.findOne) {
@@ -1114,6 +1205,7 @@ export function createCatalogController({ AcademicProgramModel, AcademicSemester
       deleteTopic,
       createProduct: productAdmin.create,
       updateProduct: productAdmin.update,
+      setProductVerification,
       deleteProduct,
       createCourse: courseAdmin.create,
       updateCourse: courseAdmin.update,

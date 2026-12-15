@@ -59,3 +59,13 @@ test('staging invitation management uses authenticated same-origin no-store admi
   }
   assert.deepEqual(JSON.parse(calls[1].options.body), { email: 'student@example.test' });
 });
+
+test('product content verification uses a separate authenticated same-origin admin action', async (t) => {
+  const calls = mockJson(t);
+  await adminApi.setProductVerification('material-id', 'verified', 'Reviewed by the content team.');
+  assert.equal(calls[0].url, '/api/admin/products/material-id/verification');
+  assert.equal(calls[0].options.method, 'PATCH');
+  assert.equal(calls[0].options.credentials, 'same-origin');
+  assert.equal(calls[0].options.cache, 'no-store');
+  assert.deepEqual(JSON.parse(calls[0].options.body), { status: 'verified', note: 'Reviewed by the content team.' });
+});

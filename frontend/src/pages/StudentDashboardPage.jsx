@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
+import ContentVerificationNotice from '../components/ContentVerificationNotice.jsx';
 import { formatPricePaise } from '../data/catalog.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { AuthApiError, authApi } from '../services/authApi.js';
@@ -71,6 +72,7 @@ function ResourceRow({ resource }) {
       <div className="student-dash-resource-copy">
         <span className="student-dash-tag">{resource.accessSource === 'free' ? 'Free access' : 'Purchased'} · {resourceLabels[resource.resourceType] ?? 'Study resource'}</span>
         <h3>{resource.detailUrl ? <a href={resource.detailUrl}>{resource.title}</a> : resource.title}</h3>
+        <ContentVerificationNotice material={resource} />
         <p>{[resource.subject, resource.exam, resource.acquiredAt ? `Added ${dateLabel(resource.acquiredAt)}` : ''].filter(Boolean).join(' · ') || 'MEDNEXORA learning resource'}</p>
       </div>
       <div className="student-dash-resource-action">

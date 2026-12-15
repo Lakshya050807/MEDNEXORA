@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import ContentVerificationNotice from '../components/ContentVerificationNotice.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import { formatPricePaise } from '../data/catalog.js';
@@ -27,6 +28,7 @@ function CourseCard({ course }) {
       </div>
       <h3>{product.title || 'Published course'}</h3>
       <p>{product.description || 'Course details are being prepared.'}</p>
+      <ContentVerificationNotice material={product} compact />
       <div className="nursing-course-meta">
         <span><Icon name="play" size={15} /> {course.lessonCount > 0 ? `${course.lessonCount} published lessons` : 'Lesson outline in progress'}</span>
         {course.durationMinutes > 0 && <span>{course.durationMinutes} min</span>}
@@ -120,7 +122,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
                     <a href={`/practice?academicSemesterId=${encodeURIComponent(subject.academicSemesterId)}&subjectId=${encodeURIComponent(subject.id)}`}>Practice questions and MCQs</a>
                   </div>
                 </article>
-              ))}</div> : <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h3>Subject details are being prepared</h3><p>There are no published subjects for this semester yet. Please check back after MEDNEXORA adds and publishes the verified catalogue.</p></div>}
+              ))}</div> : <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h3>Subject details are being prepared</h3><p>There are no published subjects for this semester yet. The content team is preparing the catalogue; material published before independent review will carry an unverified label.</p></div>}
             </section>
 
             <section className="nursing-semester-section nursing-courses-section" aria-labelledby="semester-courses-title">
@@ -128,7 +130,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
               {catalogue.courses.length ? <div className="nursing-course-grid">{catalogue.courses.map((course) => <CourseCard key={course.id} course={course} />)}</div> : <div className="nursing-semester-empty nursing-course-empty"><h3>No published courses yet</h3><p>Video lectures and course access options will appear here after courses are configured and published.</p><a href="/study-material">Browse currently published study materials <Icon name="arrowUpRight" size={15} /></a></div>}
             </section>
           </>}
-          <p className="nursing-catalogue-note"><Icon name="shield" size={16} /> Verified Semester 1 content is being prepared. Paid purchases and checkout are currently unavailable.</p>
+          <p className="nursing-catalogue-note"><Icon name="shield" size={16} /> Published material may be unverified and will be labeled clearly. MEDNEXORA does not claim the semester catalogue is complete. Paid purchases and checkout are currently unavailable.</p>
         </div>
       </main>
       <SiteFooter />

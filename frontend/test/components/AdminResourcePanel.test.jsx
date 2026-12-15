@@ -7,7 +7,7 @@ import { adminApi } from '../../src/services/adminApi.js';
 vi.mock('../../src/services/adminApi.js', () => ({
   adminApi: {
     list: vi.fn(), overview: vi.fn(), profile: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(),
-    create: vi.fn(), update: vi.fn(), remove: vi.fn(), uploadPdf: vi.fn(),
+    create: vi.fn(), update: vi.fn(), remove: vi.fn(), uploadPdf: vi.fn(), setProductVerification: vi.fn(),
   },
   formatRupees: (value) => `₹${value}`,
 }));
@@ -37,5 +37,23 @@ describe('Admin study material creation errors', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toBe(message);
     expect(screen.queryByText(/MongoServerError|keyPattern|E11000/)).toBeNull();
+  });
+
+  it('requires an explicit admin action before changing the content review state', async () => {
+    adminApi.list.mockResolvedValue({
+      items: [{ id: 'material-1', title: 'Unverified nursing notes', publicationStatus: 'published', contentVerificationStatus: 'unverified' }],
+      pagination: { page: 1, pages: 1, total: 1 },
+    });
+    adminApi.setProductVerification.mockResolvedValue({ product: { id: 'material-1', contentVerificationStatus: 'verified' } });
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    render(<AdminResourcePanel
+      resource="products" title="Study materials" description="Manage published materials."
+      fields={[]} columns={[{ name: 'title', label: 'Resource' }, { name: 'contentVerificationStatus', label: 'Review' }]}
+    />);
+    await screen.findByText('Unverified nursing notes');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify content' }));
+    await waitFor(() => expect(adminApi.setProductVerification).toHaveBeenCalledWith('material-1', 'verified'));
+    expect(window.confirm).toHaveBeenCalled();
+    expect(await screen.findByRole('status')).toBeTruthy();
   });
 });

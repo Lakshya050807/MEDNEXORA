@@ -303,7 +303,8 @@ test('verified owner download proxies only a configured private-origin PDF', asy
   const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
   const response = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
   assert.equal(response.response.status, 200);
-  assert.match(response.response.headers.get('content-disposition'), /biology-revision-notes\.pdf/iu);
+  assert.match(response.response.headers.get('content-disposition'), /UNVERIFIED MATERIAL - biology-revision-notes\.pdf/iu);
+  assert.equal(response.response.headers.get('x-mednexora-material-verification'), 'unverified');
   assert.equal(response.response.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(response.body, '%PDF-1.7 student copy');
   assert.equal(fetchedAssetUrl, 'https://files.example.test/private/biology.pdf');
@@ -345,11 +346,13 @@ test('free PDF access is claimed on the server, idempotent, listed in My Library
   const library = await request('/api/student/dashboard', { cookie });
   const freeItem = library.body.dashboard.purchased.materials.find((item) => item.id === ids.productFreePdf);
   assert.equal(freeItem.accessSource, 'free');
+  assert.equal(freeItem.contentVerificationStatus, 'unverified');
   assert.equal(freeItem.downloadAvailable, true);
   assert.equal('contentUrl' in freeItem, false);
 
   const freeDownload = await request(`/api/student/resources/${ids.productFreePdf}/download`, { cookie });
   assert.equal(freeDownload.response.status, 200);
+  assert.match(freeDownload.response.headers.get('content-disposition'), /UNVERIFIED MATERIAL/iu);
   assert.equal(freeDownload.body, '%PDF-1.7 student copy');
 
   const otherCookie = await registerAndLogin('rohan@example.com', 'Rohan Student');
@@ -372,6 +375,7 @@ test('verified owner can download a locally uploaded PDF through the authenticat
   assert.equal(response.response.status, 200);
   assert.equal(response.body, content.toString());
   assert.equal(response.response.headers.get('content-type'), 'application/pdf');
+  assert.equal(response.response.headers.get('x-mednexora-material-verification'), 'unverified');
   assert.equal(fetchedAssetUrl, null);
 });
 

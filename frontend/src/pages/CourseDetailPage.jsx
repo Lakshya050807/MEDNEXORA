@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
+import ContentVerificationNotice from '../components/ContentVerificationNotice.jsx';
 import { formatPricePaise } from '../data/catalog.js';
 import { courseApi } from '../services/courseApi.js';
 import { useCart } from '../context/CartContext.jsx';
@@ -71,6 +72,7 @@ export default function CourseDetailPage({ courseId }) {
               <p className="eyebrow"><span className="eyebrow-dot" /> {course.category || 'MEDNEXORA learning'} · {course.exam?.name || course.academicSemester?.name || 'Published course'}</p>
               <h1>{product.title}</h1>
               <p>{product.description}</p>
+              <ContentVerificationNotice material={product} />
               <div className="course-detail-meta">{course.lessonCount > 0 ? <span><Icon name="play" size={16} /> {course.lessonCount} lessons</span> : <span>Course outline in progress</span>}{course.durationMinutes && <span>{course.durationMinutes} minutes</span>}<span>{course.subjects?.length || 0} subjects</span></div>
               {course.subjects?.length > 0 && <div className="course-subject-tags">{course.subjects.map((subject) => <span key={subject.id}>{subject.name || 'Subject'}</span>)}</div>}
               <div className="course-detail-action-row"><strong>{product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise) ?? 'Price unavailable'}</strong>{product.isFree ? <a className="course-primary-link" href={`/login?next=${loginNext}`}>Start this course <Icon name="arrow" size={16} /></a> : <div className="course-purchase-actions">{paidPurchasesEnabled && product.id && <a className="course-primary-link" href={`/products/${encodeURIComponent(product.slug || product.id)}`}>Purchase course <Icon name="arrow" size={16} /></a>}<a className="course-secondary-link" href="/my-courses">Already enrolled?</a></div>}</div>

@@ -154,6 +154,10 @@ export function serializeCourse(value) {
     id: idOf(course),
     product: productValue ? {
       id: idOf(productValue),
+      contentVerificationStatus: productValue.contentVerificationStatus === 'verified' && productValue.contentVerifiedAt && productValue.contentVerifiedBy ? 'verified' : 'unverified',
+      contentSource: productValue.contentSource ?? '',
+      contentUploadedAt: productValue.contentUploadedAt ?? null,
+      contentVerifiedAt: productValue.contentVerificationStatus === 'verified' && productValue.contentVerifiedAt && productValue.contentVerifiedBy ? productValue.contentVerifiedAt : null,
       title: productValue.title ?? '',
       slug: productValue.slug ?? '',
       description: productValue.description ?? '',
@@ -189,7 +193,7 @@ export function serializeCourse(value) {
 
 function populateCourse(query) {
   return query
-    .populate({ path: 'product', select: 'title slug description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise publicationStatus exam academicSemester', match: { publicationStatus: 'published' }, populate: { path: 'academicSemester', select: 'name semesterNumber publicationStatus academicProgram', populate: { path: 'academicProgram', select: 'name slug publicationStatus' } } })
+    .populate({ path: 'product', select: 'title slug description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise publicationStatus exam academicSemester contentSource contentUploadedAt contentVerificationStatus contentVerifiedAt contentVerifiedBy', match: { publicationStatus: 'published' }, populate: { path: 'academicSemester', select: 'name semesterNumber publicationStatus academicProgram', populate: { path: 'academicProgram', select: 'name slug publicationStatus' } } })
     .populate({ path: 'exam', select: 'name slug region publicationStatus', match: publishedExamFilter() })
     .populate({ path: 'academicSemester', select: 'name semesterNumber publicationStatus academicProgram', populate: { path: 'academicProgram', select: 'name slug publicationStatus' } })
     .populate({ path: 'subjects', select: 'name slug publicationStatus exam academicSemester programSlug semesterNumber', populate: { path: 'academicSemester', select: 'publicationStatus academicProgram', populate: { path: 'academicProgram', select: 'publicationStatus' } } })

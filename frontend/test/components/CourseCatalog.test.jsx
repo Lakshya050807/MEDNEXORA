@@ -24,7 +24,8 @@ describe('course catalogue', () => {
     const { container } = render(<CourseCatalogPage />);
 
     expect(await screen.findByRole('heading', { name: 'No published courses yet' })).toBeTruthy();
-    expect(screen.getByText(/after verified academic content has been added and published/u)).toBeTruthy();
+    expect(screen.getByText(/after course information is added and published/u)).toBeTruthy();
+    expect(screen.getByText(/content has been independently reviewed/u)).toBeTruthy();
     expect(container.querySelector('.course-coming-soon-art')).toBeNull();
     expect(screen.queryByText(/Physics|Chemistry|Biology/u)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'B.Sc. Nursing Entrance Preparation' })).toBeNull();

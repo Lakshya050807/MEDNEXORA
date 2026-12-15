@@ -38,6 +38,10 @@ function productSummary(product, { downloadAvailable = false, accessSource = 'pu
     language: product.language ?? '',
     thumbnailUrl: product.thumbnailUrl ?? '',
     resourceType: product.resourceType,
+    contentVerificationStatus: product.contentVerificationStatus === 'verified' && product.contentVerifiedAt && product.contentVerifiedBy ? 'verified' : 'unverified',
+    contentSource: product.contentSource ?? '',
+    contentUploadedAt: product.contentUploadedAt ?? null,
+    contentVerifiedAt: product.contentVerificationStatus === 'verified' && product.contentVerifiedAt && product.contentVerifiedBy ? product.contentVerifiedAt : null,
     pricePaise: Number.isSafeInteger(product.pricePaise) ? product.pricePaise : null,
     discountPaise: Number(product.discountPaise ?? 0),
     currentPricePaise: Number.isSafeInteger(product.currentPricePaise) ? product.currentPricePaise : null,
@@ -241,7 +245,7 @@ export function createStudentController({
       TestAttemptModel.countDocuments(completedAttemptFilter),
       queryRows(CourseProgressModel.find({ student: studentId }), { select: 'course completedLessonIds lastLessonId updatedAt' }),
       queryRows(ProductModel.find({ publicationStatus: 'published', currentPricePaise: 0 }), {
-        select: 'title description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam academicSemester publicationStatus updatedAt',
+        select: 'title description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam academicSemester publicationStatus updatedAt contentSource contentUploadedAt contentVerificationStatus contentVerifiedAt contentVerifiedBy',
         populate: [subjectPopulate, 'chapter', topicPopulate, topicsPopulate, examPopulate, academicSemesterPopulate],
       }),
     ]);
@@ -258,7 +262,7 @@ export function createStudentController({
 
     const purchasedProducts = libraryProductIds.size
       ? (await queryRows(ProductModel.find({ _id: { $in: [...libraryProductIds] }, publicationStatus: 'published' }), {
-        select: '+contentUrl title description detailedDescription category language fileSizeBytes format thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam academicSemester updatedAt publicationStatus',
+        select: '+contentUrl title description detailedDescription category language fileSizeBytes format thumbnailUrl resourceType pricePaise discountPaise currentPricePaise subject chapter topic topics exam academicSemester updatedAt publicationStatus contentSource contentUploadedAt contentVerificationStatus contentVerifiedAt contentVerifiedBy',
         populate: [subjectPopulate, 'chapter', topicPopulate, topicsPopulate, examPopulate, academicSemesterPopulate],
       })).filter(isPublishedCatalogueProduct)
       : [];
@@ -490,7 +494,7 @@ export function createStudentController({
         const productId = request.params.productId;
         if (!mongoose.isValidObjectId(productId)) return response.status(400).json({ message: 'Enter a valid resource ID.' });
         const product = await queryRows(ProductModel.findOne({ _id: productId, publicationStatus: 'published' }), {
-          select: '+contentUrl title publicationStatus exam subject chapter topic topics academicSemester',
+          select: '+contentUrl title publicationStatus exam subject chapter topic topics academicSemester contentVerificationStatus contentVerifiedAt contentVerifiedBy',
           populate: [examPopulate, subjectPopulate, 'chapter', topicPopulate, topicsPopulate, academicSemesterPopulate],
         });
         if (!isPublishedCatalogueProduct(product)) return response.status(404).json({ message: 'The resource could not be found.' });
@@ -498,6 +502,9 @@ export function createStudentController({
         const access = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId, status: 'active' }), { select: 'student product order source status' });
         if (!await isVerifiedPurchasedAccess({ access, OrderModel, ProductAccessRevocationModel, studentId, productId })) return response.status(403).json({ message: 'A verified purchase is required to download this resource.' });
 
+        const contentIsVerified = product.contentVerificationStatus === 'verified' && product.contentVerifiedAt && product.contentVerifiedBy;
+        const downloadName = `${contentIsVerified ? '' : 'UNVERIFIED MATERIAL - '}${downloadFilename(product.title)}.pdf`;
+        response.set('X-MEDNEXORA-Material-Verification', contentIsVerified ? 'verified' : 'unverified');
         const localPath = localPrivatePdfPath(product.contentUrl, privateStorageDir);
         if (localPath) {
           let fileInfo;
@@ -511,7 +518,7 @@ export function createStudentController({
           if (fileInfo.size > maxPrivatePdfBytes) return response.status(413).json({ message: 'This PDF exceeds the 50 MB download limit.' });
           response.status(200);
           response.set('Content-Type', 'application/pdf');
-          response.set('Content-Disposition', `attachment; filename="${downloadFilename(product.title)}.pdf"`);
+          response.set('Content-Disposition', `attachment; filename="${downloadName}"`);
           response.set('Cache-Control', 'private, no-store');
           response.set('X-Content-Type-Options', 'nosniff');
           response.set('Content-Length', String(fileInfo.size));
@@ -560,7 +567,7 @@ export function createStudentController({
 
           response.status(200);
           response.set('Content-Type', 'application/pdf');
-          response.set('Content-Disposition', `attachment; filename="${downloadFilename(product.title)}.pdf"`);
+          response.set('Content-Disposition', `attachment; filename="${downloadName}"`);
           response.set('Cache-Control', 'private, no-store');
           response.set('X-Content-Type-Options', 'nosniff');
           if (contentLength !== null) response.set('Content-Length', String(contentLength));

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import ProductCard from '../components/ProductCard.jsx';
 import ProductCover from '../components/ProductCover.jsx';
+import ContentVerificationNotice from '../components/ContentVerificationNotice.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
 import { formatPricePaise } from '../data/catalog.js';
@@ -112,6 +113,7 @@ export default function ProductDetailPage({ productId }) {
               <div className="detail-badges"><span className="detail-type-badge">{product.resourceTypeLabel}</span>{product.paperLabel && <span className="paper-verification-badge">{product.paperLabel}</span>}</div>
               <h1 id="product-title">{product.title}</h1>
               <p className="product-detail-description">{product.description}</p>
+              <ContentVerificationNotice material={product} />
               <dl className="product-facts">
                 <div><dt>{catalogueAssociation.label}</dt><dd>{catalogueAssociation.value}</dd></div>
                 <div><dt>Subject</dt><dd>{product.subject?.name || 'Not specified'}</dd></div>

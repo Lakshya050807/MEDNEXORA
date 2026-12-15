@@ -1,5 +1,6 @@
 import Icon from './Icon.jsx';
 import ProductCover from './ProductCover.jsx';
+import ContentVerificationNotice from './ContentVerificationNotice.jsx';
 import { formatPricePaise } from '../data/catalog.js';
 import { useCart } from '../context/CartContext.jsx';
 
@@ -19,6 +20,7 @@ export default function ProductCard({ product }) {
           <span>{product.categoryLabel || product.resourceTypeLabel || 'Study material'}</span>
         </div>
         <h3>{product.title}</h3>
+        <ContentVerificationNotice material={product} compact />
         <div className="product-access-badges"><span>{product.isFree ? 'Free' : 'Paid'}</span>{product.freePreview && <span>Preview available</span>}</div>
         <div className="product-bottom">
           <span className="product-price-block">

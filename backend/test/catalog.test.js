@@ -82,6 +82,10 @@ const publishedProduct = {
   keywords: ['biology'],
   preview: { title: 'Public excerpt', excerpt: 'Only this configured excerpt is visible.' },
   contentUrl: 'private://paid-file.pdf',
+  contentSource: 'Source supplied by the owner',
+  contentVerificationStatus: 'unverified',
+  contentVerificationHistory: [{ action: 'verified', changedBy: 'admin-id', changedAt: new Date() }],
+  publicationHistory: [{ status: 'published', changedBy: 'admin-id', changedAt: new Date() }],
   createdAt: new Date('2026-10-01T00:00:00Z'),
 };
 
@@ -296,6 +300,11 @@ test('product detail queries only published listings and returns only the config
   assert.equal(detailFilter.publicationStatus, 'published');
   assert.equal(found.payload.product.subject.name, 'Biology');
   assert.equal(found.payload.product.language, 'Hindi');
+  assert.equal(found.payload.product.contentVerificationStatus, 'unverified', 'legacy material without review metadata fails closed');
+  assert.equal(found.payload.product.contentSource, 'Source supplied by the owner');
+  assert.equal('contentVerifiedBy' in found.payload.product, false);
+  assert.equal('contentVerificationHistory' in found.payload.product, false);
+  assert.equal('publicationHistory' in found.payload.product, false);
   assert.equal(found.payload.product.detailedDescription, 'A longer product-detail description.');
   assert.deepEqual(found.payload.product.preview, { title: 'Public excerpt', excerpt: 'Only this configured excerpt is visible.' });
   assert.equal('contentUrl' in found.payload.product, false);
@@ -362,6 +371,7 @@ test('money is stored in paise and published previous-year papers require verifi
     discountPaise: 2500,
   });
   await practice.validate();
+  assert.equal(practice.contentVerificationStatus, 'unverified');
   assert.equal(practice.currentPricePaise, 10000);
 
   const unverifiedPreviousYearPaper = new StudyMaterial({

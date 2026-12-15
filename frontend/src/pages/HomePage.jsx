@@ -70,11 +70,11 @@ export default function HomePage() {
               <p>Only published, administrator-managed course information is displayed here.</p>
             </div>
             {catalogueState === 'loading' ? (
-              <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Checking the published catalogue</h3><p>Loading verified Semester 1 subjects and courses.</p></div>
+              <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Checking the published catalogue</h3><p>Loading configured Semester 1 subjects and courses.</p></div>
             ) : catalogueState === 'error' ? (
               <div className="catalog-state-panel" role="alert"><h3>Catalogue temporarily unavailable</h3><p>{catalogueError}</p><button className="secondary-button" type="button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button></div>
             ) : subjectCount === 0 && courseCount === 0 ? (
-              <div className="nursing-semester-empty" role="status"><span className="nursing-empty-mark"><Icon name="book" size={20} /></span><h3>Semester 1 content is being prepared</h3><p>Official subjects and learning materials will appear here after the MEDNEXORA team adds and publishes verified content. No syllabus or study material is being invented.</p><a className="nursing-course-link" href="/bsc-nursing/semester-1">Open the Semester 1 catalogue <Icon name="arrowUpRight" size={16} /></a></div>
+              <div className="nursing-semester-empty" role="status"><span className="nursing-empty-mark"><Icon name="book" size={20} /></span><h3>Semester 1 content is being prepared</h3><p>Subjects and learning materials will appear here after the MEDNEXORA team adds and publishes them. Published material will be labeled if it has not been independently verified; no syllabus or study material is being invented.</p><a className="nursing-course-link" href="/bsc-nursing/semester-1">Open the Semester 1 catalogue <Icon name="arrowUpRight" size={16} /></a></div>
             ) : (
               <div className="nursing-semester-empty" role="status"><span className="nursing-empty-mark"><Icon name="checklist" size={20} /></span><h3>Published Semester 1 content is available</h3><p>The catalogue currently contains {subjectCount} published subject{subjectCount === 1 ? '' : 's'} and {courseCount} published course{courseCount === 1 ? '' : 's'}.</p><a className="nursing-course-link" href="/bsc-nursing/semester-1">Browse published content <Icon name="arrowUpRight" size={16} /></a></div>
             )}

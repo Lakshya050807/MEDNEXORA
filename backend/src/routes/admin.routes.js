@@ -107,6 +107,7 @@ export function createAdminRoutes({
   router.delete('/topics/:id', verifyOrigin, controller.admin.deleteTopic);
   router.post('/products', verifyOrigin, controller.admin.createProduct);
   router.patch('/products/:id', verifyOrigin, controller.admin.updateProduct);
+  router.patch('/products/:id/verification', verifyOrigin, controller.admin.setProductVerification);
   router.delete('/products/:id', verifyOrigin, controller.admin.deleteProduct);
   router.post('/courses', verifyOrigin, controller.admin.createCourse);
   router.patch('/courses/:id', verifyOrigin, controller.admin.updateCourse);

@@ -113,7 +113,7 @@ function buildEntityList(Model, { searchFields, populate = [], baseFilter = {}, 
       let listQuery = Model.find(filter).sort(sortOptions[sortKey]).skip(skip).limit(limit);
       for (const options of populate) listQuery = listQuery.populate(options);
       const [total, items] = await Promise.all([Model.countDocuments(filter), listQuery.lean()]);
-      const mapped = Model.modelName === 'StudyMaterial' ? items.map(serializeProduct) : items;
+      const mapped = Model.modelName === 'StudyMaterial' ? items.map((item) => serializeProduct(item, { includeAdminMetadata: true })) : items;
       return response.status(200).json({ items: mapped, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
     } catch (error) {
       if (error?.status === 400) return response.status(400).json({ message: error.message });
