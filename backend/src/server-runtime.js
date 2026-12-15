@@ -24,21 +24,9 @@ import RegistrationVerificationChallenge from './models/RegistrationVerification
 import EmailDeliveryOutbox from './models/EmailDeliveryOutbox.js';
 import ProductAccessRevocation from './models/ProductAccessRevocation.js';
 import { ensurePrimaryExamIndex } from './db/ensure-primary-exam-index.js';
+import { ensurePurchaseReservationBackfill } from './db/reservation-preflight.js';
 import { startApiServer } from './server-lifecycle.js';
 import { logStartupDiagnostic } from './startup-diagnostics.js';
-
-async function ensurePurchaseReservationBackfill(OrderModel) {
-  const legacyActiveOrders = await OrderModel.countDocuments({
-    status: { $in: ['pending', 'failed', 'paid'] },
-    $or: [
-      { reservationProductIds: { $exists: false } },
-      { reservationProductIds: { $size: 0 } },
-    ],
-  });
-  if (legacyActiveOrders > 0) {
-    throw new Error('Payment reservation migration is required. Run `npm run payments:reservations:backfill -- --apply` before starting the API.');
-  }
-}
 
 async function startServer() {
   await startApiServer({
