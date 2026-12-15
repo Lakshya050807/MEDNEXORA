@@ -117,10 +117,9 @@ test('production refuses staging project identity, missing target, and preview r
   }), /must be explicitly set/u);
 });
 
-test('the production Vercel project skips Preview builds without resolving an API origin', () => {
+test('Preview builds without an explicit target are skipped before resolving an API origin', () => {
   const config = createVercelConfig({
     deploymentEnv: 'preview',
-    vercelProjectProductionUrl: productionProjectHost,
   });
 
   assert.deepEqual(config, { ignoreCommand: 'node -e "process.exit(0)"' });
@@ -200,7 +199,7 @@ test('the Vercel config module reads staging settings and fails closed on projec
   });
   assert.notEqual(mismatchedProjectProcess.status, 0);
 
-  const ignoredProductionPreviewProcess = spawnSync(process.execPath, ['--input-type=module', '-e', `
+  const ignoredUntargetedPreviewProcess = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import { config } from ${JSON.stringify(configModule)};
     process.stdout.write(JSON.stringify(config));
   `], {
@@ -208,11 +207,12 @@ test('the Vercel config module reads staging settings and fails closed on projec
     env: {
       ...process.env,
       VERCEL_ENV: 'preview',
-      VERCEL_PROJECT_PRODUCTION_URL: productionProjectHost,
+      MEDNEXORA_DEPLOYMENT_TARGET: '',
+      VERCEL_PROJECT_PRODUCTION_URL: 'mednexora.site',
     },
   });
-  assert.equal(ignoredProductionPreviewProcess.status, 0, ignoredProductionPreviewProcess.stderr);
-  assert.deepEqual(JSON.parse(ignoredProductionPreviewProcess.stdout), {
+  assert.equal(ignoredUntargetedPreviewProcess.status, 0, ignoredUntargetedPreviewProcess.stderr);
+  assert.deepEqual(JSON.parse(ignoredUntargetedPreviewProcess.stdout), {
     ignoreCommand: 'node -e "process.exit(0)"',
   });
 });

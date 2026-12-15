@@ -100,15 +100,12 @@ export function createVercelConfig({
   publicSiteUrl,
   vercelProjectProductionUrl,
 } = {}) {
-  const productionProjectHost = new URL(PRODUCTION_VERCEL_PROJECT_ORIGIN).host;
   if (deploymentEnv === 'preview'
     && (typeof deploymentTarget !== 'string' || deploymentTarget.trim() === '')
-    && typeof vercelProjectProductionUrl === 'string'
-    && vercelProjectProductionUrl.trim().toLowerCase() === productionProjectHost) {
-    // The production Vercel project must never create preview sites that could
-    // be mistaken for production or inherit production API routing. Its PR
-    // preview build is intentionally skipped; the dedicated staging project
-    // remains responsible for preview deployments.
+  ) {
+    // A Preview without an explicit production/staging target cannot be routed
+    // safely. Skip it before resolving an API origin; the dedicated Staging
+    // project supplies its explicit target and continues to build normally.
     return { ignoreCommand: 'node -e "process.exit(0)"' };
   }
 
