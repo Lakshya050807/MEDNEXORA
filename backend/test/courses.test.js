@@ -369,24 +369,17 @@ test('legacy lessons without topics remain visible while unpublished mapped less
   assert.equal(savedProgress[0].lastLessonId, '507f1f77bcf86cd799439253', 'stored progress stays intact while hidden content is filtered from responses');
 });
 
-test('draft flagship preview returns only approved overview fields and no unpublished course content', async () => {
+test('unapproved draft course overview returns only the content-preparation response', async () => {
   const result = await request('/api/courses/flagship-preview');
-  assert.equal(result.response.status, 200);
+  assert.equal(result.response.status, 404);
   assert.equal(result.response.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(result.payload.preview, {
-    title: 'B.Sc. Nursing Entrance Preparation',
-    description: 'A structured learning programme covering Physics, Chemistry and Biology to help students prepare for B.Sc. Nursing entrance examinations.',
-    category: 'Government Competitive Exam Preparation',
-    subjects: ['Physics', 'Chemistry', 'Biology'],
-    status: 'draft',
-  });
-  const serialized = JSON.stringify(result.payload);
-  for (const privateValue of ['private draft audience', 'Private draft outline', 'Private draft module', 'Unpublished lesson', 'private-video-id', 'private://draft-content-must-not-leak.pdf', 'pricePaise', 'durationMinutes']) {
-    assert.equal(serialized.includes(privateValue), false, `${privateValue} must not be exposed in a draft overview`);
-  }
+  assert.deepEqual(result.payload, { message: 'No approved course overview is published.' });
+  assert.equal(JSON.stringify(result.payload).includes('Physics'), false);
+  assert.equal(JSON.stringify(result.payload).includes('Chemistry'), false);
+  assert.equal(JSON.stringify(result.payload).includes('Biology'), false);
 });
 
-test('draft flagship preview is unavailable after publication or when its three approved subjects do not match', async () => {
+test('unapproved course overview stays unavailable regardless of draft or published records', async () => {
   const originalProductStatus = products[2].publicationStatus;
   products[2].publicationStatus = 'published';
   const publishedProductResponse = await request('/api/courses/flagship-preview');
@@ -398,6 +391,7 @@ test('draft flagship preview is unavailable after publication or when its three 
   const invalidSubjectsResponse = await request('/api/courses/flagship-preview');
   courses[2].subjects = originalSubjects;
   assert.equal(invalidSubjectsResponse.response.status, 404);
+  assert.deepEqual(invalidSubjectsResponse.payload, { message: 'No approved course overview is published.' });
 });
 
 test('only configured free previews play publicly; full paid playback requires student auth and purchase', async () => {

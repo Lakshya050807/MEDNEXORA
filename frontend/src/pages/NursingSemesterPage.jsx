@@ -128,7 +128,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
               {catalogue.courses.length ? <div className="nursing-course-grid">{catalogue.courses.map((course) => <CourseCard key={course.id} course={course} />)}</div> : <div className="nursing-semester-empty nursing-course-empty"><h3>No published courses yet</h3><p>Video lectures and course access options will appear here after courses are configured and published.</p><a href="/study-material">Browse currently published study materials <Icon name="arrowUpRight" size={15} /></a></div>}
             </section>
           </>}
-          <p className="nursing-catalogue-note"><Icon name="shield" size={16} /> Paid course access and checkout continue through MEDNEXORA's existing authenticated course and payment flows.</p>
+          <p className="nursing-catalogue-note"><Icon name="shield" size={16} /> Verified Semester 1 content is being prepared. Paid purchases and checkout are currently unavailable.</p>
         </div>
       </main>
       <SiteFooter />

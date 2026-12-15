@@ -34,7 +34,7 @@ function getIdempotencyKey() {
 }
 
 export default function CartPage() {
-  const { items, removeProduct, removeProducts } = useCart();
+  const { items, removeProduct, removeProducts, paidPurchasesEnabled } = useCart();
   const { status: authStatus, user } = useAuth();
   const [products, setProducts] = useState([]);
   const [loadState, setLoadState] = useState('ready');
@@ -77,6 +77,10 @@ export default function CartPage() {
 
   const startCheckout = async () => {
     setMessage('');
+    if (!paidPurchasesEnabled) {
+      setMessage('Paid purchases are currently unavailable. Your cart has not been submitted.');
+      return;
+    }
     if (!user) {
       window.location.assign('/login?next=%2Fcart');
       return;
@@ -179,7 +183,7 @@ export default function CartPage() {
 
           {message && <div className="commerce-alert" role="alert">{message}</div>}
           {loadState === 'loading' && <div className="commerce-state" role="status"><span className="loading-mark" /><h2>Checking resource availability</h2><p>Refreshing current catalogue details for your cart.</p></div>}
-          {loadState === 'ready' && isEmpty && <div className="commerce-state"><span className="empty-icon"><Icon name="bag" size={24} /></span><h2>Your cart is empty</h2><p>Add exam preparation resources and they’ll appear here.</p><a className="commerce-primary-link" href="/study-material">Browse study materials <Icon name="arrow" size={16} /></a></div>}
+          {loadState === 'ready' && isEmpty && <div className="commerce-state"><span className="empty-icon"><Icon name="bag" size={24} /></span><h2>Your cart is empty</h2><p>Add published learning resources and they’ll appear here.</p><a className="commerce-primary-link" href="/study-material">Browse study materials <Icon name="arrow" size={16} /></a></div>}
 
           {loadState === 'ready' && !isEmpty && <div className="cart-layout">
             <section className="cart-items-panel" aria-label="Cart items">
@@ -208,9 +212,11 @@ export default function CartPage() {
               <div className="cart-summary-row"><span>Items</span><strong>{lines.length}</strong></div>
               {discount > 0 && <div className="cart-summary-row cart-saving-row"><span>Discounts</span><strong>−{formatPricePaise(discount)}</strong></div>}
               <div className="cart-summary-total"><span>Total</span><strong>{formatPricePaise(subtotal) ?? '—'}</strong></div>
-              <button className="commerce-primary-button" type="button" disabled={checkoutBusy || loadState !== 'ready' || hasUnavailableProducts || authStatus === 'loading'} onClick={startCheckout}>{checkoutBusy ? 'Preparing secure checkout…' : user ? 'Continue to Razorpay' : 'Sign in to checkout'} <Icon name="arrow" size={16} /></button>
-              <p className="cart-security-note"><Icon name="shield" size={15} /> Payment details are entered in Razorpay Checkout. This website does not store card details.</p>
-              <p className="cart-server-check-note">The server recalculates the amount using the current published catalogue. Access is granted only after a captured payment is verified.</p>
+              {paidPurchasesEnabled ? <>
+                <button className="commerce-primary-button" type="button" disabled={checkoutBusy || loadState !== 'ready' || hasUnavailableProducts || authStatus === 'loading'} onClick={startCheckout}>{checkoutBusy ? 'Preparing secure checkout…' : user ? 'Continue to Razorpay' : 'Sign in to checkout'} <Icon name="arrow" size={16} /></button>
+                <p className="cart-security-note"><Icon name="shield" size={15} /> Payment details are entered in Razorpay Checkout. This website does not store card details.</p>
+                <p className="cart-server-check-note">The server recalculates the amount using the current published catalogue. Access is granted only after a captured payment is verified.</p>
+              </> : <p className="cart-unavailable-note" role="status">Paid purchases are currently unavailable. Your cart is saved, but checkout is closed.</p>}
               {user && <a className="cart-orders-link" href="/orders">View order history</a>}
             </aside>
           </div>}

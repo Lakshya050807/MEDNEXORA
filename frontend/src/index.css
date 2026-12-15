@@ -1413,6 +1413,7 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
 
 /* Cart, Razorpay checkout and student order receipts */
 .product-card-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
+.purchase-unavailable-note { color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1.5; }
 .product-add-button { min-height: 32px; padding: 0 9px; border: 1px solid #cfe1e2; border-radius: 7px; background: #f7fbfb; color: var(--teal-dark); font-size: 8px; font-weight: 750; cursor: pointer; }
 .product-add-button:hover { border-color: #8cc4c2; background: #edf7f6; }
 .commerce-page { min-height: calc(100vh - 160px); padding: 22px 0 72px; background: #f7f9fa; }
@@ -1445,7 +1446,7 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
 .cart-line-labels { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; color: var(--teal-dark); font-size: 8px; font-weight: 750; }
 .cart-line-labels span { padding: 4px 7px; border-radius: 99px; background: #eef7f6; }
 .cart-line-info h2 { margin: 0 0 8px; color: var(--navy); font-size: 14px; line-height: 1.4; }
-.cart-unavailable-note { margin: 0 0 8px; color: #9a5431; font-size: 9px; line-height: 1.5; }
+.cart-unavailable-note { margin: 0 0 8px; color: #754024; font-size: 12px; line-height: 1.5; }
 .cart-remove-button { padding: 0; border: 0; background: none; color: #718091; font-size: 9px; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .cart-line-pricing { display: grid; justify-items: end; gap: 5px; text-align: right; }
 .cart-line-pricing strong { color: var(--navy); font-size: 14px; }

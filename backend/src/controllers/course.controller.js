@@ -4,13 +4,6 @@ import { hasVerifiedProductAccess, isVerifiedPurchasedAccess } from '../services
 
 const supportedCourseTypes = ['video-course', 'crash-course'];
 const publicProviderNames = new Set(['youtube', 'vimeo']);
-const flagshipPreviewSlug = 'bsc-nursing-entrance-preparation';
-const flagshipPreviewCategory = 'Government Competitive Exam Preparation';
-const flagshipPreviewSubjects = [
-  { slug: 'physics', name: 'Physics' },
-  { slug: 'chemistry', name: 'Chemistry' },
-  { slug: 'biology', name: 'Biology' },
-];
 
 function idOf(value) {
   if (value && typeof value.toHexString === 'function') return value.toHexString();
@@ -276,37 +269,9 @@ function queryLean(query) {
 
 export function createCourseController({ CourseModel, ProductModel, ExamModel, AcademicProgramModel, AcademicSemesterModel, SubjectModel }) {
   return {
-    getFlagshipDraftPreview: async (request, response, next) => {
+    getFlagshipDraftPreview: async (_request, response) => {
       response.set('Cache-Control', 'no-store');
-      try {
-        const product = await queryLean(ProductModel.findOne({
-          slug: flagshipPreviewSlug,
-          resourceType: 'video-course',
-          publicationStatus: 'draft',
-        }).select('_id title description slug'));
-        if (!product) return response.status(404).json({ message: 'The course preview is not available.' });
-
-        const course = await queryLean(CourseModel.findOne({
-          product: product._id,
-          publicationStatus: 'draft',
-          category: flagshipPreviewCategory,
-        }).select('category subjects publicationStatus').populate({ path: 'subjects', select: 'slug' }));
-        if (!course || course.publicationStatus !== 'draft') return response.status(404).json({ message: 'The course preview is not available.' });
-
-        const subjectSlugs = (course.subjects ?? []).map((subject) => subject?.slug).sort();
-        const expectedSlugs = flagshipPreviewSubjects.map((subject) => subject.slug).sort();
-        if (subjectSlugs.length !== expectedSlugs.length || subjectSlugs.some((slug, index) => slug !== expectedSlugs[index])) {
-          return response.status(404).json({ message: 'The course preview is not available.' });
-        }
-
-        return response.status(200).json({ preview: {
-          title: product.title,
-          description: product.description ?? '',
-          category: course.category,
-          subjects: flagshipPreviewSubjects.map((subject) => subject.name),
-          status: 'draft',
-        } });
-      } catch (caught) { return next(caught); }
+      return response.status(404).json({ message: 'No approved course overview is published.' });
     },
 
     listCourses: async (request, response, next) => {

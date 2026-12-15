@@ -33,7 +33,7 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <AuthPageShell eyebrow="RESTRICTED ADMIN ACCESS" title="Sign in to the admin workspace." description="Administrator access is granted separately and is never available through student registration." footer={<span>Student account? <a href="/login">Use student login</a></span>} footerNote="Restricted administrator access for MEDNEXORA Government Competitive Exam Preparation.">
+    <AuthPageShell eyebrow="RESTRICTED ADMIN ACCESS" title="Sign in to the admin workspace." description="Administrator access is granted separately and is never available through student registration." footer={<span>Student account? <a href="/login">Use student login</a></span>} footerNote="Restricted content management for MEDNEXORA academic learning.">
       <form className="auth-form" onSubmit={submit} noValidate>
         {error && <div className="auth-error" role="alert">{error}</div>}
         <label className="auth-field" htmlFor="admin-login-username"><span>Admin username</span><input id="admin-login-username" type="text" autoComplete="username" maxLength={254} value={username} onChange={(event) => setUsername(event.target.value)} required /></label>

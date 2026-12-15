@@ -71,7 +71,7 @@ function ResourceRow({ resource }) {
       <div className="student-dash-resource-copy">
         <span className="student-dash-tag">{resource.accessSource === 'free' ? 'Free access' : 'Purchased'} · {resourceLabels[resource.resourceType] ?? 'Study resource'}</span>
         <h3>{resource.detailUrl ? <a href={resource.detailUrl}>{resource.title}</a> : resource.title}</h3>
-        <p>{[resource.subject, resource.exam, resource.acquiredAt ? `Added ${dateLabel(resource.acquiredAt)}` : ''].filter(Boolean).join(' · ') || 'Government Competitive Exam Preparation'}</p>
+        <p>{[resource.subject, resource.exam, resource.acquiredAt ? `Added ${dateLabel(resource.acquiredAt)}` : ''].filter(Boolean).join(' · ') || 'MEDNEXORA learning resource'}</p>
       </div>
       <div className="student-dash-resource-action">
         {resource.downloadAvailable && resource.downloadUrl
@@ -163,7 +163,7 @@ export default function StudentDashboardPage() {
                     <div className="student-dash-course-body">
                       <span className="student-dash-tag">{course.courseType === 'crash-course' ? 'Crash course' : 'Recorded course'}</span>
                       <h3>{course.title}</h3>
-                      <p>{course.exam || 'Government Competitive Exam Preparation'}</p>
+                      <p>{course.exam || 'MEDNEXORA learning course'}</p>
                       <div className="student-dash-progress-label"><span>{course.completedLessons} of {course.totalLessons} lessons</span><strong>{course.progressPercent}%</strong></div>
                       <div className="student-dash-progress" role="progressbar" aria-label={`${course.title} course progress`} aria-valuenow={course.progressPercent} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${course.progressPercent}%` }} /></div>
                       <a className="student-dash-inline-link" href={course.continueUrl}>{course.completedLessons ? 'Continue course' : 'Start course'}<Icon name="arrow" size={14} /></a>

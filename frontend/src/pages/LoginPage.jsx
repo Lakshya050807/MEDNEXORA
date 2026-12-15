@@ -29,7 +29,7 @@ export default function LoginPage({ required = false }) {
 
   if (user) {
     return (
-      <AuthPageShell title="You’re signed in." description="Continue to your student dashboard or checkout." footer={<a href="/register">Create another student account</a>}>
+      <AuthPageShell title="You’re signed in." description="Continue to your student dashboard and available learning resources." footer={<a href="/register">Create another student account</a>}>
         <a className="auth-submit" href={postLoginPath()}>Continue <Icon name="arrow" size={17} /></a>
       </AuthPageShell>
     );
@@ -61,7 +61,7 @@ export default function LoginPage({ required = false }) {
     <AuthPageShell
       eyebrow={required ? 'STUDENT ACCESS REQUIRED' : 'WELCOME BACK'}
       title="Log in to your account."
-      description={required ? 'Sign in to continue to your protected Government Competitive Exam Preparation dashboard.' : 'Access your student dashboard, courses and exam preparation resources.'}
+      description={required ? 'Sign in to continue to your protected MEDNEXORA student dashboard.' : 'Access your student dashboard and learning resources for B.Sc. Nursing.'}
       footer={<span>New to MEDNEXORA? <a href="/register">Create a student account</a></span>}
     >
       <form className="auth-form" onSubmit={handleSubmit} noValidate>

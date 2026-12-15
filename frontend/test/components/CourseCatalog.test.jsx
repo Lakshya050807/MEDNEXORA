@@ -20,21 +20,14 @@ describe('course catalogue', () => {
     vi.clearAllMocks();
   });
 
-  it('shows the draft flagship teaser with exactly Physics, Chemistry, and Biology and no enrollment action', async () => {
+  it('does not display unapproved hard-coded course or subject content when the catalogue is empty', async () => {
     const { container } = render(<CourseCatalogPage />);
 
-    expect(await screen.findByRole('heading', { name: 'B.Sc. Nursing Entrance Preparation' })).toBeTruthy();
-    expect(screen.getByText(/A structured learning programme covering Physics, Chemistry and Biology/)).toBeTruthy();
-    expect(screen.getByText('Draft · not available for enrollment')).toBeTruthy();
-    expect(container.querySelector('.course-coming-soon-art')).not.toBeNull();
-    expect(container.querySelector('.course-coming-soon-copy')).not.toBeNull();
-    expect(screen.getByText('ENTRANCE PREPARATION')).toBeTruthy();
-    const subjectTags = screen.getAllByText(/^(Physics|Chemistry|Biology)$/u);
-    expect(subjectTags.map((tag) => tag.textContent)).toEqual(['Physics', 'Chemistry', 'Biology']);
-    const overviewLink = screen.getByRole('link', { name: 'Open course overview: B.Sc. Nursing Entrance Preparation' });
-    expect(overviewLink.getAttribute('href')).toBe('/courses/bsc-nursing-entrance-preparation/overview');
-    overviewLink.focus();
-    expect(document.activeElement).toBe(overviewLink);
+    expect(await screen.findByRole('heading', { name: 'No published courses yet' })).toBeTruthy();
+    expect(screen.getByText(/after verified academic content has been added and published/u)).toBeTruthy();
+    expect(container.querySelector('.course-coming-soon-art')).toBeNull();
+    expect(screen.queryByText(/Physics|Chemistry|Biology/u)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'B.Sc. Nursing Entrance Preparation' })).toBeNull();
     await waitFor(() => expect(courseApi.list).toHaveBeenCalled());
     expect(screen.queryByRole('link', { name: /Enroll|Buy|View course/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Enroll|Buy|Purchase/i })).toBeNull();
@@ -54,7 +47,7 @@ describe('course catalogue', () => {
     render(<CourseCatalogPage />);
 
     expect(await screen.findByRole('heading', { name: 'Published Physics course' })).toBeTruthy();
-    expect(screen.getAllByText('Government Competitive Exam Preparation').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Government Competitive Exam Preparation')).toBeTruthy();
     expect(screen.getAllByText('Physics').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Course outline in progress')).toBeTruthy();
     expect(screen.getByRole('link', { name: /View course/i })).toBeTruthy();

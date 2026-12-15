@@ -1,7 +1,7 @@
 import Icon from './Icon.jsx';
 import BrandLink from './BrandLink.jsx';
 
-export default function AuthPageShell({ eyebrow = 'STUDENT ACCOUNT', title, description, children, footer, footerNote = 'Student access for Government Competitive Exam Preparation.' }) {
+export default function AuthPageShell({ eyebrow = 'STUDENT ACCOUNT', title, description, children, footer, footerNote = 'B.Sc. Nursing learning with MEDNEXORA.' }) {
   return (
     <div className="auth-page-shell">
       <header className="auth-page-header page-width">

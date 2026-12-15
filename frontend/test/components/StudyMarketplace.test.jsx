@@ -14,7 +14,7 @@ vi.mock('../../src/services/authApi.js', () => {
   return { AuthApiError, authApi: { claimFreeMaterial: vi.fn() } };
 });
 vi.mock('../../src/context/CartContext.jsx', () => ({
-  useCart: () => ({ addProduct: vi.fn(() => ({ reason: 'Added to your cart.' })), hasProduct: () => false }),
+  useCart: () => ({ paidPurchasesEnabled: false, addProduct: vi.fn(() => ({ reason: 'Added to your cart.' })), hasProduct: () => false }),
 }));
 vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => <div aria-label="MEDNEXORA navigation" /> }));
 vi.mock('../../src/components/Icon.jsx', () => ({ default: () => null }));
@@ -88,5 +88,26 @@ describe('study material marketplace', () => {
     await waitFor(() => expect(authApi.claimFreeMaterial).toHaveBeenCalledWith(freeMaterial.id));
     expect(await screen.findByRole('link', { name: 'Open My Library' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Buy Now|Add to Cart|Checkout/i })).toBeNull();
+  });
+
+  it('keeps paid product purchase controls hidden while the launch gate is closed', async () => {
+    const paidMaterial = {
+      ...freeMaterial,
+      id: 'paid-resource',
+      title: 'Published paid resource',
+      isFree: false,
+      pricePaise: 10000,
+      currentPricePaise: 10000,
+      resourceType: 'notes',
+      resourceTypeLabel: 'Notes',
+    };
+    catalogApi.getProduct.mockResolvedValue({ product: paidMaterial });
+
+    render(<ProductDetailPage productId={paidMaterial.id} />);
+
+    expect(await screen.findByRole('heading', { name: paidMaterial.title })).toBeTruthy();
+    expect(screen.getByText('Paid purchases are currently unavailable.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Buy Now|Add to Cart/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /checkout|purchase/i })).toBeNull();
   });
 });
