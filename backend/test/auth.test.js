@@ -666,6 +666,27 @@ test('student session and password-reset fields are hidden from Mongoose seriali
   }
 });
 
+test('all authentication mutation routes reject an untrusted Origin before processing', async () => {
+  const requests = [
+    ['/api/auth/login', { email: 'student@example.test', password: 'incorrect-password' }],
+    ['/api/auth/register', { email: 'student@example.test', name: 'Test Student', password: 'safe-student-password-2026' }],
+    ['/api/auth/logout', {}],
+    ['/api/auth/password-reset/request', { email: 'student@example.test' }],
+    ['/api/auth/registration/request-otp', { email: 'student@example.test' }],
+  ];
+
+  for (const [path, body] of requests) {
+    const result = await request(path, {
+      method: 'POST',
+      body,
+      origin: 'https://attacker.example',
+      fetchSite: 'same-origin',
+    });
+    assert.equal(result.response.status, 403, path);
+    assert.deepEqual(result.body, { message: 'This request origin is not allowed.' }, path);
+    assert.equal(result.cookie, null, path);
+  }
+});
 test('Secure student cookies are emitted behind Railway’s trusted HTTPS proxy and persist across profile refresh', async () => {
   const details = { name: 'Asha Student', email: 'asha@example.com', password: 'careful-study-pass-42' };
   const registration = await request('/api/auth/register', { method: 'POST', body: details });

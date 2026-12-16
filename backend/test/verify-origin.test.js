@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const backendRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const verifyOriginUrl = pathToFileURL(resolve(backendRoot, 'src/middleware/verifyOrigin.js')).href;
-const stagingOrigin = 'https://mednexora-shk6.vercel.app';
+const stagingOrigin = 'https://mednexora-shk6-git-launch-production-merge-ab5f0e-lakshya-a424.vercel.app';
 const probeScript = `
   const { verifyOrigin } = await import(${JSON.stringify(verifyOriginUrl)});
   const headers = JSON.parse(${JSON.stringify('__ORIGIN_GUARD_HEADERS__')});
@@ -96,6 +96,53 @@ test('an unapproved Origin remains rejected with the existing safe 403 response'
   assert.equal(parseDiagnostic(result.logLines[0]).reason, 'ORIGIN_MISMATCH');
 });
 
+test('immutable deployment URLs are not backend trust origins; Preview code canonicalizes before API use', () => {
+  const result = parseProbe(runProbe({
+    diagnosticsFlag: 'true',
+    headers: {
+      origin: 'https://mednexora-shk6-3hdws30tz-lakshya-a424.vercel.app',
+      'sec-fetch-site': 'same-origin',
+    },
+  }));
+
+  assert.equal(result.nextCalled, false);
+  assert.equal(result.statusCode, 403);
+  assert.equal(parseDiagnostic(result.logLines[0]).reason, 'ORIGIN_MISMATCH');
+});
+
+test('Origin null and spoofed forwarded headers cannot bypass the exact Staging origin check', () => {
+  const nullOrigin = parseProbe(runProbe({
+    diagnosticsFlag: 'true',
+    headers: { origin: 'null', 'sec-fetch-site': 'same-origin' },
+  }));
+  assert.equal(nullOrigin.nextCalled, false);
+  assert.equal(nullOrigin.statusCode, 403);
+
+  const forwardedOnly = parseProbe(runProbe({
+    diagnosticsFlag: 'true',
+    headers: {
+      'x-forwarded-host': 'mednexora-shk6-git-launch-production-merge-ab5f0e-lakshya-a424.vercel.app',
+      'x-forwarded-origin': stagingOrigin,
+      'sec-fetch-site': 'same-origin',
+    },
+  }));
+  assert.equal(forwardedOnly.nextCalled, false);
+  assert.equal(forwardedOnly.statusCode, 403);
+  assert.equal(parseDiagnostic(forwardedOnly.logLines[0]).reason, 'ORIGIN_MISSING');
+
+  const originSpoofedByForwardedHeader = parseProbe(runProbe({
+    diagnosticsFlag: 'true',
+    headers: {
+      origin: 'https://attacker.example',
+      'x-forwarded-host': 'mednexora-shk6-git-launch-production-merge-ab5f0e-lakshya-a424.vercel.app',
+      'x-forwarded-origin': stagingOrigin,
+      'sec-fetch-site': 'same-origin',
+    },
+  }));
+  assert.equal(originSpoofedByForwardedHeader.nextCalled, false);
+  assert.equal(originSpoofedByForwardedHeader.statusCode, 403);
+  assert.equal(parseDiagnostic(originSpoofedByForwardedHeader.logLines[0]).reason, 'ORIGIN_MISMATCH');
+});
 test('cross-site fetch metadata is rejected even when Origin matches Staging', () => {
   const result = parseProbe(runProbe({
     diagnosticsFlag: 'true',
