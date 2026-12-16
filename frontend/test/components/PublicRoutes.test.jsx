@@ -11,13 +11,14 @@ describe('public information and fallback routes', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('shows clearly marked owner-confirmation placeholders for policy pages', async () => {
+  it('shows a clear refund-policy status without raw drafting prompts or invented terms', async () => {
     window.history.replaceState({}, '', '/refund-cancellation-policy');
     render(<AppRoutes />);
 
     expect(await screen.findByRole('heading', { name: 'Refund and cancellation policy' })).toBeTruthy();
-    expect(screen.getByText(/Draft placeholder/u)).toBeTruthy();
-    expect(screen.getByText(/no refund period, eligibility rule or promise is stated here/u)).toBeTruthy();
+    expect(screen.getByText(/terms have not been finalized/u)).toBeTruthy();
+    expect(screen.getByText(/Contacting support does not itself confirm refund eligibility/u)).toBeTruthy();
+    expect(document.querySelector('main').textContent).not.toMatch(/\[[^\]]+\]|Insert the owner-approved|Draft placeholder/u);
   });
 
   it('shows the supplied operator and support contact without claiming affiliation or an address', async () => {
@@ -42,11 +43,25 @@ describe('public information and fallback routes', () => {
     expect(screen.getByRole('link', { name: 'Products and pricing' }).getAttribute('href')).toBe('/products-and-pricing');
   });
 
-  it('keeps FAQ and legal policy drafts clearly marked pending owner review', async () => {
+  it('keeps FAQ and legal policy pages factual, visibly pending review, and free of template prompts', async () => {
     window.history.replaceState({}, '', '/faq');
     render(<AppRoutes />);
-    expect(await screen.findByText(/no approved answers/i)).toBeTruthy();
-    expect(screen.getByText(/Owner confirmation required: provide the actual registration requirements/i)).toBeTruthy();
+    expect(await screen.findByText(/Commercial and legal terms are still being finalized/i)).toBeTruthy();
+    expect(screen.getByText(/The form asks for a name, email address, and password/i)).toBeTruthy();
+    expect(document.querySelector('main').textContent).not.toMatch(/\[[^\]]+\]|Owner confirmation required:/u);
+
+    for (const [path, heading, status] of [
+      ['/privacy-policy', 'Privacy policy', /Interim information — not a final legal policy/u],
+      ['/terms-and-conditions', 'Terms and conditions', /Draft for operator and legal review/u],
+      ['/refund-cancellation-policy', 'Refund and cancellation policy', /terms have not been finalized/u],
+    ]) {
+      cleanup();
+      window.history.replaceState({}, '', path);
+      render(<AppRoutes />);
+      expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
+      expect(screen.getByText(status)).toBeTruthy();
+      expect(document.querySelector('main').textContent).not.toMatch(/\[[^\]]+\]|Describe the |Insert the owner-approved|Add the approved/u);
+    }
   });
 
   it('shows a real not-found page instead of silently returning the homepage', async () => {

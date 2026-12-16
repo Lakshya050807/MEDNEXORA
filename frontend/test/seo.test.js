@@ -55,6 +55,8 @@ test('protected routes and owner-confirmation placeholders are marked noindex', 
   assert.equal(pageMetadataFor('/refund-cancellation-policy').robots, 'noindex, nofollow, noarchive');
   assert.match(pageMetadataFor('/about').title, /About MEDNEXORA/u);
   assert.equal(pageMetadataFor('/products-and-pricing').robots, 'index, follow');
+  assert.match(pageMetadataFor('/forgot-password').description, /Password recovery is not included in the initial MEDNEXORA launch/u);
+  assert.doesNotMatch(pageMetadataFor('/forgot-password').description, /reset code/u);
 });
 
 test('public catalogue metadata uses truthful academic and examination language', () => {
