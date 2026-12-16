@@ -1830,6 +1830,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .information-section, .information-faq-list details { min-width: 0; padding: 22px 24px; border: 1px solid var(--muted-border); border-radius: 13px; background: var(--white); box-shadow: 0 7px 20px rgba(3, 26, 20, .04); }
 .information-section h2 { margin-bottom: 8px; color: var(--deep-emerald); font-size: 19px; }
 .information-section p { margin: 0; color: #4F6156; font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+.information-section > a { display: inline-block; margin-top: 10px; color: var(--deep-emerald); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .information-faq-list details { padding: 0; }
 .information-faq-list summary { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 19px; color: var(--deep-emerald); font-size: 14px; font-weight: 750; cursor: pointer; list-style: none; }
 .information-faq-list summary::-webkit-details-marker { display: none; }

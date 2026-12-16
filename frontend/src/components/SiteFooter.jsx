@@ -8,7 +8,7 @@ export default function SiteFooter() {
       <div className="page-width footer-main">
         <div className="footer-brand-block">
           <BrandLink />
-          <p>Business and service information is awaiting owner confirmation.</p>
+          <p>An online learning platform with an initial focus on B.Sc. Nursing Semester 1.</p>
         </div>
         <nav className="footer-link-group" aria-label="Explore MEDNEXORA">
           <strong>Explore</strong>
@@ -22,6 +22,7 @@ export default function SiteFooter() {
           <strong>About &amp; support</strong>
           <a href="/about">About us</a>
           <a href="/contact">Contact us</a>
+          <a href="/products-and-pricing">Products and pricing</a>
           <a href="/faq">Frequently asked questions</a>
         </nav>
         <nav className="footer-link-group" aria-label="Policies">

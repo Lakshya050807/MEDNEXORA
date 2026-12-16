@@ -50,6 +50,7 @@ export default function AppRoutes() {
   if (path === '/register') return withSuspense(<RegisterPage />);
   if (path === '/about') return withSuspense(<InformationPage page="about" />);
   if (path === '/contact') return withSuspense(<InformationPage page="contact" />);
+  if (path === '/products-and-pricing') return withSuspense(<InformationPage page="products" />);
   if (path === '/faq') return withSuspense(<InformationPage page="faq" />);
   if (path === '/privacy-policy') return withSuspense(<InformationPage page="privacy" />);
   if (path === '/terms-and-conditions') return withSuspense(<InformationPage page="terms" />);

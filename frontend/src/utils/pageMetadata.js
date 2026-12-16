@@ -1,7 +1,8 @@
 const metadata = {
   '/': ['MEDNEXORA — B.Sc. Nursing Learning', 'An academic learning space for B.Sc. Nursing students. Verified content appears after it is reviewed and published.'],
-  '/about': ['About MEDNEXORA — Owner Confirmation Required', 'Business identity, service description and educational-content details are awaiting owner confirmation.'],
-  '/contact': ['Contact MEDNEXORA — Owner Confirmation Required', 'A monitored support contact and any public business address are awaiting owner confirmation.'],
+  '/about': ['About MEDNEXORA — B.Sc. Nursing Learning', 'Learn about MEDNEXORA, an individual-operated educational learning platform initially focused on B.Sc. Nursing Semester 1.'],
+  '/contact': ['Contact MEDNEXORA', 'Contact MEDNEXORA support about registration, account access, payments, or refund enquiries.'],
+  '/products-and-pricing': ['Products and Pricing — MEDNEXORA', 'The MEDNEXORA B.Sc. Nursing learning catalogue and confirmed pricing are in preparation.'],
   '/faq': ['Frequently Asked Questions — Owner Confirmation Required', 'Answers about registration, access, purchases, refunds and support are awaiting owner confirmation.'],
   '/privacy-policy': ['Privacy Policy — MEDNEXORA', 'Draft privacy policy page requiring owner confirmation before public launch.'],
   '/terms-and-conditions': ['Terms and Conditions — MEDNEXORA', 'Draft terms page requiring owner and legal review before public launch.'],
@@ -38,7 +39,7 @@ function isPrivatePath(path) {
 }
 
 function isUnconfirmedPage(path) {
-  return ['/about', '/contact', '/faq', '/privacy-policy', '/terms-and-conditions', '/refund-cancellation-policy'].includes(path);
+  return ['/faq', '/privacy-policy', '/terms-and-conditions', '/refund-cancellation-policy'].includes(path);
 }
 
 function setMeta(documentRef, selector, attribute, key, value) {

@@ -4,24 +4,22 @@ import SiteHeader from '../components/SiteHeader.jsx';
 
 const informationPages = {
   about: {
-    eyebrow: 'OWNER CONFIRMATION REQUIRED',
+    eyebrow: 'ABOUT THE PLATFORM',
     title: 'About MEDNEXORA',
-    summary: 'The owner launch checklist does not yet include the business and service answers needed to finalize this page.',
-    notice: 'This page is not finalized. Confirm the legal operator and brand relationship, accurate service and audience description, and any claims or affiliations before publication.',
+    summary: 'MEDNEXORA is an online educational learning platform operated by Ayush Tyagi as an individual, with an initial focus on B.Sc. Nursing Semester 1.',
+    notice: 'No accreditation, institutional affiliation, or official examination-board status is claimed here.',
     sections: [
-      { title: 'Business and brand identity', body: 'Owner confirmation required: provide the full legal identity of the service operator and explain how MEDNEXORA relates to that person or entity.' },
-      { title: 'Service and intended audience', body: 'Owner confirmation required: describe the services currently offered, intended learners, and geographic availability. Include qualifications, affiliations, or content-review claims only with confirmed wording and supporting evidence.' },
-      { title: 'Educational information', body: 'Owner confirmation required: explain how examination information is sourced and maintained, how corrections are handled, and what limitations should be stated.' },
+      { title: 'Learning focus', body: 'The platform is being prepared to support B.Sc. Nursing learners, beginning with a Semester 1 catalogue. Subjects and resources appear only after they have been added to the platform and published.' },
+      { title: 'Content status', body: 'Material that has not been marked verified is identified as UNVERIFIED MATERIAL. A published item should not be treated as officially endorsed or as a substitute for an institution’s current syllabus.' },
     ],
   },
   contact: {
-    eyebrow: 'OWNER CONFIRMATION REQUIRED',
-    title: 'How can we help?',
-    summary: 'The owner launch checklist does not contain a confirmed support contact or public business address.',
-    notice: 'Do not use this page as a support channel until the owner provides a monitored contact method.',
+    eyebrow: 'SUPPORT',
+    title: 'Contact MEDNEXORA',
+    summary: 'Contact us about registration, account access, payments, or refund enquiries.',
     sections: [
-      { title: 'Student support', body: 'Owner confirmation required: provide a monitored support email or other contact method, identify which enquiries it handles, and confirm support hours or response expectations only if these will be published.' },
-      { title: 'Business correspondence', body: 'Owner confirmation required: provide a business or correspondence address only if applicable and approved for public display. Confirm the type of address.' },
+      { title: 'Email support', body: 'For help, use the confirmed MEDNEXORA support email. Please do not include passwords, one-time codes, or payment card details in your message.', link: { href: 'mailto:contact@mednexora.site', label: 'contact@mednexora.site' } },
+      { title: 'What to include', body: 'For an account, order, access, or refund question, describe the issue and include only the minimum information needed to identify it. Never send your password or authentication codes.' },
     ],
   },
   faq: {
@@ -72,11 +70,21 @@ const informationPages = {
       { title: 'Processing and support', body: '[Describe the confirmed handling process, expected communication and support contact. Do not add an unverified timeframe.]' },
     ],
   },
+  products: {
+    eyebrow: 'CATALOGUE IN PREPARATION',
+    title: 'Products and pricing',
+    summary: 'MEDNEXORA is preparing its initial B.Sc. Nursing learning catalogue.',
+    notice: 'No confirmed product or price is being offered for purchase on this page. Do not assume a resource is available for purchase unless the live catalogue explicitly shows it.',
+    sections: [
+      { title: 'Semester 1 catalogue', body: 'Approved subjects and learning resources will appear after the content team adds and publishes them. No syllabus, question set, or price is invented to fill an empty catalogue.' },
+      { title: 'Availability and pricing', body: 'Product descriptions and prices will be shown with an item only after they are confirmed. Purchasing remains subject to the availability shown by the live service.' },
+    ],
+  },
 };
 
 export default function InformationPage({ page = 'about' }) {
   const content = informationPages[page] ?? informationPages.about;
-  const needsOwnerConfirmation = ['about', 'contact', 'faq', 'privacy', 'terms', 'refunds'].includes(page);
+  const needsOwnerConfirmation = ['faq', 'privacy', 'terms', 'refunds'].includes(page);
   return (
     <div className="site-shell">
       <SiteHeader />
@@ -97,7 +105,7 @@ export default function InformationPage({ page = 'about' }) {
             </section>
           ) : (
             <div className="information-section-list">
-              {content.sections.map((section) => <section className="information-section" key={section.title}><h2>{section.title}</h2><p>{section.body}</p></section>)}
+              {content.sections.map((section) => <section className="information-section" key={section.title}><h2>{section.title}</h2><p>{section.body}</p>{section.link && <a href={section.link.href}>{section.link.label}</a>}</section>)}
             </div>
           )}
         </div>

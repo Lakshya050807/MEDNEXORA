@@ -20,18 +20,28 @@ describe('public information and fallback routes', () => {
     expect(screen.getByText(/no refund period, eligibility rule or promise is stated here/u)).toBeTruthy();
   });
 
-  it('does not present checklist prompts as finalized About, Contact, or FAQ answers', async () => {
+  it('shows the supplied operator and support contact without claiming affiliation or an address', async () => {
     window.history.replaceState({}, '', '/about');
     const { unmount } = render(<AppRoutes />);
-    expect(await screen.findByText('OWNER CONFIRMATION REQUIRED')).toBeTruthy();
-    expect(screen.getByText(/The owner launch checklist does not yet include the business and service answers/i)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'About MEDNEXORA' })).toBeTruthy();
+    expect(screen.getByText(/operated by Ayush Tyagi as an individual/u)).toBeTruthy();
+    expect(screen.getByText(/No accreditation, institutional affiliation, or official examination-board status is claimed/u)).toBeTruthy();
     unmount();
 
     window.history.replaceState({}, '', '/contact');
     const contact = render(<AppRoutes />);
-    expect(await screen.findByText(/does not contain a confirmed support contact/i)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Contact MEDNEXORA' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'contact@mednexora.site' }).getAttribute('href')).toBe('mailto:contact@mednexora.site');
+    expect(screen.getByText(/do not include passwords, one-time codes, or payment card details/u)).toBeTruthy();
     contact.unmount();
 
+    window.history.replaceState({}, '', '/products-and-pricing');
+    render(<AppRoutes />);
+    expect(await screen.findByRole('heading', { name: 'Products and pricing' })).toBeTruthy();
+    expect(screen.getByText(/No confirmed product or price is being offered for purchase/u)).toBeTruthy();
+  });
+
+  it('keeps FAQ and legal policy drafts clearly marked pending owner review', async () => {
     window.history.replaceState({}, '', '/faq');
     render(<AppRoutes />);
     expect(await screen.findByText(/no approved answers/i)).toBeTruthy();
