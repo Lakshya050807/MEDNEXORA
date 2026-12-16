@@ -39,6 +39,7 @@ describe('public information and fallback routes', () => {
     render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'Products and pricing' })).toBeTruthy();
     expect(screen.getByText(/No confirmed product or price is being offered for purchase/u)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Products and pricing' }).getAttribute('href')).toBe('/products-and-pricing');
   });
 
   it('keeps FAQ and legal policy drafts clearly marked pending owner review', async () => {
