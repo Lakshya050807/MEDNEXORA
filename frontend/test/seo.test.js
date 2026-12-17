@@ -43,7 +43,7 @@ test('SEO generation rejects a non-HTTPS site origin', async () => {
   await assert.rejects(generateSeoFiles({ publicSiteUrl: 'http://mednexora.example', outputDir: tmpdir() }), /HTTPS site origin/u);
 });
 
-test('protected routes and owner-confirmation placeholders are marked noindex', () => {
+test('protected routes and interim policy notices are marked noindex', () => {
   assert.equal(pageMetadataFor('/student/dashboard').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/admin/orders').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/courses/abc123/learn').robots, 'noindex, nofollow, noarchive');
@@ -54,6 +54,9 @@ test('protected routes and owner-confirmation placeholders are marked noindex', 
   assert.equal(pageMetadataFor('/terms-and-conditions').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/refund-cancellation-policy').robots, 'noindex, nofollow, noarchive');
   assert.match(pageMetadataFor('/about').title, /About MEDNEXORA/u);
+  assert.doesNotMatch(pageMetadataFor('/faq').title, /Owner Confirmation/u);
+  assert.doesNotMatch(pageMetadataFor('/privacy-policy').description, /Draft|owner confirmation/iu);
+  assert.doesNotMatch(pageMetadataFor('/terms-and-conditions').description, /Draft|owner confirmation/iu);
   assert.equal(pageMetadataFor('/products-and-pricing').robots, 'index, follow');
   assert.match(pageMetadataFor('/forgot-password').description, /Password recovery is not included in the initial MEDNEXORA launch/u);
   assert.doesNotMatch(pageMetadataFor('/forgot-password').description, /reset code/u);

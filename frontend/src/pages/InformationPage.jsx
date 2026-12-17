@@ -28,69 +28,70 @@ const informationPages = {
     ],
   },
   faq: {
-    eyebrow: 'OWNER CONFIRMATION REQUIRED',
+    eyebrow: 'ANSWERS ABOUT THE CURRENT SITE',
     title: 'Frequently asked questions.',
     summary: 'Practical answers about the current MEDNEXORA site and its learning catalogue.',
-    notice: 'Commercial and legal terms are still being finalized. This page does not replace a final policy or the information shown before an action.',
+    notice: 'Registration availability is controlled by the live service. Paid purchases are currently unavailable; product-specific terms will be shown before any future paid offering.',
     faqs: [
       { question: 'What is MEDNEXORA?', answer: 'MEDNEXORA is an educational learning platform operated by Ayush Tyagi as an individual. Its initial learning focus is B.Sc. Nursing. No accreditation, institutional affiliation, or official examination-board status is claimed.' },
       { question: 'What information is needed to create a student account?', answer: 'When registration is open, the form asks for a name, email address, and password. The application stores a password hash rather than the submitted password. Password recovery is not available during the initial launch.' },
       { question: 'How do I know whether learning material is available or verified?', answer: 'The live catalogue shows material after it has been published. Items that have not been content-verified are identified as UNVERIFIED MATERIAL. A label does not mean an institution or examination authority has endorsed the material.' },
-      { question: 'Are paid products and refunds available?', answer: 'Product availability and price must be shown by the live catalogue. Final refund and cancellation terms are still being prepared; do not assume a refund period or eligibility rule from this FAQ. Contact support before purchasing if the applicable terms are not clear.' },
+      { question: 'Are paid products and refunds available?', answer: 'Paid purchases are currently unavailable. Before any paid product is offered, its price, access details, and applicable refund and cancellation terms will be shown. For an existing payment or access question, contact support; this FAQ does not determine refund eligibility.' },
       { question: 'How can I contact support?', answer: 'Email contact@mednexora.site for account, access, product, payment, privacy, or refund enquiries. Do not send your password, one-time codes, or payment-card details.' },
     ],
   },
   privacy: {
-    eyebrow: 'POLICY DRAFT',
+    eyebrow: 'INTERIM PRIVACY NOTICE',
     title: 'Privacy policy',
-    summary: 'A factual interim summary of information handled by the application. The operator must review and complete this notice before treating it as the final privacy policy.',
-    notice: 'Interim information — not a final legal policy. Provider-level logging, retention periods, and applicable legal wording have not been confirmed here.',
+    summary: 'This interim notice describes the main account and learning information handled by the application. It does not state a complete retention schedule or replace a full privacy notice.',
+    notice: 'Operational information only. Hosting and service providers may process technical data under their own terms; provider-specific log contents and retention periods are not stated here.',
     sections: [
-      { title: 'Account and learning information', body: 'When an account is created, the application stores the name and email provided and a password hash; it does not need to store the submitted password in readable form. If you use learning features, the application can store course progress and practice-attempt records associated with your account.' },
-      { title: 'Sessions, orders, and uploaded resources', body: 'The application uses an HttpOnly authentication session cookie, marked Secure in production and configured with SameSite=Lax. If an order or payment feature is enabled and used, order and payment-status records are handled by the application. Private learning files are stored separately from the public frontend and are served through protected application routes.' },
-      { title: 'Service providers and payments', body: 'The site uses hosted frontend, backend, and database services to operate. Razorpay is used for payment processing only when a payment feature is enabled. Payment-card credentials are handled by the payment provider rather than collected in MEDNEXORA account forms. The providers’ own notices describe their processing.' },
-      { title: 'Security, retention, and requests', body: 'The application uses password hashing, session controls, and access checks. No specific data-retention period is stated in this interim notice. To ask about access, correction, or deletion of account information, contact support; each request may need review before action.' },
-      { title: 'Contact and review status', body: 'For privacy enquiries, email contact@mednexora.site. This interim summary has no effective date and requires operator and appropriate legal review before it is treated as the final policy.' },
+      { title: 'Account and learning information', body: 'An account stores the name and email address supplied at registration and a password hash rather than the submitted password in readable form. Depending on the features used, the application can also store course progress and practice or test-attempt records associated with the account.' },
+      { title: 'Sessions, orders, and uploaded resources', body: 'Sign-in uses a server-side session and a browser cookie configured as HttpOnly, Secure on production HTTPS, and SameSite=Lax. If order or payment features are enabled and used, the application handles order and payment-status records. Private learning files are stored outside the public frontend and delivered through protected application routes.' },
+      { title: 'Service providers and payments', body: 'Hosted frontend, backend, database, email, and payment services may process information needed to provide the features in use. Paid purchases are currently unavailable. If a payment feature is enabled in the future, its provider will be identified before purchase; payment-card details are entered with the payment provider, not in the MEDNEXORA account form.' },
+      { title: 'Security, retention, and requests', body: 'The application uses password hashing, session controls, and authorization checks. No specific data-retention period is stated here. To ask about access, correction, or deletion of account information, email support; requests are reviewed before action.' },
+      { title: 'Contact and scope', body: 'For privacy enquiries, email contact@mednexora.site. This is an interim operational notice; it does not state provider-specific logging practices, a retention schedule, or a complete account of applicable legal requirements.' },
     ],
   },
   terms: {
-    eyebrow: 'POLICY DRAFT',
+    eyebrow: 'PLATFORM TERMS',
     title: 'Terms and conditions',
-    summary: 'MEDNEXORA is an individual-operated educational learning platform. These draft terms are not final and should not be treated as an approved contract.',
-    notice: 'Draft for operator and legal review. Sales, access duration, cancellation, and dispute terms must be approved before paid purchases are offered.',
+    summary: 'These terms describe the current educational service and account use. MEDNEXORA is operated by Ayush Tyagi as an individual.',
+    notice: 'Paid purchases are currently unavailable. Product-specific price, access, cancellation, and refund terms must be displayed before any paid product is offered.',
     sections: [
-      { title: 'Operator and learning service', body: 'MEDNEXORA is operated by Ayush Tyagi as an individual. It provides educational learning resources, beginning with a B.Sc. Nursing focus. It does not claim to be a university, college, nursing council, or officially affiliated examination body, and it does not guarantee examination outcomes.' },
-      { title: 'Accounts and responsible use', body: 'Use accurate account details and keep your password private. Do not attempt to access another person’s account or bypass access controls. The operator is preparing detailed account, content-use, and suspension terms; this draft does not set out a complete contractual policy.' },
-      { title: 'Content, availability, and purchases', body: 'Catalogue entries and their displayed status determine what the site currently presents. Material labelled UNVERIFIED MATERIAL has not completed the platform’s content-verification process. Product availability, price, access duration, and purchase terms must be stated before a product is offered; no paid access should be assumed from a listing alone.' },
-      { title: 'Changes, contact, and review status', body: 'The service and catalogue may change as learning material is prepared. Final rules for intellectual property, paid access, cancellation, disputes, and service changes require operator approval and appropriate review. Contact contact@mednexora.site with questions. This draft has no effective date.' },
+      { title: 'Educational service', body: 'MEDNEXORA provides online learning features with an initial focus on B.Sc. Nursing Semester 1. It is not presented as a university, college, nursing council, government body, or affiliated examination authority and does not guarantee examination results. Follow your institution’s current syllabus and official guidance.' },
+      { title: 'Accounts and responsible use', body: 'Keep your sign-in details private and use only the access granted to your own account. Do not access another person’s account, interfere with the service, or bypass authorization controls. Contact support if you believe your account has been accessed without permission.' },
+      { title: 'Learning materials and rights', body: 'Check each item’s publication and verification labels. UNVERIFIED MATERIAL has not completed the platform’s verification process and should be checked against authoritative sources. Do not copy or redistribute material unless you have permission from the relevant rights holder or the item’s stated terms allow it.' },
+      { title: 'Availability and purchases', body: 'Features and catalogue availability may change or be unavailable. Paid purchases are currently disabled, and this page does not grant paid access. If paid products are introduced, the product-specific price, access scope, and applicable terms will be shown before checkout.' },
+      { title: 'Questions', body: 'For account, content, or service questions, email contact@mednexora.site. Applicable rights under law are not replaced by this summary.' },
     ],
   },
   refunds: {
-    eyebrow: 'POLICY DRAFT',
+    eyebrow: 'CURRENT PAYMENT STATUS',
     title: 'Refund and cancellation policy',
-    summary: 'The refund and cancellation terms are awaiting owner confirmation.',
-    notice: 'Refund and cancellation terms have not been finalized. No eligibility rule, request deadline, processing time, or refund promise is stated here. Paid purchases must not be offered until approved terms are available.',
+    summary: 'Paid purchases are currently unavailable, so a new product purchase cannot be started through this site.',
+    notice: 'This interim notice does not promise refund eligibility, a request deadline, or a processing time. Contact support about an existing payment or access issue.',
     sections: [
-      { title: 'Before placing an order', body: 'Review the product description, price, and applicable terms shown by the service before proceeding. If those terms are not available or do not explain cancellation and refunds, do not place an order and contact support first.' },
-      { title: 'Refund and cancellation enquiries', body: 'For an existing payment or access issue, email contact@mednexora.site with the minimum information needed to locate the enquiry. Do not include passwords, one-time codes, or payment-card details. Contacting support does not itself confirm refund eligibility or that a refund has been initiated.' },
-      { title: 'Policy status', body: 'The operator must approve the eligibility rules, exceptions, request process, and any processing estimates before this page can serve as a final refund policy. No subscription or renewal terms are stated here.' },
+      { title: 'Current availability', body: 'Paid checkout is unavailable. No new cancellation or refund request can be started from this page.' },
+      { title: 'Existing payment questions', body: 'For an existing payment or access issue, email contact@mednexora.site with only the information needed to locate the enquiry. Do not send passwords, one-time codes, or payment-card details. Contacting support does not itself confirm eligibility or that a refund has been initiated.' },
+      { title: 'Before paid products are offered', body: 'Before any future paid product is made available, its price, access scope, cancellation process, and applicable refund terms will be shown before checkout. No refund period, fee, eligibility window, or processing estimate is stated here.' },
     ],
   },
   products: {
     eyebrow: 'CATALOGUE IN PREPARATION',
     title: 'Products and pricing',
     summary: 'MEDNEXORA is preparing its initial B.Sc. Nursing learning catalogue.',
-    notice: 'No confirmed product or price is being offered for purchase on this page. Do not assume a resource is available for purchase unless the live catalogue explicitly shows it.',
+    notice: 'Paid purchases are currently unavailable. This page does not offer a confirmed product or price for purchase.',
     sections: [
       { title: 'Semester 1 catalogue', body: 'Approved subjects and learning resources will appear after the content team adds and publishes them. No syllabus, question set, or price is invented to fill an empty catalogue.' },
-      { title: 'Availability and pricing', body: 'Product descriptions and prices will be shown with an item only after they are confirmed. Purchasing remains subject to the availability shown by the live service.' },
+      { title: 'Availability and pricing', body: 'Product descriptions and prices will appear only after they are confirmed. A published learning item is not a promise that a paid product or checkout is available.' },
     ],
   },
 };
 
 export default function InformationPage({ page = 'about' }) {
   const content = informationPages[page] ?? informationPages.about;
-  const needsOwnerConfirmation = ['faq', 'privacy', 'terms', 'refunds'].includes(page);
+  const hasInterimNotice = ['faq', 'privacy', 'terms', 'refunds'].includes(page);
   return (
     <div className="site-shell">
       <SiteHeader />
@@ -104,7 +105,7 @@ export default function InformationPage({ page = 'about' }) {
             <h1>{content.title}</h1>
             <p>{content.summary}</p>
           </header>
-          {content.notice && <aside className={`information-notice${needsOwnerConfirmation ? ' is-draft' : ''}`} role="note"><Icon name={needsOwnerConfirmation ? 'file' : 'shield'} size={19} /><p>{content.notice}</p></aside>}
+          {content.notice && <aside className={`information-notice${hasInterimNotice ? ' is-interim' : ''}`} role="note"><Icon name={hasInterimNotice ? 'file' : 'shield'} size={19} /><p>{content.notice}</p></aside>}
           {content.faqs ? (
             <section className="information-faq-list" aria-label="Frequently asked questions">
               {content.faqs.map((item) => <details key={item.question}><summary>{item.question}<span aria-hidden="true">+</span></summary><p>{item.answer}</p></details>)}

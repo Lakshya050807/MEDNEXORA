@@ -6,6 +6,20 @@ import AppRoutes from '../../src/routes/AppRoutes.jsx';
 vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
 
 describe('public information and fallback routes', () => {
+  function expectNoPolicyTemplatePrompts() {
+    const text = document.querySelector('main').textContent.toLowerCase();
+    for (const prompt of [
+      'insert the owner-approved',
+      'add the approved',
+      'owner confirmation required:',
+      'policy draft',
+      'awaiting owner confirmation',
+    ]) {
+      expect(text).not.toContain(prompt);
+    }
+    expect(text).not.toMatch(/\[[a-z][^\]]*\]/u);
+  }
+
   afterEach(() => {
     cleanup();
     window.history.replaceState({}, '', '/');
@@ -16,9 +30,10 @@ describe('public information and fallback routes', () => {
     render(<AppRoutes />);
 
     expect(await screen.findByRole('heading', { name: 'Refund and cancellation policy' })).toBeTruthy();
-    expect(screen.getByText(/terms have not been finalized/u)).toBeTruthy();
-    expect(screen.getByText(/Contacting support does not itself confirm refund eligibility/u)).toBeTruthy();
-    expect(document.querySelector('main').textContent).not.toMatch(/\[[^\]]+\]|Insert the owner-approved|Draft placeholder/u);
+    expect(screen.getByText(/Paid purchases are currently unavailable/u)).toBeTruthy();
+    expect(screen.getByText(/Contacting support does not itself confirm eligibility/u)).toBeTruthy();
+    expectNoPolicyTemplatePrompts();
+    expect(document.querySelector('.site-footer').textContent).not.toMatch(/awaiting owner confirmation/iu);
   });
 
   it('shows the supplied operator and support contact without claiming affiliation or an address', async () => {
@@ -46,28 +61,28 @@ describe('public information and fallback routes', () => {
     window.history.replaceState({}, '', '/products-and-pricing');
     render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'Products and pricing' })).toBeTruthy();
-    expect(screen.getByText(/No confirmed product or price is being offered for purchase/u)).toBeTruthy();
+    expect(screen.getByText(/Paid purchases are currently unavailable/u)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Products and pricing' }).getAttribute('href')).toBe('/products-and-pricing');
   });
 
-  it('keeps FAQ and legal policy pages factual, visibly pending review, and free of template prompts', async () => {
+  it('keeps FAQ and legal policy pages factual, clearly interim where needed, and free of template prompts', async () => {
     window.history.replaceState({}, '', '/faq');
     render(<AppRoutes />);
-    expect(await screen.findByText(/Commercial and legal terms are still being finalized/i)).toBeTruthy();
-    expect(screen.getByText(/The form asks for a name, email address, and password/i)).toBeTruthy();
-    expect(document.querySelector('main').textContent).not.toMatch(/\[[^\]]+\]|Owner confirmation required:/u);
+    expect(await screen.findByText(/Registration availability is controlled by the live service/i)).toBeTruthy();
+    expect(screen.getByText(/form asks for a name, email address, and password/i)).toBeTruthy();
+    expectNoPolicyTemplatePrompts();
 
     for (const [path, heading, status] of [
-      ['/privacy-policy', 'Privacy policy', /Interim information — not a final legal policy/u],
-      ['/terms-and-conditions', 'Terms and conditions', /Draft for operator and legal review/u],
-      ['/refund-cancellation-policy', 'Refund and cancellation policy', /terms have not been finalized/u],
+      ['/privacy-policy', 'Privacy policy', /Operational information only/u],
+      ['/terms-and-conditions', 'Terms and conditions', /Paid purchases are currently unavailable/u],
+      ['/refund-cancellation-policy', 'Refund and cancellation policy', /does not promise refund eligibility/u],
     ]) {
       cleanup();
       window.history.replaceState({}, '', path);
       render(<AppRoutes />);
       expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
       expect(screen.getByText(status)).toBeTruthy();
-      expect(document.querySelector('main').textContent).not.toMatch(/\[[^\]]+\]|Describe the |Insert the owner-approved|Add the approved/u);
+      expectNoPolicyTemplatePrompts();
     }
   });
 

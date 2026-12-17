@@ -3,10 +3,10 @@ const metadata = {
   '/about': ['About MEDNEXORA — B.Sc. Nursing Learning', 'Learn about MEDNEXORA, an individual-operated educational learning platform initially focused on B.Sc. Nursing Semester 1.'],
   '/contact': ['Contact MEDNEXORA', 'Contact MEDNEXORA support about registration, account access, payments, or refund enquiries.'],
   '/products-and-pricing': ['Products and Pricing — MEDNEXORA', 'The MEDNEXORA B.Sc. Nursing learning catalogue and confirmed pricing are in preparation.'],
-  '/faq': ['Frequently Asked Questions — Owner Confirmation Required', 'Answers about registration, access, purchases, refunds and support are awaiting owner confirmation.'],
-  '/privacy-policy': ['Privacy Policy — MEDNEXORA', 'Draft privacy policy page requiring owner confirmation before public launch.'],
-  '/terms-and-conditions': ['Terms and Conditions — MEDNEXORA', 'Draft terms page requiring owner and legal review before public launch.'],
-  '/refund-cancellation-policy': ['Refund and Cancellation Policy — MEDNEXORA', 'Draft refund and cancellation policy awaiting owner confirmation.'],
+  '/faq': ['Frequently Asked Questions — MEDNEXORA', 'Answers about the current MEDNEXORA site, account access, learning catalogue, and unavailable paid purchases.'],
+  '/privacy-policy': ['Interim Privacy Notice — MEDNEXORA', 'Interim information about account, session, learning, and service-provider data handled by MEDNEXORA.'],
+  '/terms-and-conditions': ['Terms and Conditions — MEDNEXORA', 'Current service, account-use, content-status, and availability terms for MEDNEXORA. Paid purchases are unavailable.'],
+  '/refund-cancellation-policy': ['Refund and Cancellation Policy — MEDNEXORA', 'Paid purchases are unavailable. Contact support about an existing payment or access issue.'],
   '/login': ['Student Login — MEDNEXORA', 'Sign in to your MEDNEXORA student account.'],
   '/forgot-password': ['Password Recovery — MEDNEXORA', 'Password recovery is not included in the initial MEDNEXORA launch. Return to login for account access.'],
   '/register': ['Create a Student Account — MEDNEXORA', 'Create a student account to use MEDNEXORA study and practice resources.'],
@@ -25,7 +25,7 @@ const metadata = {
 
 export function pageMetadataFor(pathname = '/') {
   const path = pathname.replace(/\/+$/u, '') || '/';
-  if (metadata[path]) return { title: metadata[path][0], description: metadata[path][1], robots: isPrivatePath(path) || isUnconfirmedPage(path) ? 'noindex, nofollow, noarchive' : 'index, follow' };
+  if (metadata[path]) return { title: metadata[path][0], description: metadata[path][1], robots: isPrivatePath(path) || isInterimPolicyPage(path) ? 'noindex, nofollow, noarchive' : 'index, follow' };
   if (path.startsWith('/products/')) return { title: 'Study Material Details — MEDNEXORA', description: 'View the details and configured preview for a published MEDNEXORA study resource.', robots: 'index, follow' };
   if (path.startsWith('/courses/')) return { title: 'Course Details — MEDNEXORA', description: 'View available MEDNEXORA course information and access details.', robots: isPrivatePath(path) ? 'noindex, nofollow, noarchive' : 'index, follow' };
   if (path.startsWith('/practice/')) return { title: 'Practice Results — MEDNEXORA', description: 'View the practice attempt information available to your student account.', robots: 'noindex, nofollow, noarchive' };
@@ -38,7 +38,7 @@ function isPrivatePath(path) {
     || path === '/login' || path === '/register' || path === '/forgot-password';
 }
 
-function isUnconfirmedPage(path) {
+function isInterimPolicyPage(path) {
   return ['/faq', '/privacy-policy', '/terms-and-conditions', '/refund-cancellation-policy'].includes(path);
 }
 
