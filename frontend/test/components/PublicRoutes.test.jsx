@@ -33,7 +33,14 @@ describe('public information and fallback routes', () => {
     const contact = render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'Contact MEDNEXORA' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'contact@mednexora.site' }).getAttribute('href')).toBe('mailto:contact@mednexora.site');
-    expect(screen.getByText(/do not include passwords, one-time codes, or payment card details/u)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'mednexora.site' }).getAttribute('href')).toBe('https://mednexora.site');
+    expect(screen.getByText(/operated by Ayush Tyagi as an individual\. It is not a registered company or LLP/u)).toBeTruthy();
+    expect(screen.getByText(/registration, sign-in, or account-access help/u)).toBeTruthy();
+    expect(screen.getByText(/published learning materials, catalogue availability, or a content correction/u)).toBeTruthy();
+    expect(screen.getByText(/product availability, displayed pricing, or a payment question/u)).toBeTruthy();
+    expect(screen.getByText(/refund or cancellation enquiry/u)).toBeTruthy();
+    expect(screen.getByText(/do not include your password or authentication codes/iu)).toBeTruthy();
+    expect(screen.getByText(/never send payment-card details or security codes/iu)).toBeTruthy();
     contact.unmount();
 
     window.history.replaceState({}, '', '/products-and-pricing');

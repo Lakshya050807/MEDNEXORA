@@ -16,10 +16,15 @@ const informationPages = {
   contact: {
     eyebrow: 'SUPPORT',
     title: 'Contact MEDNEXORA',
-    summary: 'Contact us about registration, account access, payments, or refund enquiries.',
+    summary: 'Contact MEDNEXORA about student accounts, learning materials, products, payments, or refund enquiries.',
     sections: [
-      { title: 'Email support', body: 'For help, use the confirmed MEDNEXORA support email. Please do not include passwords, one-time codes, or payment card details in your message.', link: { href: 'mailto:contact@mednexora.site', label: 'contact@mednexora.site' } },
-      { title: 'What to include', body: 'For an account, order, access, or refund question, describe the issue and include only the minimum information needed to identify it. Never send your password or authentication codes.' },
+      { title: 'Operator', body: 'MEDNEXORA is operated by Ayush Tyagi as an individual. It is not a registered company or LLP.' },
+      { title: 'Website', body: 'Visit the MEDNEXORA website.', link: { href: 'https://mednexora.site', label: 'mednexora.site' } },
+      { title: 'Account support', body: 'For registration, sign-in, or account-access help, email the support address below. Do not include your password or authentication codes.' },
+      { title: 'Learning material enquiries', body: 'Contact support with questions about published learning materials, catalogue availability, or a content correction. Material availability depends on what has actually been published.' },
+      { title: 'Products and payment enquiries', body: 'For product availability, displayed pricing, or a payment question, contact support. Never send payment-card details or security codes.' },
+      { title: 'Refund enquiries', body: 'Contact support about a refund or cancellation enquiry. The refund and cancellation terms are still being prepared; contacting support does not confirm eligibility or that a refund has been initiated.' },
+      { title: 'Email support', body: 'Use the confirmed MEDNEXORA support email. Include only the minimum information needed to understand your enquiry.', link: { href: 'mailto:contact@mednexora.site', label: 'contact@mednexora.site' } },
     ],
   },
   faq: {
