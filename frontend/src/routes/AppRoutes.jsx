@@ -7,6 +7,7 @@ const LoginPage = lazy(() => import('../pages/LoginPage.jsx'));
 const RegisterPage = lazy(() => import('../pages/RegisterPage.jsx'));
 const PasswordRecoveryPage = lazy(() => import('../pages/PasswordRecoveryPage.jsx'));
 const InformationPage = lazy(() => import('../pages/InformationPage.jsx'));
+const NursingSemesterPage = lazy(() => import('../pages/NursingSemesterPage.jsx'));
 const AdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage.jsx'));
 const AdminLoginPage = lazy(() => import('../pages/AdminLoginPage.jsx'));
 const PracticePage = lazy(() => import('../pages/PracticePage.jsx'));
@@ -39,6 +40,7 @@ export default function AppRoutes() {
   if (path === '/reset-password') return withSuspense(<PasswordRecoveryPage mode="reset" />);
   if (path === '/about') return withSuspense(<InformationPage page="about" />);
   if (path === '/contact') return withSuspense(<InformationPage page="contact" />);
+  if (path === '/products-and-pricing') return withSuspense(<InformationPage page="products" />);
   if (path === '/faq') return withSuspense(<InformationPage page="faq" />);
   if (path === '/privacy-policy') return withSuspense(<InformationPage page="privacy" />);
   if (path === '/terms-and-conditions') return withSuspense(<InformationPage page="terms" />);
@@ -70,6 +72,7 @@ export default function AppRoutes() {
   }
   if (path === '/study-material') return withSuspense(<StudyMaterialPage />);
   if (path === '/target-exams') return withSuspense(<TargetExamsPage />);
+  if (path === '/bsc-nursing/semester-1') return withSuspense(<NursingSemesterPage />);
   if (path === '/products' || path.startsWith('/products/')) {
     const encodedId = path.startsWith('/products/') ? path.slice('/products/'.length) : '';
     let productId = null;
