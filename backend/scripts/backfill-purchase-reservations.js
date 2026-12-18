@@ -29,6 +29,25 @@ export function findReservationConflicts(rows) {
   return [...conflicts.values()];
 }
 
+export function disableBackfillAutomaticInitialization({
+  mongooseClient = mongoose,
+  models = [Order, StudyMaterial],
+} = {}) {
+  // Model.init() is scheduled when these models are imported. Disable both
+  // automatic collection creation and index creation before connecting so a
+  // dry run cannot change the database as a side effect of initialization.
+  mongooseClient.set('autoCreate', false);
+  mongooseClient.set('autoIndex', false);
+  for (const model of models) {
+    model.schema.set('autoCreate', false);
+    model.schema.set('autoIndex', false);
+  }
+}
+
+export function formatBackfillConflictSummary(conflicts) {
+  return `Found ${conflicts.length} overlapping active student/resource reservation(s). Reconcile conflicts before applying. No records were changed.`;
+}
+
 async function buildRows(OrderModel, ProductModel) {
   const orders = await OrderModel.find({}).select('_id student items entitledProductIds reservationProductIds reservationStatus reservationExpiresAt status providerOrderId providerOrderStatus accessGrantedAt createdAt').lean();
   const rootsByOrder = orders.map((order) => ({
@@ -104,17 +123,13 @@ export async function runReservationBackfill({ OrderModel = Order, ProductModel 
 async function main() {
   const apply = process.argv.includes('--apply');
   try {
-    // A dry run must remain read-only, and an apply must preflight collisions
-    // before the API startup creates the unique index.
-    Order.schema.set('autoIndex', false);
-    StudyMaterial.schema.set('autoIndex', false);
+    // This command only reads before --apply and must not create collections
+    // or indexes as an automatic Mongoose side effect in either mode.
+    disableBackfillAutomaticInitialization();
     await mongoose.connect(env.mongoUri);
     const result = await runReservationBackfill({ apply });
     if (result.conflicts.length) {
-      console.error(`Found ${result.conflicts.length} overlapping active student/resource reservation(s). No records were changed.`);
-      for (const conflict of result.conflicts) {
-        console.error(`Orders ${conflict.orderIds.join(', ')} overlap on resource ${conflict.productId} for student ${conflict.studentId}. Reconcile these orders before applying the migration.`);
-      }
+      console.error(formatBackfillConflictSummary(result.conflicts));
       process.exitCode = 2;
       return;
     }

@@ -24,6 +24,7 @@ export default function SiteHeader() {
   };
   const links = [
     { href: isHomePage ? '#home' : '/', label: 'Home', current: isHomePage },
+    { href: '/bsc-nursing/semester-1', label: 'B.Sc. Nursing · Sem 1', current: currentPath === '/bsc-nursing/semester-1' },
     { href: '/target-exams', label: 'Target exams', current: currentPath === '/target-exams' },
     { href: '/study-material', label: 'Study materials', current: currentPath === '/study-material' },
     { href: isHomePage ? '#mock-tests' : '/#mock-tests', label: 'Mock tests', current: ['/practice', '/mock-tests', '/practice/attempts'].includes(currentPath) },

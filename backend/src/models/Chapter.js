@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 const chapterSchema = new mongoose.Schema({
-  exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', required: true, index: true },
+  exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', default: null, index: true },
   subject: { type: mongoose.Schema.Types.ObjectId, ref: 'Subject', required: true, index: true },
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 160 },
   slug: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/u },

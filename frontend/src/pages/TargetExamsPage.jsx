@@ -59,7 +59,7 @@ function ExamCard({ exam }) {
   return (
     <article className="target-directory-card">
       <div className="target-directory-card-heading">
-        <div><p className="eyebrow">{exam.region ? `${exam.region} · Government examination` : 'Government Competitive Examination'}</p><h2>{exam.name}</h2></div>
+        <div><p className="eyebrow">{exam.region ? `${exam.region} · Examination` : 'Configured examination'}</p><h2>{exam.name}</h2></div>
         {exam.isPrimary && <span className="target-exam-primary-label">Primary target</span>}
       </div>
       {exam.description && <p className="target-directory-description">{exam.description}</p>}
@@ -94,9 +94,9 @@ export default function TargetExamsPage() {
     <div className="site-shell">
       <SiteHeader activePage="target-exams" />
       <main className="target-directory-page">
-        <section className="target-directory-hero"><div className="page-width"><nav className="catalog-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Target exams</span></nav><p className="eyebrow">GOVERNMENT COMPETITIVE EXAM PREPARATION</p><h1>Choose your <span>target examination.</span></h1><p>Published examination details and subject outlines are configured by the MEDNEXORA team.</p></div></section>
+        <section className="target-directory-hero"><div className="page-width"><nav className="catalog-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Examinations</span></nav><p className="eyebrow">EXAMINATION CATALOGUE</p><h1>Browse configured <span>examinations.</span></h1><p>Published examination details and subject outlines are configured by the MEDNEXORA team.</p></div></section>
         <section className="section target-directory-results" aria-label="Published target exams"><div className="page-width">
-          {state === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h2>Loading target examinations</h2><p>Checking published Government Competitive Examinations.</p></div>}
+          {state === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h2>Loading examinations</h2><p>Checking published examination records.</p></div>}
           {state === 'error' && <div className="catalog-state-panel" role="alert"><h2>Exam configurations are unavailable</h2><p>{error}</p><button className="secondary-button" type="button" onClick={() => setRetry((count) => count + 1)}>Try again</button></div>}
           {state === 'ready' && exams.length > 0 && <div className="target-directory-grid">{exams.map((exam) => <ExamCard key={exam._id ?? exam.id} exam={exam} />)}</div>}
           {state === 'ready' && exams.length === 0 && <div className="catalog-state-panel"><h2>No published target exams yet</h2><p>Exam information appears here after an administrator publishes an examination configuration.</p></div>}

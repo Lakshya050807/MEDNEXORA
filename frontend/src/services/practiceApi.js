@@ -41,7 +41,7 @@ function queryString(values = {}) {
 
 export const practiceApi = {
   listQuestionBanks: (filters = {}, options = {}) => request(`/question-banks${queryString(filters)}`, options),
-  listMockTests: (options = {}) => request('/mock-tests', options),
+  listMockTests: (filters = {}, options = {}) => request(`/mock-tests${queryString(filters)}`, options),
   listAttempts: (filters = {}, options = {}) => request(`/attempts${queryString(filters)}`, options),
   getAttempt: (id, options = {}) => request(`/attempts/${encodeURIComponent(id)}`, { ...options, includeServerTime: true }),
   startPractice: (questionBankId, topicId) => request('/attempts', { method: 'POST', body: { mode: 'practice', questionBankId, ...(topicId ? { topicId } : {}) } }),

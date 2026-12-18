@@ -11,17 +11,9 @@ vi.mock('../../src/services/courseApi.js', () => ({
 vi.mock('../../src/components/Icon.jsx', () => ({ default: () => null }));
 vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
 
-const preview = {
-  title: 'B.Sc. Nursing Entrance Preparation',
-  description: 'A structured learning programme covering Physics, Chemistry and Biology to help students prepare for B.Sc. Nursing entrance examinations.',
-  category: 'Government Competitive Exam Preparation',
-  subjects: ['Physics', 'Chemistry', 'Biology'],
-  status: 'draft',
-};
-
 describe('flagship course overview', () => {
   beforeEach(() => {
-    courseApi.flagshipPreview.mockResolvedValue({ preview });
+    courseApi.flagshipPreview.mockResolvedValue({ preview: null });
   });
 
   afterEach(() => {
@@ -30,25 +22,22 @@ describe('flagship course overview', () => {
     vi.clearAllMocks();
   });
 
-  it('shows only the approved draft overview details and no purchase actions', async () => {
+  it('shows the content-preparation state without inventing course or subject details', async () => {
     render(<FlagshipCourseOverviewPage />);
 
-    expect(await screen.findByRole('heading', { name: preview.title })).toBeTruthy();
-    expect(screen.getByText(preview.description)).toBeTruthy();
-    expect(screen.getByText(preview.category)).toBeTruthy();
-    expect(screen.getByText('Coming soon · Draft')).toBeTruthy();
-    expect(screen.getByText('This course is currently being prepared. Enrollment will open soon.')).toBeTruthy();
-    expect(screen.getAllByText(/^(Physics|Chemistry|Biology)$/u).map((node) => node.textContent)).toEqual(preview.subjects);
-    expect(screen.getAllByRole('link', { name: /Back to Courses/i }).some((link) => link.getAttribute('href') === '/courses')).toBe(true);
+    expect(await screen.findByRole('heading', { name: 'Course content is being prepared' })).toBeTruthy();
+    expect(screen.getByText(/No course subjects or materials are listed here yet/u)).toBeTruthy();
+    expect(screen.queryByText(/Physics|Chemistry|Biology/u)).toBeNull();
+    expect(screen.getByRole('link', { name: /View Semester 1 catalogue/u }).getAttribute('href')).toBe('/bsc-nursing/semester-1');
     expect(screen.queryByRole('button', { name: /purchase|enroll|checkout/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /purchase|enroll|checkout/i })).toBeNull();
-    expect(courseApi.flagshipPreview).toHaveBeenCalledTimes(1);
+    expect(courseApi.flagshipPreview).not.toHaveBeenCalled();
   });
 
   it('routes the dedicated overview URL to the draft preview page', async () => {
     window.history.pushState({}, '', '/courses/bsc-nursing-entrance-preparation/overview');
     render(<AppRoutes />);
 
-    expect(await screen.findByRole('heading', { name: preview.title })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Course content is being prepared' })).toBeTruthy();
   });
 });

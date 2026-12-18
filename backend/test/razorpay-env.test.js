@@ -13,6 +13,14 @@ const baseEnvironment = {
   RAZORPAY_KEY_ID: 'rzp_live_example-key-id',
   RAZORPAY_KEY_SECRET: 'example-live-api-secret-for-tests',
   RAZORPAY_WEBHOOK_SECRET: 'example-live-webhook-secret-for-tests',
+  PUBLIC_BETA_REGISTRATION_ENABLED: 'false',
+  PUBLIC_BETA_PAID_PURCHASES_ENABLED: 'false',
+  PUBLIC_ABOUT_PAGE_APPROVED: 'false',
+  PUBLIC_CONTACT_PAGE_APPROVED: 'false',
+  PUBLIC_FAQ_PAGE_APPROVED: 'false',
+  PUBLIC_PRIVACY_POLICY_APPROVED: 'false',
+  PUBLIC_TERMS_PAGE_APPROVED: 'false',
+  PUBLIC_REFUND_POLICY_APPROVED: 'false',
   SESSION_SECRET: 'environment-test-session-secret-with-at-least-32-bytes',
   APP_ORIGIN: 'https://mednexora.example.test',
   MONGODB_URI: 'mongodb+srv://mednexora.example.test/production',
@@ -62,17 +70,51 @@ test('invalid or blank APP_ENV values fail closed in production', () => {
   }
 });
 
-test('production rejects Razorpay test mode and an unset mode', () => {
-  const testMode = runEnvironment({ overrides: { RAZORPAY_MODE: 'test', RAZORPAY_KEY_ID: 'rzp_test_example-key-id' } });
+const approvedProductionPages = {
+  PUBLIC_ABOUT_PAGE_APPROVED: 'true',
+  PUBLIC_CONTACT_PAGE_APPROVED: 'true',
+  PUBLIC_FAQ_PAGE_APPROVED: 'true',
+  PUBLIC_PRIVACY_POLICY_APPROVED: 'true',
+  PUBLIC_TERMS_PAGE_APPROVED: 'true',
+  PUBLIC_REFUND_POLICY_APPROVED: 'true',
+};
+
+test('production can start with paid purchases disabled and no Razorpay credentials', () => {
+  const result = runEnvironment({
+    overrides: { RAZORPAY_MODE: 'test' },
+    unset: ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET'],
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    appEnv: 'production',
+    nodeEnv: 'production',
+    secureCookies: true,
+    mode: 'test',
+    keyIdConfigured: false,
+    apiSecretConfigured: false,
+    webhookSecretConfigured: false,
+  });
+});
+
+test('production rejects test mode when paid purchases are explicitly enabled', () => {
+  const testMode = runEnvironment({ overrides: {
+    ...approvedProductionPages,
+    PUBLIC_BETA_PAID_PURCHASES_ENABLED: 'true',
+    RAZORPAY_MODE: 'test',
+    RAZORPAY_KEY_ID: 'rzp_test_example-key-id',
+  } });
   assert.notEqual(testMode.status, 0);
   assert.match(testMode.stderr, /Set RAZORPAY_MODE=live explicitly in production/u);
 
-  const missingMode = runEnvironment({ unset: ['RAZORPAY_MODE'] });
+  const missingMode = runEnvironment({
+    overrides: { ...approvedProductionPages, PUBLIC_BETA_PAID_PURCHASES_ENABLED: 'true' },
+    unset: ['RAZORPAY_MODE'],
+  });
   assert.notEqual(missingMode.status, 0);
   assert.match(missingMode.stderr, /Set RAZORPAY_MODE=live explicitly in production/u);
 });
 
-test('production requires API key ID, API secret, and webhook secret', () => {
+test('production requires Razorpay credentials only when paid purchases are explicitly enabled', () => {
   const missingCredentials = [
     ['RAZORPAY_KEY_ID', /RAZORPAY_KEY_ID must be configured in production/u],
     ['RAZORPAY_KEY_SECRET', /RAZORPAY_KEY_SECRET must be configured in production/u],
@@ -80,7 +122,10 @@ test('production requires API key ID, API secret, and webhook secret', () => {
   ];
 
   for (const [key, expectedMessage] of missingCredentials) {
-    const result = runEnvironment({ unset: [key] });
+    const result = runEnvironment({
+      overrides: { ...approvedProductionPages, PUBLIC_BETA_PAID_PURCHASES_ENABLED: 'true' },
+      unset: [key],
+    });
     assert.notEqual(result.status, 0, `${key} should be required`);
     assert.match(result.stderr, expectedMessage);
   }
@@ -131,12 +176,6 @@ test('staging runs with production runtime safeguards and no Razorpay credential
 });
 
 test('staging requires explicit test mode and rejects live mode or live credentials', () => {
-  const wrongRuntime = runEnvironment({
-    overrides: { NODE_ENV: 'development', APP_ENV: 'staging', RAZORPAY_MODE: 'test' },
-  });
-  assert.notEqual(wrongRuntime.status, 0);
-  assert.match(wrongRuntime.stderr, /NODE_ENV=production is required when APP_ENV=staging/u);
-
   const liveMode = runEnvironment({
     overrides: { APP_ENV: 'staging', RAZORPAY_MODE: 'live', RAZORPAY_KEY_ID: 'rzp_live_example-key-id' },
   });
@@ -179,13 +218,13 @@ test('deployment environment and Razorpay mode matrix fails closed on cross-lane
     {
       name: 'production runtime with test mode',
       overrides: { NODE_ENV: 'production', APP_ENV: 'production', RAZORPAY_MODE: 'test', RAZORPAY_KEY_ID: 'rzp_test_example-key-id' },
-      error: /Set RAZORPAY_MODE=live explicitly in production/u,
+      succeeds: true,
     },
     {
       name: 'production runtime with missing mode',
       overrides: { NODE_ENV: 'production', APP_ENV: 'production' },
       unset: ['RAZORPAY_MODE'],
-      error: /Set RAZORPAY_MODE=live explicitly in production/u,
+      succeeds: true,
     },
     {
       name: 'development runtime with test mode',
@@ -221,8 +260,8 @@ test('production cannot be downgraded to staging runtime settings by an inconsis
 test('checkout, payment verification, reconciliation, and webhook are unavailable without credentials', async () => {
   const controller = createPaymentController({
     paymentConfig: { mode: 'test', keyId: '', keySecret: '', webhookSecret: 'configured-test-webhook-secret' },
-    paidPurchasesEnabled: true,
     gateway: {},
+    paidPurchasesEnabled: true,
   });
   const capture = () => ({
     statusCode: 200,

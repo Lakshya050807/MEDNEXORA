@@ -2,25 +2,23 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
-import { useAuth } from '../context/AuthContext.jsx';
+import ContentVerificationNotice from '../components/ContentVerificationNotice.jsx';
 import { formatPricePaise } from '../data/catalog.js';
 import { courseApi } from '../services/courseApi.js';
+import { useCart } from '../context/CartContext.jsx';
 
 function orderedLessons(course) {
   return (course.modules ?? []).flatMap((module) => (module.lessons ?? []).map((lesson) => ({ ...lesson, moduleTitle: module.title })));
 }
 
 export default function CourseDetailPage({ courseId }) {
-  const { user } = useAuth();
+  const { paidPurchasesEnabled } = useCart();
   const [course, setCourse] = useState(null);
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
   const [previewLessonId, setPreviewLessonId] = useState('');
   const [playback, setPlayback] = useState(null);
   const [previewState, setPreviewState] = useState('idle');
-  const [enrollmentState, setEnrollmentState] = useState('checking');
-  const [enrollmentError, setEnrollmentError] = useState('');
-  const [enrolling, setEnrolling] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -38,40 +36,6 @@ export default function CourseDetailPage({ courseId }) {
     return () => controller.abort();
   }, [courseId, retry]);
 
-  useEffect(() => {
-    if (!course) return;
-    if (!user) {
-      setEnrollmentState('anonymous');
-      return;
-    }
-    const controller = new AbortController();
-    setEnrollmentState('checking');
-    courseApi.myCourses({ signal: controller.signal }).then((result) => {
-      const enrolled = (result.items ?? []).some((item) => String(item.id) === String(course.id));
-      setEnrollmentState(enrolled ? 'enrolled' : 'not-enrolled');
-    }).catch((requestError) => {
-      if (requestError?.name === 'AbortError') return;
-      setEnrollmentError(requestError.message || 'Your course access could not be checked.');
-      setEnrollmentState(requestError.status === 401 ? 'anonymous' : 'error');
-    });
-    return () => controller.abort();
-  }, [course?.id, user?.id]);
-
-  const enrollForFree = async () => {
-    if (!course) return;
-    setEnrolling(true);
-    setEnrollmentError('');
-    try {
-      await courseApi.enroll(course.id);
-      setEnrollmentState('enrolled');
-    } catch (requestError) {
-      setEnrollmentError(requestError.message || 'Free enrollment could not be completed.');
-      if (requestError.status === 401) setEnrollmentState('anonymous');
-    } finally {
-      setEnrolling(false);
-    }
-  };
-
   const startPreview = async (lesson) => {
     setPreviewLessonId(lesson.id);
     setPlayback(null);
@@ -87,15 +51,14 @@ export default function CourseDetailPage({ courseId }) {
   };
 
   if (state !== 'ready' || !course) {
-    return <div className="site-shell"><SiteHeader activePage="courses" /><main className="missing-product-page"><div className="missing-product-card">{state === 'loading' ? <><span className="loading-mark" /><p className="eyebrow">COURSE CATALOGUE</p><h1>Loading course</h1><p>Checking published modules and lesson details.</p></> : <><span className="empty-icon"><Icon name="play" size={25} /></span><p className="eyebrow">GOVERNMENT COMPETITIVE EXAM PREPARATION</p><h1>{state === 'missing' ? 'Course not found.' : 'Course unavailable.'}</h1><p>{error}</p>{state === 'error' && <button className="secondary-button" type="button" onClick={() => setRetry((value) => value + 1)}>Try again <Icon name="arrow" size={15} /></button>}<a className="secondary-button" href="/courses">Browse courses <Icon name="arrow" size={15} /></a></>}</div></main></div>;
+    return <div className="site-shell"><SiteHeader activePage="courses" /><main className="missing-product-page"><div className="missing-product-card">{state === 'loading' ? <><span className="loading-mark" /><p className="eyebrow">COURSE CATALOGUE</p><h1>Loading course</h1><p>Checking published modules and lesson details.</p></> : <><span className="empty-icon"><Icon name="play" size={25} /></span><p className="eyebrow">MEDNEXORA LEARNING</p><h1>{state === 'missing' ? 'Course not found.' : 'Course unavailable.'}</h1><p>{error}</p>{state === 'error' && <button className="secondary-button" type="button" onClick={() => setRetry((value) => value + 1)}>Try again <Icon name="arrow" size={15} /></button>}<a className="secondary-button" href="/courses">Browse published courses <Icon name="arrow" size={15} /></a></>}</div></main></div>;
   }
 
   const product = course.product ?? {};
   const lessons = orderedLessons(course);
   const previews = lessons.filter((lesson) => lesson.isPreview);
   const continueUrl = `/courses/${encodeURIComponent(course.id)}/learn`;
-  const loginNext = encodeURIComponent(`/courses/${course.id}`);
-  const hasAccess = enrollmentState === 'enrolled';
+  const loginNext = encodeURIComponent(continueUrl);
 
   return (
     <div className="site-shell">
@@ -106,24 +69,14 @@ export default function CourseDetailPage({ courseId }) {
           <section className="course-detail-hero">
             <div className="course-detail-art">{product.thumbnailUrl ? <img src={product.thumbnailUrl} alt="" /> : <span><Icon name="play" size={35} /></span>}</div>
             <div className="course-detail-copy">
-              <p className="eyebrow"><span className="eyebrow-dot" /> {course.category || 'GOVERNMENT COMPETITIVE EXAM PREPARATION'} · {course.exam?.name || 'Government Competitive Examination'}</p>
+              <p className="eyebrow"><span className="eyebrow-dot" /> {course.category || 'MEDNEXORA learning'} · {course.exam?.name || course.academicSemester?.name || 'Published course'}</p>
               <h1>{product.title}</h1>
               <p>{product.description}</p>
+              <ContentVerificationNotice material={product} />
               <div className="course-detail-meta">{course.lessonCount > 0 ? <span><Icon name="play" size={16} /> {course.lessonCount} lessons</span> : <span>Course outline in progress</span>}{course.durationMinutes && <span>{course.durationMinutes} minutes</span>}<span>{course.subjects?.length || 0} subjects</span></div>
               {course.subjects?.length > 0 && <div className="course-subject-tags">{course.subjects.map((subject) => <span key={subject.id}>{subject.name || 'Subject'}</span>)}</div>}
-              <div className="course-detail-action-row"><strong>{product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise)}</strong>
-                {hasAccess
-                  ? <a className="course-primary-link" href={continueUrl}>Continue learning <Icon name="arrow" size={16} /></a>
-                  : product.isFree
-                    ? user
-                      ? <button className="course-primary-link" type="button" disabled={enrolling || enrollmentState === 'checking'} onClick={() => void enrollForFree()}>{enrolling ? 'Enrolling…' : enrollmentState === 'checking' ? 'Checking access…' : 'Enroll for free'} <Icon name="arrow" size={16} /></button>
-                      : <a className="course-primary-link" href={`/login?next=${loginNext}`}>Log in to enroll <Icon name="arrow" size={16} /></a>
-                    : enrollmentState === 'checking'
-                      ? <button className="course-primary-link" type="button" disabled>Checking access…</button>
-                      : <a className="course-primary-link" href={`/products/${encodeURIComponent(product.slug || product.id)}`}>Purchase course <Icon name="arrow" size={16} /></a>}
-              </div>
-              {enrollmentError && <p className="course-access-note course-access-inline" role="alert">{enrollmentError}</p>}
-              {!product.isFree && <p className="course-access-note course-access-inline"><Icon name="shield" size={15} /> Paid access is granted only after purchase verification and server-side entitlement confirmation.</p>}
+              <div className="course-detail-action-row"><strong>{product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise) ?? 'Price unavailable'}</strong>{product.isFree ? <a className="course-primary-link" href={`/login?next=${loginNext}`}>Start this course <Icon name="arrow" size={16} /></a> : <div className="course-purchase-actions">{paidPurchasesEnabled && product.id && <a className="course-primary-link" href={`/products/${encodeURIComponent(product.slug || product.id)}`}>Purchase course <Icon name="arrow" size={16} /></a>}<a className="course-secondary-link" href="/my-courses">Already enrolled?</a></div>}</div>
+              {!product.isFree && <p className="course-access-note course-access-inline"><Icon name="shield" size={15} /> {paidPurchasesEnabled ? 'Paid access is granted only after purchase verification and server-side entitlement confirmation.' : 'Paid purchases are currently unavailable. Course access will open only when the launch team enables checkout.'}</p>}
             </div>
           </section>
 
@@ -144,7 +97,7 @@ export default function CourseDetailPage({ courseId }) {
                 {playback?.available && previewState === 'ready' ? <div className="course-video-frame"><iframe src={playback.embedUrl} title={playback.lessonTitle || 'Free course preview'} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div> : <div className="course-player-placeholder"><Icon name={previewState === 'loading' ? 'spark' : 'play'} size={26} /><p>{previewState === 'loading' ? 'Loading the configured preview…' : previewState !== 'idle' ? playback?.message || 'The preview could not be loaded.' : previews.length ? 'Select a lesson marked Preview to check its configured player.' : 'No free preview lesson has been configured.'}</p></div>}
                 {previews.length > 0 && <p className="course-preview-caption">{previews.length} free preview {previews.length === 1 ? 'lesson is' : 'lessons are'} configured for this course.</p>}
               </section>
-              <section className="course-outline-panel course-highlights-panel"><p className="eyebrow">COURSE OVERVIEW</p><h2>Preparation highlights</h2>{course.targetAudience && <p>For: {course.targetAudience}</p>}{course.outline?.length ? <ul>{course.outline.map((item, index) => <li key={`${index}-${item}`}><Icon name="checklist" size={15} />{item}</li>)}</ul> : <p>Course highlights have not been added yet.</p>}{hasAccess ? <a className="course-secondary-link" href={continueUrl}>Open learning space <Icon name="arrow" size={15} /></a> : user ? <p>Use the course action above to enroll or purchase access.</p> : <a className="course-secondary-link" href={`/login?next=${loginNext}`}>Sign in to continue learning <Icon name="arrow" size={15} /></a>}</section>
+              <section className="course-outline-panel course-highlights-panel"><p className="eyebrow">COURSE OVERVIEW</p><h2>Preparation highlights</h2>{course.targetAudience && <p>For: {course.targetAudience}</p>}{course.outline?.length ? <ul>{course.outline.map((item, index) => <li key={`${index}-${item}`}><Icon name="checklist" size={15} />{item}</li>)}</ul> : <p>Course highlights have not been added yet.</p>}<a className="course-secondary-link" href={`/login?next=${loginNext}`}>Sign in to continue learning <Icon name="arrow" size={15} /></a></section>
             </aside>
           </div>
         </div>

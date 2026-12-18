@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { getLaunchStatus } from '../services/launchApi.js';
 
 const STORAGE_KEY = 'clinica-study-cart-v1';
 const CartContext = createContext(null);
@@ -20,12 +21,26 @@ function writeCart(items) {
 
 export function CartProvider({ children }) {
   const [items, setItems] = useState(readCart);
+  const [paidPurchasesEnabled, setPaidPurchasesEnabled] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getLaunchStatus({ signal: controller.signal })
+      .then((status) => {
+        if (!controller.signal.aborted) setPaidPurchasesEnabled(status.paidPurchasesEnabled === true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPaidPurchasesEnabled(false);
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     writeCart(items);
   }, [items]);
 
   const addProduct = useCallback((product) => {
+    if (!paidPurchasesEnabled) return { added: false, reason: 'Paid purchases are currently unavailable.' };
     const productId = product?.id ?? product?._id;
     if (!productId) return { added: false, reason: 'This resource has no valid catalogue ID.' };
     if (!Number.isSafeInteger(product?.currentPricePaise)) return { added: false, reason: 'Pricing is not available for this resource yet.' };
@@ -36,7 +51,7 @@ export function CartProvider({ children }) {
     writeCart(next);
     setItems(next);
     return { added: true };
-  }, [items]);
+  }, [items, paidPurchasesEnabled]);
 
   const removeProduct = useCallback((productId) => {
     const next = items.filter((item) => item.productId !== String(productId));
@@ -53,7 +68,7 @@ export function CartProvider({ children }) {
 
   const clearCart = useCallback(() => { writeCart([]); setItems([]); }, []);
   const hasProduct = useCallback((productId) => items.some((item) => item.productId === String(productId)), [items]);
-  const value = useMemo(() => ({ items, count: items.length, addProduct, removeProduct, removeProducts, clearCart, hasProduct }), [items, addProduct, removeProduct, removeProducts, clearCart, hasProduct]);
+  const value = useMemo(() => ({ items, count: items.length, paidPurchasesEnabled, addProduct, removeProduct, removeProducts, clearCart, hasProduct }), [items, paidPurchasesEnabled, addProduct, removeProduct, removeProducts, clearCart, hasProduct]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 

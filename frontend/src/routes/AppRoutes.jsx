@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect } from 'react';
 import ProtectedStudentRoute from '../pages/ProtectedStudentRoute.jsx';
+import AuthPageShell from '../components/AuthPageShell.jsx';
 import { applyPageMetadata } from '../utils/pageMetadata.js';
 
 const HomePage = lazy(() => import('../pages/HomePage.jsx'));
 const LoginPage = lazy(() => import('../pages/LoginPage.jsx'));
 const RegisterPage = lazy(() => import('../pages/RegisterPage.jsx'));
-const PasswordRecoveryPage = lazy(() => import('../pages/PasswordRecoveryPage.jsx'));
 const InformationPage = lazy(() => import('../pages/InformationPage.jsx'));
 const AdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage.jsx'));
 const AdminLoginPage = lazy(() => import('../pages/AdminLoginPage.jsx'));
@@ -20,6 +20,7 @@ const OrdersPage = lazy(() => import('../pages/OrdersPage.jsx'));
 const TargetExamsPage = lazy(() => import('../pages/TargetExamsPage.jsx'));
 const StudyMaterialPage = lazy(() => import('../pages/StudyMaterialPage.jsx'));
 const ProductDetailPage = lazy(() => import('../pages/ProductDetailPage.jsx'));
+const NursingSemesterPage = lazy(() => import('../pages/NursingSemesterPage.jsx'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx'));
 
 function withSuspense(page) {
@@ -34,11 +35,22 @@ export default function AppRoutes() {
   }, [path]);
 
   if (path === '/login') return withSuspense(<LoginPage />);
+  if (path === '/forgot-password') {
+    return (
+      <AuthPageShell
+        eyebrow="STUDENT ACCOUNT"
+        title="Password recovery is not available."
+        description="Password recovery is not included in the initial launch."
+        footer={<span>Remember your password? <a href="/login">Log in</a></span>}
+      >
+        <p className="auth-privacy-note" role="status">Password recovery will be available in a later release.</p>
+      </AuthPageShell>
+    );
+  }
   if (path === '/register') return withSuspense(<RegisterPage />);
-  if (path === '/forgot-password') return withSuspense(<PasswordRecoveryPage mode="forgot" />);
-  if (path === '/reset-password') return withSuspense(<PasswordRecoveryPage mode="reset" />);
   if (path === '/about') return withSuspense(<InformationPage page="about" />);
   if (path === '/contact') return withSuspense(<InformationPage page="contact" />);
+  if (path === '/products-and-pricing') return withSuspense(<InformationPage page="products" />);
   if (path === '/faq') return withSuspense(<InformationPage page="faq" />);
   if (path === '/privacy-policy') return withSuspense(<InformationPage page="privacy" />);
   if (path === '/terms-and-conditions') return withSuspense(<InformationPage page="terms" />);
@@ -70,6 +82,8 @@ export default function AppRoutes() {
   }
   if (path === '/study-material') return withSuspense(<StudyMaterialPage />);
   if (path === '/target-exams') return withSuspense(<TargetExamsPage />);
+  const academicSemesterPath = path.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/semester-(\d+)$/u);
+  if (academicSemesterPath) return withSuspense(<NursingSemesterPage programSlug={academicSemesterPath[1]} semesterNumber={Number(academicSemesterPath[2])} />);
   if (path === '/products' || path.startsWith('/products/')) {
     const encodedId = path.startsWith('/products/') ? path.slice('/products/'.length) : '';
     let productId = null;
@@ -84,4 +98,3 @@ export default function AppRoutes() {
   if (path === '/') return withSuspense(<HomePage />);
   return withSuspense(<NotFoundPage />);
 }
-

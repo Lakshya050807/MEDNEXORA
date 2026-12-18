@@ -28,7 +28,6 @@ describe('MEDNEXORA admin panel', () => {
     adminApi.profile.mockReset();
     adminApi.overview.mockReset();
     adminApi.list.mockReset();
-    adminApi.overview.mockResolvedValue({ metrics: {}, contentReadiness: { counts: {}, issues: [], courses: [] } });
   });
 
   afterEach(() => cleanup());
@@ -45,7 +44,7 @@ describe('MEDNEXORA admin panel', () => {
 
   it('does not render admin dashboard content without a verified admin session', async () => {
     adminApi.profile.mockRejectedValue({ status: 401, message: 'Please log in to continue.' });
-    adminApi.overview.mockResolvedValue({ metrics: {}, contentReadiness: { counts: {}, issues: [], courses: [] } });
+    adminApi.overview.mockResolvedValue({ metrics: {} });
     adminApi.list.mockResolvedValue({ items: [] });
     render(<AdminDashboardPage />);
     expect(await screen.findByRole('heading', { name: 'Admin sign in required.' })).toBeTruthy();
@@ -55,13 +54,14 @@ describe('MEDNEXORA admin panel', () => {
 
   it('requests dashboard reference lists using supported integer pagination', async () => {
     adminApi.profile.mockResolvedValue({ user: { name: 'Admin User', username: 'mednexora-admin' } });
-    adminApi.overview.mockResolvedValue({ metrics: {}, contentReadiness: { counts: {}, issues: [], courses: [] } });
+    adminApi.overview.mockResolvedValue({ metrics: {} });
     adminApi.list.mockResolvedValue({ items: [] });
     render(<AdminDashboardPage />);
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
 
     const requestedLists = adminApi.list.mock.calls.map(([resource, filters]) => ({ resource, filters }));
-    expect(requestedLists).toHaveLength(7);
+    expect(requestedLists).toHaveLength(9);
+    expect(requestedLists.map(({ resource }) => resource)).toEqual(expect.arrayContaining(['academic-programmes', 'academic-semesters']));
     for (const { filters } of requestedLists) {
       expect(filters.page).toBe(1);
       expect(filters.limit).toBe(50);
@@ -69,56 +69,39 @@ describe('MEDNEXORA admin panel', () => {
     }
   });
 
-  it('shows database-derived readiness counts, course checklist warnings and links to admin editors', async () => {
+  it('keeps existing Exam administration available when the older backend lacks academic endpoints', async () => {
     adminApi.profile.mockResolvedValue({ user: { name: 'Admin User', username: 'mednexora-admin' } });
-    adminApi.overview.mockResolvedValue({ metrics: {}, contentReadiness: {
-      counts: {
-        courses: { total: 1, published: 0, draft: 1, archived: 0 },
-        subjects: { total: 3, published: 2, draft: 1, archived: 0 },
-        chapters: { total: 1, published: 0, draft: 1, archived: 0 },
-        topics: { total: 0, published: 0, draft: 0, archived: 0 },
-        lessons: { total: 0, published: 0, draft: 0, archived: 0 },
-        mcqs: { total: 0, published: 0, draft: 0, archived: 0 },
-        mockTests: { total: 1, published: 0, draft: 1, archived: 0 },
-        studyMaterials: { total: 2, published: 1, draft: 1, archived: 0 },
-      },
-      issues: [
-        { key: 'courses-without-published-subjects', label: 'Courses without published subjects', count: 1, section: 'courses', examples: [{ id: 'course-1', name: 'Draft course' }] },
-        { key: 'topics-without-learning-content', label: 'Topics without mapped lessons or valid questions', count: 1, section: 'curriculum', examples: [{ id: 'topic-1', name: 'Draft topic' }] },
-      ],
-      courses: [{ id: 'course-1', title: 'B.Sc. Nursing Entrance Preparation', publicationStatus: 'draft', issueCount: 1, checks: [
-        { label: 'Configured subjects published', section: 'curriculum', status: 'warning', detail: '0 of 3 configured subjects are published.' },
-      ] }],
-    } });
-    adminApi.list.mockResolvedValue({ items: [] });
-    render(<AdminDashboardPage />);
-
-    expect(await screen.findByRole('heading', { name: 'Educational content readiness' })).toBeTruthy();
-    expect(screen.getByText('B.Sc. Nursing Entrance Preparation')).toBeTruthy();
-    expect(screen.getByText('3')).toBeTruthy();
-    expect(screen.getByText('Courses without published subjects')).toBeTruthy();
-    expect(screen.getByText('Draft topic')).toBeTruthy();
-    expect(adminApi.overview).toHaveBeenCalledWith(expect.objectContaining({ includeContentReadiness: true, signal: expect.any(AbortSignal) }));
-
-    fireEvent.click(screen.getByRole('button', { name: /Open Courses/i }));
-    expect(await screen.findByText('Courses section')).toBeTruthy();
-  });
-
-  it('keeps the admin workspace usable and shows a retry state when readiness reporting fails', async () => {
-    adminApi.profile.mockResolvedValue({ user: { name: 'Admin User', username: 'mednexora-admin' } });
-    adminApi.overview.mockResolvedValue({ metrics: {}, contentReadinessError: 'Readiness could not be calculated.' });
-    adminApi.list.mockResolvedValue({ items: [] });
+    adminApi.overview.mockResolvedValue({ metrics: {} });
+    adminApi.list.mockImplementation((resource) => {
+      if (['academic-programmes', 'academic-semesters'].includes(resource)) {
+        return Promise.reject({ status: 404, message: 'Not found' });
+      }
+      return Promise.resolve({ items: [], pagination: { page: 1, pages: 1, total: 0 } });
+    });
     render(<AdminDashboardPage />);
 
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Content readiness unavailable' })).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('Readiness could not be calculated.');
-    expect(screen.getByText('Registered students')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Academic programmes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Semesters' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Examinations' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Examinations' }));
+    expect(await screen.findByText('Examinations section')).toBeTruthy();
+  });
+
+  it('does not hide admin data errors other than a missing academic endpoint', async () => {
+    adminApi.profile.mockResolvedValue({ user: { name: 'Admin User', username: 'mednexora-admin' } });
+    adminApi.overview.mockResolvedValue({ metrics: {} });
+    adminApi.list.mockImplementation((resource) => resource === 'academic-programmes'
+      ? Promise.reject({ status: 500, message: 'Academic service failure' })
+      : Promise.resolve({ items: [], pagination: { page: 1, pages: 1, total: 0 } }));
+    render(<AdminDashboardPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Admin workspace unavailable.' })).toBeTruthy();
   });
 
   it('exposes the study material editor metadata, private upload and category filters in the existing admin panel', async () => {
     adminApi.profile.mockResolvedValue({ user: { name: 'Admin User', username: 'mednexora-admin' } });
-    adminApi.overview.mockResolvedValue({ metrics: {}, contentReadiness: { counts: {}, issues: [], courses: [] } });
+    adminApi.overview.mockResolvedValue({ metrics: {} });
     adminApi.list.mockResolvedValue({ items: [] });
     render(<AdminDashboardPage />);
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
@@ -149,7 +132,7 @@ describe('MEDNEXORA admin panel', () => {
   it('revalidates a restored admin page from browser back-forward cache', async () => {
     adminApi.profile.mockResolvedValueOnce({ user: { name: 'Admin User', username: 'mednexora-admin' } })
       .mockRejectedValueOnce({ status: 401, message: 'Please log in to continue.' });
-    adminApi.overview.mockResolvedValue({ metrics: { studentCount: 3 }, contentReadiness: { counts: {}, issues: [], courses: [] } });
+    adminApi.overview.mockResolvedValue({ metrics: { studentCount: 3 } });
     adminApi.list.mockResolvedValue({ items: [] });
     render(<AdminDashboardPage />);
     expect(await screen.findByText('Registered students')).toBeTruthy();

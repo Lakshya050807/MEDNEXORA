@@ -36,6 +36,8 @@ describe('student My Library', () => {
   it('shows free and purchased access and filters library items by search', async () => {
     render(<StudentDashboardPage />);
     expect(await screen.findByRole('heading', { name: 'Your study materials' })).toBeTruthy();
+    expect(screen.getByText('YOUR LEARNING SPACE')).toBeTruthy();
+    expect(screen.queryByText('Government exam candidate')).toBeNull();
     expect(screen.getByText(/Free access · Study notes/)).toBeTruthy();
     expect(screen.getByText(/Purchased · Study notes/)).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Download PDF' })[0].getAttribute('href')).toBe('/api/student/resources/biology-free/download');
@@ -43,6 +45,16 @@ describe('student My Library', () => {
     fireEvent.change(screen.getByLabelText('Search your library'), { target: { value: 'Physics' } });
     expect(await screen.findByRole('heading', { name: /Physics formula sheets/ })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Biology revision notes/ })).toBeNull();
+  });
+
+  it('does not imply paid purchases are available in the empty library state', async () => {
+    authApi.studentDashboard.mockResolvedValueOnce({
+      user: { name: 'Asha Student', email: 'asha@example.test' },
+      dashboard: { summary: {}, purchased: { courses: [], materials: [] }, recentAttempts: [], analytics: {}, orders: [], freePractice: { questionBanks: [], mockTests: [] } },
+    });
+    render(<StudentDashboardPage />);
+    expect(await screen.findByText(/Paid purchases are currently unavailable\./u)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Browse published learning resources' })).toBeTruthy();
   });
 
   it('labels partially refunded orders clearly in the student dashboard', async () => {

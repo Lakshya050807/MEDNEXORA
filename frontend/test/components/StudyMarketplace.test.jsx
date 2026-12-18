@@ -14,7 +14,7 @@ vi.mock('../../src/services/authApi.js', () => {
   return { AuthApiError, authApi: { claimFreeMaterial: vi.fn() } };
 });
 vi.mock('../../src/context/CartContext.jsx', () => ({
-  useCart: () => ({ addProduct: vi.fn(() => ({ reason: 'Added to your cart.' })), hasProduct: () => false }),
+  useCart: () => ({ paidPurchasesEnabled: false, addProduct: vi.fn(() => ({ reason: 'Added to your cart.' })), hasProduct: () => false }),
 }));
 vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => <div aria-label="MEDNEXORA navigation" /> }));
 vi.mock('../../src/components/Icon.jsx', () => ({ default: () => null }));
@@ -65,6 +65,9 @@ describe('study material marketplace', () => {
   it('combines category, search, price sorting and actual catalogue results', async () => {
     render(<StudyMaterialPage />);
     expect(await screen.findByText('Biology practice worksheet')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Browse published learning resources.' })).toBeTruthy();
+    expect(screen.getByText('ACADEMIC LEARNING RESOURCES')).toBeTruthy();
+    expect(screen.queryByText(/Government Competitive Exam Preparation/u)).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Material category'), { target: { value: 'practice-worksheets' } });
     fireEvent.change(screen.getByLabelText('Search titles, subjects and topics'), { target: { value: 'biology' } });
@@ -88,5 +91,45 @@ describe('study material marketplace', () => {
     await waitFor(() => expect(authApi.claimFreeMaterial).toHaveBeenCalledWith(freeMaterial.id));
     expect(await screen.findByRole('link', { name: 'Open My Library' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Buy Now|Add to Cart|Checkout/i })).toBeNull();
+  });
+
+  it('keeps paid product purchase controls hidden while the launch gate is closed', async () => {
+    const paidMaterial = {
+      ...freeMaterial,
+      id: 'paid-resource',
+      title: 'Published paid resource',
+      isFree: false,
+      pricePaise: 10000,
+      currentPricePaise: 10000,
+      resourceType: 'notes',
+      resourceTypeLabel: 'Notes',
+    };
+    catalogApi.getProduct.mockResolvedValue({ product: paidMaterial });
+
+    render(<ProductDetailPage productId={paidMaterial.id} />);
+
+    expect(await screen.findByRole('heading', { name: paidMaterial.title })).toBeTruthy();
+    expect(screen.getByText('Paid purchases are currently unavailable.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Buy Now|Add to Cart/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /checkout|purchase/i })).toBeNull();
+  });
+
+  it('shows the academic semester relationship instead of an invented exam association', async () => {
+    const semesterResource = {
+      ...freeMaterial,
+      id: 'nursing-semester-resource',
+      title: 'Published semester resource',
+      exam: null,
+      academicSemester: { id: 'semester-1', name: 'Semester 1' },
+    };
+    catalogApi.getProduct.mockResolvedValueOnce({ product: semesterResource });
+
+    render(<ProductDetailPage productId={semesterResource.id} />);
+
+    expect(await screen.findByRole('heading', { name: semesterResource.title })).toBeTruthy();
+    expect(screen.getAllByText('Academic semester').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Semester 1').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Associated examination')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Related learning resources' })).toBeTruthy();
   });
 });

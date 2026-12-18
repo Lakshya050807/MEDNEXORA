@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
+import ContentVerificationNotice from '../components/ContentVerificationNotice.jsx';
 import { formatPricePaise } from '../data/catalog.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { AuthApiError, authApi } from '../services/authApi.js';
@@ -71,7 +72,8 @@ function ResourceRow({ resource }) {
       <div className="student-dash-resource-copy">
         <span className="student-dash-tag">{resource.accessSource === 'free' ? 'Free access' : 'Purchased'} · {resourceLabels[resource.resourceType] ?? 'Study resource'}</span>
         <h3>{resource.detailUrl ? <a href={resource.detailUrl}>{resource.title}</a> : resource.title}</h3>
-        <p>{[resource.subject, resource.exam, resource.acquiredAt ? `Added ${dateLabel(resource.acquiredAt)}` : ''].filter(Boolean).join(' · ') || 'Government Competitive Exam Preparation'}</p>
+        <ContentVerificationNotice material={resource} />
+        <p>{[resource.subject, resource.exam, resource.acquiredAt ? `Added ${dateLabel(resource.acquiredAt)}` : ''].filter(Boolean).join(' · ') || 'MEDNEXORA learning resource'}</p>
       </div>
       <div className="student-dash-resource-action">
         {resource.downloadAvailable && resource.downloadUrl
@@ -130,7 +132,7 @@ export default function StudentDashboardPage() {
         <div className="page-width">
           <div className="student-dash-welcome">
             <div className="student-dash-welcome-copy">
-              <p className="eyebrow"><span className="eyebrow-dot" /> YOUR EXAM PREPARATION</p>
+              <p className="eyebrow"><span className="eyebrow-dot" /> YOUR LEARNING SPACE</p>
               <h1>Welcome back, <span>{profile?.name || 'student'}.</span></h1>
               <p>Your study space brings together purchased resources, course progress and results you have recorded.</p>
               <div className="student-dash-quick-links">
@@ -140,7 +142,7 @@ export default function StudentDashboardPage() {
             </div>
             <aside className="student-dash-profile" aria-label="Student profile">
               <span className="student-dash-avatar"><Icon name="user" size={22} /></span>
-              <div><strong>{profile?.name || 'Student'}</strong><span>{profile?.email || 'Student account'}</span><small>Government exam candidate</small></div>
+              <div><strong>{profile?.name || 'Student'}</strong><span>{profile?.email || 'Student account'}</span><small>MEDNEXORA student</small></div>
             </aside>
           </div>
 
@@ -163,7 +165,7 @@ export default function StudentDashboardPage() {
                     <div className="student-dash-course-body">
                       <span className="student-dash-tag">{course.courseType === 'crash-course' ? 'Crash course' : 'Recorded course'}</span>
                       <h3>{course.title}</h3>
-                      <p>{course.exam || 'Government Competitive Exam Preparation'}</p>
+                      <p>{course.exam || 'MEDNEXORA learning course'}</p>
                       <div className="student-dash-progress-label"><span>{course.completedLessons} of {course.totalLessons} lessons</span><strong>{course.progressPercent}%</strong></div>
                       <div className="student-dash-progress" role="progressbar" aria-label={`${course.title} course progress`} aria-valuenow={course.progressPercent} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${course.progressPercent}%` }} /></div>
                       <a className="student-dash-inline-link" href={course.continueUrl}>{course.completedLessons ? 'Continue course' : 'Start course'}<Icon name="arrow" size={14} /></a>
@@ -174,7 +176,7 @@ export default function StudentDashboardPage() {
 
               <Section eyebrow="MY LIBRARY" title="Your study materials" action={{ href: '/study-material', label: 'Browse materials' }}>
                 {materials.length > 0 && <label className="student-library-search"><Icon name="search" size={16} /><span className="sr-only">Search your library</span><input type="search" value={librarySearch} onChange={(event) => setLibrarySearch(event.target.value)} placeholder="Search your library…" /></label>}
-                {filteredMaterials.length ? <div className="student-dash-resource-list">{filteredMaterials.map((resource) => <ResourceRow key={resource.id} resource={resource} />)}</div> : materials.length ? <EmptyState title="No library items match">Try another title, subject or exam search.</EmptyState> : <EmptyState title="Your library is ready for resources">Add free materials or purchase a resource to see it here.<a href="/study-material">Browse study materials<Icon name="arrow" size={14} /></a></EmptyState>}
+                {filteredMaterials.length ? <div className="student-dash-resource-list">{filteredMaterials.map((resource) => <ResourceRow key={resource.id} resource={resource} />)}</div> : materials.length ? <EmptyState title="No library items match">Try another title, subject or exam search.</EmptyState> : <EmptyState title="Your library is ready for resources">Free resources you add and materials available to your account appear here. Paid purchases are currently unavailable.<a href="/study-material">Browse published learning resources<Icon name="arrow" size={14} /></a></EmptyState>}
               </Section>
 
               <div className="student-dash-two-column">

@@ -46,12 +46,36 @@ const previewSchema = new mongoose.Schema({
   excerpt: { type: String, trim: true, maxlength: 3000 },
 }, { _id: false });
 
+const contentVerificationEventSchema = new mongoose.Schema({
+  action: { type: String, enum: ['verified', 'marked-unverified', 'reset-after-content-update'], required: true },
+  changedAt: { type: Date, required: true },
+  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  note: { type: String, trim: true, maxlength: 1000, default: '' },
+}, { _id: false });
+
+const publicationEventSchema = new mongoose.Schema({
+  status: { type: String, enum: ['draft', 'published', 'archived'], required: true },
+  changedAt: { type: Date, required: true },
+  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+}, { _id: false });
+
 const studyMaterialSchema = new mongoose.Schema({
-  exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', required: true, index: true },
+  // Exam remains the parent for existing examination products. Programme
+  // courses and their resources can instead reference an academic semester.
+  exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', required: function examRequired() { return !this.academicSemester; }, index: true },
+  academicSemester: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicSemester', default: null, index: true },
   title: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 },
   slug: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/u },
   description: { type: String, required: true, trim: true, minlength: 10, maxlength: 12000 },
   detailedDescription: { type: String, trim: true, maxlength: 30000, default: '' },
+  contentSource: { type: String, trim: true, maxlength: 500, default: '' },
+  contentUploadedAt: { type: Date, default: null },
+  contentVerificationStatus: { type: String, enum: ['unverified', 'verified'], default: 'unverified' },
+  contentVerifiedAt: { type: Date, default: null },
+  contentVerifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  contentVerificationNote: { type: String, trim: true, maxlength: 1000, default: '' },
+  contentVerificationHistory: { type: [contentVerificationEventSchema], default: [] },
+  publicationHistory: { type: [publicationEventSchema], default: [] },
   category: { type: String, enum: [...materialCategories, null], default: null, index: true },
   difficultyLevel: { type: String, enum: [...difficultyLevels, null], default: null },
   // Educational metadata only; the text index uses the separate, absent
@@ -82,6 +106,14 @@ const studyMaterialSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 studyMaterialSchema.pre('validate', function setCurrentPrice() {
+  if (this.contentVerificationStatus === 'verified' && (!this.contentVerifiedAt || !this.contentVerifiedBy)) {
+    this.invalidate('contentVerificationStatus', 'Verified material requires an administrator and review timestamp.');
+  }
+  if (this.contentVerificationStatus !== 'verified' && (this.contentVerifiedAt || this.contentVerifiedBy)) {
+    this.invalidate('contentVerificationStatus', 'Unverified material cannot retain verification metadata.');
+  }
+  if (this.exam && this.academicSemester) this.invalidate('academicSemester', 'Choose either a target examination or an academic semester, not both.');
+  if (!this.exam && !this.academicSemester) this.invalidate('academicSemester', 'Choose an academic semester or a genuine target examination.');
   const supportsNoSubject = ['video-course', 'crash-course'].includes(this.resourceType);
   if (!supportsNoSubject && !this.subject) this.invalidate('subject', 'Choose a subject for this resource.');
   if (this.pricePaise === null || this.pricePaise === undefined) {
@@ -129,5 +161,7 @@ studyMaterialSchema.index(
   { name: 'title_text_description_text_keywords_text', default_language: 'none', language_override: 'textIndexLanguage' },
 );
 studyMaterialSchema.index({ exam: 1, slug: 1 }, { unique: true });
+studyMaterialSchema.index({ academicSemester: 1, slug: 1 }, { unique: true, partialFilterExpression: { academicSemester: { $type: 'objectId' } } });
+studyMaterialSchema.index({ academicSemester: 1, publicationStatus: 1, createdAt: -1 });
 
 export default mongoose.models.StudyMaterial ?? mongoose.model('StudyMaterial', studyMaterialSchema);

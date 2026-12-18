@@ -1,6 +1,7 @@
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { FakeRegistrationRateLimitModel, resetRegistrationTestModels } from './helpers/registration.js';
 
 process.env.NODE_ENV = 'test';
 process.env.SESSION_SECRET = 'test-session-secret-with-at-least-32-bytes';
@@ -59,7 +60,7 @@ class FakeUserModel {
     if (users.some((user) => user.email === data.email)) throw duplicateKeyError();
     if (users.some((user) => user.adminUsername === data.adminUsername)) throw duplicateUsernameError();
     const id = (nextId++).toString(16).padStart(24, '0');
-    const user = { ...data, _id: id, id, createdAt: new Date(), updatedAt: new Date() };
+    const user = { emailVerified: true, ...data, _id: id, id, createdAt: new Date(), updatedAt: new Date() };
     users.push(user);
     return user;
   }
@@ -70,6 +71,7 @@ class FakeUserModel {
 }
 
 beforeEach(async () => {
+  resetRegistrationTestModels();
   nextId = 100;
   forceDuplicateOnCreate = false;
   users = [{
@@ -78,9 +80,14 @@ beforeEach(async () => {
     name: 'Existing Student',
     email: 'student@example.com',
     role: 'student',
+    emailVerified: true,
     passwordHash: await bcrypt.hash(studentPassword, 4),
   }];
-  const app = createApp({ sessionStore: new session.MemoryStore(), UserModel: FakeUserModel });
+  const app = createApp({
+    sessionStore: new session.MemoryStore(),
+    UserModel: FakeUserModel,
+    PasswordResetRateLimitModel: FakeRegistrationRateLimitModel,
+  });
   server = await new Promise((resolve) => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
   });
