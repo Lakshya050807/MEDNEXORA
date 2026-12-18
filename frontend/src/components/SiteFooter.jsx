@@ -8,11 +8,12 @@ export default function SiteFooter() {
       <div className="page-width footer-main">
         <div className="footer-brand-block">
           <BrandLink />
-          <p>Business and service information is awaiting owner confirmation.</p>
+          <p>An online learning platform with an initial focus on B.Sc. Nursing Semester 1.</p>
         </div>
         <nav className="footer-link-group" aria-label="Explore MEDNEXORA">
           <strong>Explore</strong>
           <a href="/target-exams">Target examinations</a>
+          <a href="/bsc-nursing/semester-1">B.Sc. Nursing · 1st Semester</a>
           <a href="/study-material">Study materials</a>
           <a href="/courses">Courses</a>
           <a href="/practice">Practice and mock tests</a>
@@ -21,6 +22,7 @@ export default function SiteFooter() {
           <strong>About &amp; support</strong>
           <a href="/about">About us</a>
           <a href="/contact">Contact us</a>
+          <a href="/products-and-pricing">Products and pricing</a>
           <a href="/faq">Frequently asked questions</a>
         </nav>
         <nav className="footer-link-group" aria-label="Policies">
@@ -32,7 +34,7 @@ export default function SiteFooter() {
       </div>
       <div className="page-width footer-bottom">
         <span>© {currentYear} MEDNEXORA</span>
-        <span>Examination information, sources and limitations are awaiting owner confirmation.</span>
+        <span>Check each listing for its publication and content-verification status.</span>
         <a href="#top" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Back to top</a>
       </div>
     </footer>

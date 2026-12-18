@@ -13,9 +13,13 @@ test('SEO files use the confirmed HTTPS origin and list only public pages', asyn
     const sitemap = await readFile(join(outputDir, 'sitemap.xml'), 'utf8');
     const robots = await readFile(join(outputDir, 'robots.txt'), 'utf8');
     assert.equal(result.sitemapGenerated, true);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/bsc-nursing\/semester-1/u);
     assert.match(sitemap, /https:\/\/mednexora\.example\/study-material/u);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/about/u);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/contact/u);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/products-and-pricing/u);
     assert.doesNotMatch(sitemap, /\/student\/dashboard|\/admin|\/orders/u);
-    assert.doesNotMatch(sitemap, /\/about|\/faq|\/contact|\/privacy-policy|\/terms-and-conditions|\/refund-cancellation-policy/u);
+    assert.doesNotMatch(sitemap, /\/faq|\/privacy-policy|\/terms-and-conditions|\/refund-cancellation-policy/u);
     assert.match(robots, /Sitemap: https:\/\/mednexora\.example\/sitemap\.xml/u);
     assert.match(robots, /Disallow: \/admin/u);
   } finally {
@@ -39,15 +43,24 @@ test('SEO generation rejects a non-HTTPS site origin', async () => {
   await assert.rejects(generateSeoFiles({ publicSiteUrl: 'http://mednexora.example', outputDir: tmpdir() }), /HTTPS site origin/u);
 });
 
-test('protected routes and owner-confirmation placeholders are marked noindex', () => {
+test('protected routes and interim policy pages are marked noindex', () => {
   assert.equal(pageMetadataFor('/student/dashboard').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/admin/orders').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/courses/abc123/learn').robots, 'noindex, nofollow, noarchive');
-  assert.equal(pageMetadataFor('/about').robots, 'noindex, nofollow, noarchive');
-  assert.equal(pageMetadataFor('/contact').robots, 'noindex, nofollow, noarchive');
+  assert.equal(pageMetadataFor('/about').robots, 'index, follow');
+  assert.equal(pageMetadataFor('/contact').robots, 'index, follow');
   assert.equal(pageMetadataFor('/faq').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/privacy-policy').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/terms-and-conditions').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/refund-cancellation-policy').robots, 'noindex, nofollow, noarchive');
   assert.match(pageMetadataFor('/about').title, /About MEDNEXORA/u);
+  assert.equal(pageMetadataFor('/products-and-pricing').robots, 'index, follow');
+  assert.equal(pageMetadataFor('/bsc-nursing/semester-1').robots, 'index, follow');
+});
+
+test('public catalogue metadata uses truthful Nursing and configured-exam language', () => {
+  assert.match(pageMetadataFor('/').title, /B\.Sc\. Nursing Learning/u);
+  assert.match(pageMetadataFor('/bsc-nursing/semester-1').description, /approved content is published/u);
+  assert.doesNotMatch(pageMetadataFor('/courses').description, /preparation programmes/u);
+  assert.doesNotMatch(pageMetadataFor('/target-exams').title, /competitive/u);
 });
