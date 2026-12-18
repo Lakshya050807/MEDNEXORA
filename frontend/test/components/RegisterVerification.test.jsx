@@ -9,6 +9,8 @@ const { authState } = vi.hoisted(() => ({ authState: { user: null, register: vi.
 vi.mock('../../src/context/AuthContext.jsx', () => ({
   useAuth: () => authState,
 }));
+const { getExplicitLaunchStatus } = vi.hoisted(() => ({ getExplicitLaunchStatus: vi.fn() }));
+vi.mock('../../src/services/launchApi.js', () => ({ getExplicitLaunchStatus }));
 
 vi.mock('../../src/services/authApi.js', () => {
   class MockAuthApiError extends Error {
@@ -49,6 +51,8 @@ describe('student registration email verification flow', () => {
     authState.register.mockReset();
     authApi.registrationConfig.mockReset();
     authApi.registrationConfig.mockResolvedValue(emailVerificationConfig);
+    getExplicitLaunchStatus.mockReset();
+    getExplicitLaunchStatus.mockResolvedValue(null);
     authApi.requestRegistrationOtp.mockReset();
     authApi.verifyRegistrationOtp.mockReset();
     window.history.replaceState({}, '', '/register');
@@ -306,6 +310,28 @@ describe('student registration email verification flow', () => {
     expect(await screen.findByRole('heading', { name: 'Student registration is closed.' })).toBeTruthy();
     expect(screen.queryByLabelText('Email address')).toBeNull();
     expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(authState.register).not.toHaveBeenCalled();
+  });
+
+  it('uses the legacy launch endpoint to show registration closed when registration config is unsupported', async () => {
+    authApi.registrationConfig.mockRejectedValueOnce(new AuthApiError('Not found', 404));
+    getExplicitLaunchStatus.mockResolvedValueOnce({ registrationEnabled: false, paidPurchasesEnabled: false });
+    render(<RegisterPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Student registration is closed.' })).toBeTruthy();
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(authState.register).not.toHaveBeenCalled();
+    expect(getExplicitLaunchStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not infer registration eligibility from a legacy launch endpoint that says registration is enabled', async () => {
+    authApi.registrationConfig.mockRejectedValueOnce(new AuthApiError('Not found', 404));
+    getExplicitLaunchStatus.mockResolvedValueOnce({ registrationEnabled: true, paidPurchasesEnabled: false });
+    render(<RegisterPage />);
+
+    expect(await screen.findByText('Student registration options could not be loaded.')).toBeTruthy();
+    expect(screen.queryByLabelText('Email address')).toBeNull();
     expect(authState.register).not.toHaveBeenCalled();
   });
 

@@ -16,6 +16,7 @@ describe('Admin study material creation errors', () => {
   beforeEach(() => {
     adminApi.list.mockReset().mockResolvedValue({ items: [], pagination: { page: 1, pages: 1, total: 0 } });
     adminApi.create.mockReset();
+    adminApi.setProductVerification.mockReset();
   });
   afterEach(() => cleanup());
 
@@ -55,5 +56,19 @@ describe('Admin study material creation errors', () => {
     await waitFor(() => expect(adminApi.setProductVerification).toHaveBeenCalledWith('material-1', 'verified'));
     expect(window.confirm).toHaveBeenCalled();
     expect(await screen.findByRole('status')).toBeTruthy();
+  });
+
+  it('does not offer a content-verification mutation when the backend does not expose verification state', async () => {
+    adminApi.list.mockResolvedValue({
+      items: [{ id: 'legacy-material', title: 'Existing Exam notes', publicationStatus: 'published' }],
+      pagination: { page: 1, pages: 1, total: 1 },
+    });
+    render(<AdminResourcePanel
+      resource="products" title="Study materials" description="Manage published materials."
+      fields={[]} columns={[{ name: 'title', label: 'Resource' }, { name: 'contentVerificationStatus', label: 'Review' }]}
+    />);
+    await screen.findByText('Existing Exam notes');
+    expect(screen.queryByRole('button', { name: 'Verify content' })).toBeNull();
+    expect(adminApi.setProductVerification).not.toHaveBeenCalled();
   });
 });

@@ -64,7 +64,7 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     expect(await screen.findByRole('heading', { name: 'Semester 1 content is being prepared' })).toBeTruthy();
   });
 
-  it('shows the truthful content-preparation state on the homepage when Semester 1 is unpublished', async () => {
+  it('shows a truthful content-preparation state without inventing zero counts when the legacy API returns 404', async () => {
     catalogApi.getSemesterCatalog.mockRejectedValueOnce({
       name: 'CatalogApiError',
       status: 404,
@@ -73,9 +73,26 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     render(<HomePage />);
 
     expect(await screen.findByRole('heading', { name: 'Semester 1 content is being prepared' })).toBeTruthy();
-    expect(screen.getByText('0 published subjects')).toBeTruthy();
-    expect(screen.getByText(/0 published courses/u)).toBeTruthy();
+    expect(screen.getByText(/academic catalogue is not available in this deployment yet/u)).toBeTruthy();
+    expect(screen.queryByText('0 published subjects')).toBeNull();
+    expect(screen.queryByText(/0 published courses/u)).toBeNull();
     expect(screen.getByText(/Student registration and paid purchases remain unavailable/u)).toBeTruthy();
+    expect(screen.queryByText(/Anatomy|Physiology|Microbiology/u)).toBeNull();
+  });
+
+  it('treats the old Express Cannot GET response as unavailable catalogue data, not a successful empty result', async () => {
+    catalogApi.getSemesterCatalog.mockRejectedValueOnce({
+      name: 'CatalogApiError',
+      status: 404,
+      message: 'The catalogue request could not be completed.',
+    });
+    window.history.replaceState({}, '', '/bsc-nursing/semester-1');
+    render(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: 'Semester catalogue is being prepared' })).toBeTruthy();
+    expect(screen.getByText(/published academic catalogue is not available in this deployment yet/u)).toBeTruthy();
+    expect(screen.queryByText(/No published courses yet/u)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/Anatomy|Physiology|Microbiology/u)).toBeNull();
   });
 
@@ -118,8 +135,8 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     window.history.replaceState({}, '', '/bsc-nursing/semester-1');
     render(<AppRoutes />);
 
-    expect(await screen.findByRole('heading', { name: 'Subject details are being prepared' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'No published courses yet' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Semester catalogue is being prepared' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'No published courses yet' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('The semester catalogue was not found.')).toBeNull();
     expect(screen.queryByText('Anatomy')).toBeNull();

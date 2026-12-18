@@ -3,6 +3,7 @@ import Icon from '../components/Icon.jsx';
 import AuthPageShell from '../components/AuthPageShell.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { authApi } from '../services/authApi.js';
+import { getExplicitLaunchStatus } from '../services/launchApi.js';
 import { registrationErrorMessage, validateRegistration } from '../utils/registrationValidation.js';
 
 const cooldownSeconds = 60;
@@ -38,7 +39,23 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
   useEffect(() => {
     let active = true;
     setConfigStatus('loading');
-    authApi.registrationConfig().then((config) => {
+    const loadRegistrationConfig = async () => {
+      let config;
+      try {
+        config = await authApi.registrationConfig();
+      } catch (error) {
+        if (error?.status !== 404) throw error;
+        const launchStatus = await getExplicitLaunchStatus();
+        if (!launchStatus || launchStatus.registrationEnabled !== false) throw error;
+        config = {
+          registrationMode: 'closed',
+          registrationAvailable: false,
+          controlledRegistrationAvailable: false,
+          emailVerificationRequired: false,
+          invitationRequired: false,
+        };
+      }
+
       if (!['closed', ...usableRegistrationModes].includes(config?.registrationMode)
         || typeof config?.registrationAvailable !== 'boolean'
         || typeof config?.emailVerificationRequired !== 'boolean'
@@ -61,7 +78,9 @@ export default function RegisterPage({ navigate = (path) => window.location.assi
       setStage(config.registrationMode === 'closed'
         ? 'unavailable'
         : otpRegistrationModes.has(config.registrationMode) ? 'email' : 'details');
-    }).catch(() => {
+    };
+
+    loadRegistrationConfig().catch(() => {
       if (!active) return;
       setRegistrationConfig(null);
       setConfigStatus('error');

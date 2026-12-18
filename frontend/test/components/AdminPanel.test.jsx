@@ -69,6 +69,36 @@ describe('MEDNEXORA admin panel', () => {
     }
   });
 
+  it('keeps existing Exam administration available when the older backend lacks academic endpoints', async () => {
+    adminApi.profile.mockResolvedValue({ user: { name: 'Admin User', username: 'mednexora-admin' } });
+    adminApi.overview.mockResolvedValue({ metrics: {} });
+    adminApi.list.mockImplementation((resource) => {
+      if (['academic-programmes', 'academic-semesters'].includes(resource)) {
+        return Promise.reject({ status: 404, message: 'Not found' });
+      }
+      return Promise.resolve({ items: [], pagination: { page: 1, pages: 1, total: 0 } });
+    });
+    render(<AdminDashboardPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Academic programmes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Semesters' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Examinations' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Examinations' }));
+    expect(await screen.findByText('Examinations section')).toBeTruthy();
+  });
+
+  it('does not hide admin data errors other than a missing academic endpoint', async () => {
+    adminApi.profile.mockResolvedValue({ user: { name: 'Admin User', username: 'mednexora-admin' } });
+    adminApi.overview.mockResolvedValue({ metrics: {} });
+    adminApi.list.mockImplementation((resource) => resource === 'academic-programmes'
+      ? Promise.reject({ status: 500, message: 'Academic service failure' })
+      : Promise.resolve({ items: [], pagination: { page: 1, pages: 1, total: 0 } }));
+    render(<AdminDashboardPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Admin workspace unavailable.' })).toBeTruthy();
+  });
+
   it('exposes the study material editor metadata, private upload and category filters in the existing admin panel', async () => {
     adminApi.profile.mockResolvedValue({ user: { name: 'Admin User', username: 'mednexora-admin' } });
     adminApi.overview.mockResolvedValue({ metrics: {} });

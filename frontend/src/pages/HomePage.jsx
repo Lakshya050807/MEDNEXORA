@@ -58,9 +58,9 @@ export default function HomePage() {
       })
       .catch((error) => {
         if (error?.name === 'AbortError') return;
-        if (error?.status === 404 && error?.message === 'The semester catalogue was not found.') {
+        if (error?.status === 404) {
           setSemesterCatalogue({ subjects: [], courses: [] });
-          setSemesterState('ready');
+          setSemesterState('preparing');
           return;
         }
         setSemesterState('error');
@@ -85,12 +85,16 @@ export default function HomePage() {
     ? 'Checking published catalogue'
     : semesterState === 'error'
       ? 'Catalogue temporarily unavailable'
-      : `${semesterCatalogue.subjects.length} published subject${semesterCatalogue.subjects.length === 1 ? '' : 's'}`;
+      : semesterState === 'preparing'
+        ? 'Catalogue content is being prepared'
+        : `${semesterCatalogue.subjects.length} published subject${semesterCatalogue.subjects.length === 1 ? '' : 's'}`;
   const semesterCourseSummary = semesterState === 'loading'
     ? 'Checking published courses'
     : semesterState === 'error'
       ? 'Try the Semester 1 page for status'
-      : `${semesterCatalogue.courses.length} published course${semesterCatalogue.courses.length === 1 ? '' : 's'} currently listed`;
+      : semesterState === 'preparing'
+        ? 'Published course details will appear here'
+        : `${semesterCatalogue.courses.length} published course${semesterCatalogue.courses.length === 1 ? '' : 's'} currently listed`;
 
   const selectCategory = (categoryId) => {
     setActiveCategory(categoryId);
@@ -181,8 +185,8 @@ export default function HomePage() {
             </div>
             <div className="nursing-home-launch-card">
               <div>
-                <h3>{semesterState === 'loading' ? 'Checking the Semester 1 catalogue' : semesterState === 'error' ? 'Semester 1 catalogue is temporarily unavailable' : semesterCatalogue.subjects.length || semesterCatalogue.courses.length ? 'Published Semester 1 content is available' : 'Semester 1 content is being prepared'}</h3>
-                <p>{semesterState === 'loading' ? 'Checking for subjects and courses that have been configured and published.' : semesterState === 'error' ? 'The academic catalogue could not be reached. Try again or open the Semester 1 page to see the latest status.' : semesterCatalogue.subjects.length || semesterCatalogue.courses.length ? `${semesterCatalogue.subjects.length} published subject${semesterCatalogue.subjects.length === 1 ? '' : 's'} and ${semesterCatalogue.courses.length} published course${semesterCatalogue.courses.length === 1 ? '' : 's'} are currently listed.` : 'Subjects, lessons and learning resources will appear after the MEDNEXORA team adds and publishes approved content. Any material still awaiting review will keep its UNVERIFIED MATERIAL notice.'}</p>
+                <h3>{semesterState === 'loading' ? 'Checking the Semester 1 catalogue' : semesterState === 'error' ? 'Semester 1 catalogue is temporarily unavailable' : semesterState === 'preparing' ? 'Semester 1 content is being prepared' : semesterCatalogue.subjects.length || semesterCatalogue.courses.length ? 'Published Semester 1 content is available' : 'Semester 1 content is being prepared'}</h3>
+                <p>{semesterState === 'loading' ? 'Checking for subjects and courses that have been configured and published.' : semesterState === 'error' ? 'The academic catalogue could not be reached. Try again or open the Semester 1 page to see the latest status.' : semesterState === 'preparing' ? 'The academic catalogue is not available in this deployment yet. Approved subjects and learning resources will appear when the catalogue is available; no syllabus or lesson details are shown as placeholders.' : semesterCatalogue.subjects.length || semesterCatalogue.courses.length ? `${semesterCatalogue.subjects.length} published subject${semesterCatalogue.subjects.length === 1 ? '' : 's'} and ${semesterCatalogue.courses.length} published course${semesterCatalogue.courses.length === 1 ? '' : 's'} are currently listed.` : 'Subjects, lessons and learning resources will appear after the MEDNEXORA team adds and publishes approved content. Any material still awaiting review will keep its UNVERIFIED MATERIAL notice.'}</p>
                 <p className="nursing-home-launch-note">Student registration and paid purchases remain unavailable in this public experience.</p>
               </div>
               <div className="nursing-home-launch-actions">

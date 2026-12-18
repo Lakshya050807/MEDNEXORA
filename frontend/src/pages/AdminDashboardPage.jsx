@@ -21,6 +21,15 @@ async function listAllAdminRecords(resource, signal) {
   return { ...firstPage, items: [...(firstPage.items ?? []), ...remainingPages.flatMap((page) => page.items ?? [])] };
 }
 
+async function listOptionalAcademicRecords(resource, signal) {
+  try {
+    return { ...(await listAllAdminRecords(resource, signal)), available: true };
+  } catch (error) {
+    if (error?.status === 404) return { items: [], available: false };
+    throw error;
+  }
+}
+
 const publicationStatus = {
   name: 'publicationStatus', label: 'Publication status', type: 'select', required: true, defaultValue: 'draft', options: [
     { value: 'draft', label: 'Draft' }, { value: 'published', label: 'Published' }, { value: 'archived', label: 'Archived' },
@@ -269,6 +278,7 @@ export default function AdminDashboardPage() {
   const [admin, setAdmin] = useState(null);
   const [metrics, setMetrics] = useState(null);
   const [references, setReferences] = useState({ exams: [], academicProgrammes: [], academicSemesters: [], subjects: [], chapters: [], topics: [], products: [], questionBanks: [], courses: [] });
+  const [academicAdminAvailable, setAcademicAdminAvailable] = useState(true);
   const [activeSection, setActiveSection] = useState('overview');
   const [loadError, setLoadError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -284,8 +294,8 @@ export default function AdminDashboardPage() {
     Promise.all([
       adminApi.profile({ signal: controller.signal }),
       adminApi.overview({ signal: controller.signal }),
-      listAllAdminRecords('academic-programmes', controller.signal),
-      listAllAdminRecords('academic-semesters', controller.signal),
+      listOptionalAcademicRecords('academic-programmes', controller.signal),
+      listOptionalAcademicRecords('academic-semesters', controller.signal),
       listAllAdminRecords('exams', controller.signal),
       listAllAdminRecords('subjects', controller.signal),
       listAllAdminRecords('chapters', controller.signal),
@@ -297,6 +307,7 @@ export default function AdminDashboardPage() {
       setAdmin(profile.user);
       setMetrics(summary.metrics);
       setReferences({ academicProgrammes: academicProgrammes.items ?? [], academicSemesters: academicSemesters.items ?? [], exams: exams.items ?? [], subjects: subjects.items ?? [], chapters: chapters.items ?? [], topics: topics.items ?? [], products: products.items ?? [], questionBanks: questionBanks.items ?? [], courses: courses.items ?? [] });
+      setAcademicAdminAvailable(academicProgrammes.available && academicSemesters.available);
       setAccess('allowed');
     }).catch((error) => {
       if (error?.name === 'AbortError') return;
@@ -343,17 +354,20 @@ export default function AdminDashboardPage() {
   }
 
   const activePanel = selectedPanel;
+  const visibleNavigation = navigation.filter((entry) => (
+    academicAdminAvailable || !['academic-programmes', 'academic-semesters'].includes(entry.id)
+  ));
   return (
     <div className="admin-app-shell">
       <aside className="admin-sidebar">
         <BrandLink ariaLabel="MEDNEXORA home" />
         <div className="admin-sidebar-label">ADMIN WORKSPACE</div>
-        <nav className="admin-sidebar-nav" aria-label="Admin sections">{navigation.map((entry) => <button key={entry.id} type="button" className={activeSection === entry.id ? 'is-active' : ''} onClick={() => setActiveSection(entry.id)}><Icon name={entry.icon} size={18} /><span>{entry.label}</span></button>)}</nav>
+        <nav className="admin-sidebar-nav" aria-label="Admin sections">{visibleNavigation.map((entry) => <button key={entry.id} type="button" className={activeSection === entry.id ? 'is-active' : ''} onClick={() => setActiveSection(entry.id)}><Icon name={entry.icon} size={18} /><span>{entry.label}</span></button>)}</nav>
         <div className="admin-sidebar-profile"><span className="admin-avatar">{admin?.name?.slice(0, 1)?.toUpperCase() || 'A'}</span><span><strong>{admin?.name || 'Administrator'}</strong><small>{admin?.username ? `@${admin.username}` : admin?.email}</small></span></div>
       </aside>
 
       <main className="admin-main">
-        <header className="admin-topbar"><div><span className="admin-mobile-brand">MEDNEXORA ADMIN</span><nav className="admin-breadcrumbs" aria-label="Breadcrumb"><span>Admin workspace</span><span aria-hidden="true">/</span><strong>{navigation.find((entry) => entry.id === activeSection)?.label}</strong></nav><h1>{navigation.find((entry) => entry.id === activeSection)?.label}</h1></div><div className="admin-topbar-actions"><button className="admin-quiet-button admin-account-menu" type="button" onClick={() => setActiveSection('settings')}><Icon name="user" size={15} /><span>{admin?.username ? `@${admin.username}` : 'Admin account'}</span></button><a href="/" className="admin-quiet-button">View website <Icon name="arrowUpRight" size={15} /></a><button className="admin-quiet-button" type="button" onClick={logout}>Log out</button></div></header>
+        <header className="admin-topbar"><div><span className="admin-mobile-brand">MEDNEXORA ADMIN</span><nav className="admin-breadcrumbs" aria-label="Breadcrumb"><span>Admin workspace</span><span aria-hidden="true">/</span><strong>{visibleNavigation.find((entry) => entry.id === activeSection)?.label}</strong></nav><h1>{visibleNavigation.find((entry) => entry.id === activeSection)?.label}</h1></div><div className="admin-topbar-actions"><button className="admin-quiet-button admin-account-menu" type="button" onClick={() => setActiveSection('settings')}><Icon name="user" size={15} /><span>{admin?.username ? `@${admin.username}` : 'Admin account'}</span></button><a href="/" className="admin-quiet-button">View website <Icon name="arrowUpRight" size={15} /></a><button className="admin-quiet-button" type="button" onClick={logout}>Log out</button></div></header>
         {logoutError && <p className="admin-message is-error" role="alert">{logoutError}</p>}
 
         {activeSection === 'overview' && <>

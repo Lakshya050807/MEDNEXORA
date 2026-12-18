@@ -62,9 +62,9 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
       .then((result) => { setCatalogue(result); setState('ready'); })
       .catch((caught) => {
         if (caught?.name === 'AbortError') return;
-        if (caught?.status === 404 && caught?.message === 'The semester catalogue was not found.') {
+        if (caught?.status === 404) {
           setCatalogue({ subjects: [], courses: [], program: null, semester: null });
-          setState('ready');
+          setState('preparing');
           return;
         }
         setError(caught?.message || 'Published semester content could not be loaded.');
@@ -97,11 +97,11 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
                 <p className="planner-label">{catalogue.semester?.name || `${ordinal} Semester`}</p>
                 <div className="planner-subject">
                   <span className="subject-mark anatomy-mark"><Icon name="book" size={19} /></span>
-                  <span><strong>Published subjects</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue temporarily unavailable' : catalogue.subjects.length}</small></span>
+                  <span><strong>Published subjects</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue temporarily unavailable' : state === 'preparing' ? 'Catalogue is being prepared' : catalogue.subjects.length}</small></span>
                 </div>
                 <div className="planner-subject">
                   <span className="subject-mark practice-mark"><Icon name="checklist" size={19} /></span>
-                  <span><strong>Published courses</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue temporarily unavailable' : catalogue.courses.length}</small></span>
+                  <span><strong>Published courses</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue temporarily unavailable' : state === 'preparing' ? 'Catalogue is being prepared' : catalogue.courses.length}</small></span>
                 </div>
                 <a className="planner-link" href="#semester-subjects">View configured subjects <Icon name="arrow" size={16} /></a>
               </div>
@@ -116,6 +116,10 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
         <div className="page-width">
           <nav className="catalog-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><span>{catalogue.program?.name || 'Academic programme'}</span><span>/</span><span aria-current="page">{catalogue.semester?.name || `${ordinal} Semester`}</span></nav>
           {state !== 'ready' && <SemesterState state={state} error={error} onRetry={() => setRetry((value) => value + 1)} />}
+
+          {state === 'preparing' && <section className="nursing-semester-section" role="status" aria-labelledby="semester-preparing-title">
+            <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h2 id="semester-preparing-title">Semester catalogue is being prepared</h2><p>The published academic catalogue is not available in this deployment yet. Approved subjects and learning resources will appear here when the catalogue is available. No subject, lesson or question details are shown as placeholders.</p></div>
+          </section>}
 
           {state === 'ready' && <>
             <section id="semester-subjects" className="nursing-semester-section" aria-labelledby="semester-subjects-title">
