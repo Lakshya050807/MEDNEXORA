@@ -18,6 +18,7 @@ test('SEO files use the confirmed HTTPS origin and list only public pages', asyn
     assert.match(sitemap, /https:\/\/mednexora\.example\/about/u);
     assert.match(sitemap, /https:\/\/mednexora\.example\/contact/u);
     assert.match(sitemap, /https:\/\/mednexora\.example\/products-and-pricing/u);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/ruhs-bsc-nursing-entrance\/syllabus\/biology/u);
     assert.doesNotMatch(sitemap, /\/student\/dashboard|\/admin|\/orders/u);
     assert.doesNotMatch(sitemap, /\/faq|\/privacy-policy|\/terms-and-conditions|\/refund-cancellation-policy/u);
     assert.match(robots, /Sitemap: https:\/\/mednexora\.example\/sitemap\.xml/u);
@@ -56,6 +57,8 @@ test('protected routes and interim policy pages are marked noindex', () => {
   assert.match(pageMetadataFor('/about').title, /About MEDNEXORA/u);
   assert.equal(pageMetadataFor('/products-and-pricing').robots, 'index, follow');
   assert.equal(pageMetadataFor('/bsc-nursing/semester-1').robots, 'index, follow');
+  assert.equal(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/biology').robots, 'index, follow');
+  assert.match(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/biology').title, /Biology – Class 11 Chapter List/u);
 });
 
 test('public catalogue metadata uses truthful Nursing and configured-exam language', () => {

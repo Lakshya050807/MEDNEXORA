@@ -2,9 +2,11 @@ import Icon from './Icon.jsx';
 import ProductCover from './ProductCover.jsx';
 import { formatPricePaise } from '../data/catalog.js';
 import { useCart } from '../context/CartContext.jsx';
+import { paidPurchasesMessage, usePaidPurchasesAvailability } from '../context/LaunchStatusContext.jsx';
 
 export default function ProductCard({ product }) {
   const { addProduct, hasProduct } = useCart();
+  const paidPurchasesAvailability = usePaidPurchasesAvailability();
   const detailHref = product.course?.id
     ? `/courses/${encodeURIComponent(product.course.id)}`
     : `/products/${encodeURIComponent(product.id)}`;
@@ -26,7 +28,9 @@ export default function ProductCard({ product }) {
             {product.discountPaise > 0 && <span className="product-original-price"><s>{formatPricePaise(product.pricePaise)}</s><small>{product.discountPercent}% off</small></span>}
           </span>
           <div className="product-card-actions">
-            {!product.isFree && <button className="product-add-button" type="button" onClick={() => addProduct(product)}>{hasProduct(product.id) ? 'In cart' : 'Add to cart'}</button>}
+            {!product.isFree && (paidPurchasesAvailability === 'open'
+              ? <button className="product-add-button" type="button" onClick={() => addProduct(product)}>{hasProduct(product.id) ? 'In cart' : 'Add to cart'}</button>
+              : <span className="free-resource-label" role="status">{paidPurchasesMessage(paidPurchasesAvailability)}</span>)}
             <a className="details-button" href={detailHref}>{product.course?.id ? 'View course' : 'View details'} <Icon name="arrowUpRight" size={15} /></a>
           </div>
         </div>

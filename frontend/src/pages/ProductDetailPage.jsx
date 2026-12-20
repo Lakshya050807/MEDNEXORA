@@ -7,6 +7,7 @@ import SiteFooter from '../components/SiteFooter.jsx';
 import { formatPricePaise } from '../data/catalog.js';
 import { catalogApi } from '../services/catalogApi.js';
 import { useCart } from '../context/CartContext.jsx';
+import { paidPurchasesMessage, usePaidPurchasesAvailability } from '../context/LaunchStatusContext.jsx';
 import { AuthApiError, authApi } from '../services/authApi.js';
 
 const freePdfTypes = new Set(['notes', 'practice-paper', 'previous-year-paper']);
@@ -19,6 +20,7 @@ function fileSizeLabel(bytes) {
 export default function ProductDetailPage({ productId }) {
   const [cartMessage, setCartMessage] = useState('');
   const { addProduct, hasProduct } = useCart();
+  const paidPurchasesAvailability = usePaidPurchasesAvailability();
   const [product, setProduct] = useState(null);
   const [relatedMaterials, setRelatedMaterials] = useState([]);
   const [loadState, setLoadState] = useState('loading');
@@ -124,8 +126,8 @@ export default function ProductDetailPage({ productId }) {
 
               <div className="product-purchase-panel">
                 <div><span className="detail-price-label">Current price</span><strong className="detail-price">{displayPrice}</strong>{product.discountPaise > 0 && <span className="detail-original-price"><s>{formatPricePaise(product.pricePaise)}</s> · {product.discountPercent}% off</span>}</div>
-                <div className="product-purchase-actions">{hasFreeLibraryClaim ? (claimComplete ? <a className="purchase-button purchase-primary" href="/student/dashboard">Open My Library</a> : <button className="purchase-button purchase-primary" type="button" disabled={claimBusy} onClick={claimFreeMaterial}>{claimBusy ? 'Adding to My Library…' : 'Add to My Library'}</button>) : product.isFree ? <span className="free-resource-label">Free resource</span> : <><button className="purchase-button purchase-primary" type="button" onClick={() => setCartMessage(addProduct(product).reason || 'Added to your cart.')}>{hasProduct(product.id) ? 'In Cart' : 'Add to Cart'}</button><button className="purchase-button purchase-secondary" type="button" onClick={() => { addProduct(product); window.location.assign('/cart'); }}>Buy Now</button></>}</div>
-                <p className="purchase-notice" role={claimMessage || cartMessage ? 'status' : undefined}>{claimMessage || cartMessage || (hasFreeLibraryClaim ? 'Free access is recorded to your student account. The PDF remains protected behind your login.' : product.isFree ? 'This free resource does not need checkout.' : 'Checkout uses current server pricing and verifies payment before access is granted.')}</p>
+                <div className="product-purchase-actions">{hasFreeLibraryClaim ? (claimComplete ? <a className="purchase-button purchase-primary" href="/student/dashboard">Open My Library</a> : <button className="purchase-button purchase-primary" type="button" disabled={claimBusy} onClick={claimFreeMaterial}>{claimBusy ? 'Adding to My Library…' : 'Add to My Library'}</button>) : product.isFree ? <span className="free-resource-label">Free resource</span> : paidPurchasesAvailability === 'open' ? <><button className="purchase-button purchase-primary" type="button" onClick={() => setCartMessage(addProduct(product).reason || 'Added to your cart.')}>{hasProduct(product.id) ? 'In Cart' : 'Add to Cart'}</button><button className="purchase-button purchase-secondary" type="button" onClick={() => { addProduct(product); window.location.assign('/cart'); }}>Buy Now</button></> : <span className="free-resource-label">{paidPurchasesMessage(paidPurchasesAvailability)}</span>}</div>
+                <p className="purchase-notice" role={claimMessage || cartMessage || (!product.isFree && !hasFreeLibraryClaim && paidPurchasesAvailability !== 'open') ? 'status' : undefined}>{claimMessage || cartMessage || (hasFreeLibraryClaim ? 'Free access is recorded to your student account. The PDF remains protected behind your login.' : product.isFree ? 'This free resource does not need checkout.' : paidPurchasesMessage(paidPurchasesAvailability))}</p>
                 {claimNeedsLogin && <a className="student-library-login-link" href="/login">Sign in to continue</a>}
               </div>
             </div>

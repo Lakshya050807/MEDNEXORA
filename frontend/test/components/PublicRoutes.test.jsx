@@ -2,8 +2,12 @@ import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import AppRoutes from '../../src/routes/AppRoutes.jsx';
+import { catalogApi } from '../../src/services/catalogApi.js';
 
 vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
+vi.mock('../../src/services/catalogApi.js', () => ({
+  catalogApi: { getExam: vi.fn(), listExams: vi.fn(), listProducts: vi.fn() },
+}));
 
 describe('public information and fallback routes', () => {
   function expectNoPolicyTemplatePrompts() {
@@ -23,6 +27,47 @@ describe('public information and fallback routes', () => {
   afterEach(() => {
     cleanup();
     window.history.replaceState({}, '', '/');
+    vi.resetAllMocks();
+  });
+
+  it('serves the supplied Biology Class 11 chapter list as anonymous free public content', async () => {
+    window.history.replaceState({}, '', '/ruhs-bsc-nursing-entrance/syllabus/biology');
+    render(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: 'Biology – Class 11 Chapter List' })).toBeTruthy();
+    const list = screen.getByRole('list', { name: 'Biology Class 11 chapter list' });
+    const chapterTitles = [
+      'The Living World', 'Biological Classification', 'Plant Kingdom', 'Animal Kingdom',
+      'Morphology of Flowering Plants', 'Anatomy of Flowering Plants', 'Structural Organisation Animals',
+      'Cell : The Fundamental Unit of Life', 'Biomolecules', 'Cell Cycle and Cell Division',
+      'Photosynthesis in Higher Plants', 'Respiration in Plants', 'Plant Growth and Development',
+      'Respiration and Exchange of Gases', 'Body Fuids and Circulation', 'Excretory Product and Their Elimination',
+      'Locomotion and Movement', 'Neural Control and Co-ordination', 'Chemical Co-ordinatino and Integration',
+    ];
+    expect(list.querySelectorAll('li')).toHaveLength(19);
+    for (const title of chapterTitles) expect(list.textContent).toContain(title);
+    expect(screen.getByText(/not yet been independently verified as the complete official RUHS/u)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /log in|register|buy|checkout|purchase/iu })).toBeNull();
+    expect(catalogApi.getExam).not.toHaveBeenCalled();
+    expect(catalogApi.listProducts).not.toHaveBeenCalled();
+    expect(document.title).toBe('Biology – Class 11 Chapter List — MEDNEXORA');
+  });
+
+  it('exposes the RUHS information path from target examinations without requiring catalogue data', async () => {
+    catalogApi.listExams.mockResolvedValueOnce([]);
+    window.history.replaceState({}, '', '/target-exams');
+    const targetExams = render(<AppRoutes />);
+    expect(await screen.findByRole('heading', { name: 'RUHS B.Sc. Nursing Entrance' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /View RUHS entrance information/u }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance');
+    expect(screen.queryByText(/government competitive examinations?/iu)).toBeNull();
+    targetExams.unmount();
+
+    catalogApi.getExam.mockRejectedValueOnce(Object.assign(new Error('Not found'), { status: 404 }));
+    window.history.replaceState({}, '', '/ruhs-bsc-nursing-entrance');
+    render(<AppRoutes />);
+    expect(await screen.findByRole('heading', { name: /Prepare with focus for B\.Sc\. Nursing entrance/u })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /View Biology chapter list/u }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus/biology');
+    expect(document.title).toBe('RUHS B.Sc. Nursing Entrance Preparation — MEDNEXORA');
   });
 
   it('shows a clear refund-policy status without raw drafting prompts or invented terms', async () => {

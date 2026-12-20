@@ -13,6 +13,8 @@ const publicRoutes = [
   '/products-and-pricing',
   '/bsc-nursing/semester-1',
   '/target-exams',
+  '/ruhs-bsc-nursing-entrance',
+  '/ruhs-bsc-nursing-entrance/syllabus/biology',
   '/study-material',
   '/courses',
 ];

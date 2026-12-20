@@ -1,0 +1,24 @@
+.ruhs-entrance-page { overflow: hidden; }
+.ruhs-entrance-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-top: 24px; }
+.ruhs-entrance-page .hero-visual { min-height: 500px; }
+.ruhs-no-content { margin: 18px 0 0; color: var(--sage-green); font-size: 12px; line-height: 1.6; }
+.ruhs-syllabus-section { padding-top: 60px; padding-bottom: 64px; background: #f8f6ef; }
+.ruhs-syllabus-card { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: clamp(20px, 3vw, 30px); border: 1px solid var(--gold-border); border-radius: 15px; background: #fff; box-shadow: 0 10px 28px rgba(25, 66, 55, .05); }
+.ruhs-syllabus-card-copy { max-width: 760px; }
+.ruhs-syllabus-card-copy .eyebrow { margin: 0 0 8px; color: var(--teal-dark); }
+.ruhs-syllabus-card-copy h3 { margin: 0 0 9px; color: var(--deep-emerald); font-size: clamp(19px, 2.2vw, 24px); letter-spacing: -.35px; }
+.ruhs-syllabus-card-copy > p:last-child { margin: 0; color: var(--sage-green); font-size: 13px; line-height: 1.7; }
+.ruhs-syllabus-link { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.ruhs-product-section, .ruhs-combo-section { padding-top: 68px; padding-bottom: 70px; }
+.ruhs-subject-list { display: grid; gap: 18px; }
+.ruhs-subject-card { display: grid; gap: 15px; padding: 22px; border: 1px solid var(--gold-border); border-radius: 15px; background: #fffdf8; }
+.ruhs-subject-heading { display: flex; align-items: center; gap: 13px; }
+.ruhs-subject-heading .eyebrow { margin: 0 0 4px; }
+.ruhs-subject-heading h3 { margin: 0; color: var(--deep-emerald); font-size: 20px; }
+.ruhs-subject-card > p { max-width: 760px; margin: 0; color: var(--sage-green); font-size: 14px; line-height: 1.7; }
+.ruhs-subject-card .product-grid > div { display: grid; align-content: start; gap: 8px; }
+.ruhs-combo-note { padding: 26px; border: 1px solid var(--gold-border); border-radius: 15px; background: #fffdf8; }
+.ruhs-combo-note strong { color: var(--deep-emerald); font-size: 17px; }
+.ruhs-combo-note p, .ruhs-exam-disclaimer { color: var(--sage-green); font-size: 13px; line-height: 1.7; }
+.ruhs-exam-disclaimer { padding-bottom: 30px; }
+@media (max-width: 650px) { .ruhs-entrance-page .hero-visual { min-height: 470px; } .ruhs-subject-card { padding: 17px; } .ruhs-entrance-actions { align-items: flex-start; flex-direction: column; } .ruhs-syllabus-card { align-items: stretch; flex-direction: column; gap: 18px; } .ruhs-syllabus-link { width: 100%; } }

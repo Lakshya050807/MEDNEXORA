@@ -8,6 +8,8 @@ const RegisterPage = lazy(() => import('../pages/RegisterPage.jsx'));
 const PasswordRecoveryPage = lazy(() => import('../pages/PasswordRecoveryPage.jsx'));
 const InformationPage = lazy(() => import('../pages/InformationPage.jsx'));
 const NursingSemesterPage = lazy(() => import('../pages/NursingSemesterPage.jsx'));
+const RuhsEntrancePage = lazy(() => import('../pages/RuhsEntrancePage.jsx'));
+const RuhsBiologySyllabusPage = lazy(() => import('../pages/RuhsBiologySyllabusPage.jsx'));
 const AdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage.jsx'));
 const AdminLoginPage = lazy(() => import('../pages/AdminLoginPage.jsx'));
 const PracticePage = lazy(() => import('../pages/PracticePage.jsx'));
@@ -72,6 +74,8 @@ export default function AppRoutes() {
   }
   if (path === '/study-material') return withSuspense(<StudyMaterialPage />);
   if (path === '/target-exams') return withSuspense(<TargetExamsPage />);
+  if (path === '/ruhs-bsc-nursing-entrance') return withSuspense(<RuhsEntrancePage />);
+  if (path === '/ruhs-bsc-nursing-entrance/syllabus/biology') return withSuspense(<RuhsBiologySyllabusPage />);
   if (path === '/bsc-nursing/semester-1') return withSuspense(<NursingSemesterPage />);
   if (path === '/products' || path.startsWith('/products/')) {
     const encodedId = path.startsWith('/products/') ? path.slice('/products/'.length) : '';
