@@ -1,0 +1,114 @@
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import AppRoutes from '../../src/routes/AppRoutes.jsx';
+
+vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
+
+const biologyTitles = [
+  'The Living World', 'Biological Classification', 'Plant Kingdom', 'Animal Kingdom',
+  'Morphology of Flowering Plants', 'Anatomy of Flowering Plants', 'Structural Organisation Animals',
+  'Cell : The Fundamental Unit of Life', 'Biomolecules', 'Cell Cycle and Cell Division',
+  'Photosynthesis in Higher Plants', 'Respiration in Plants', 'Plant Growth and Development',
+  'Respiration and Exchange of Gases', 'Body Fuids and Circulation',
+  'Excretory Product and Their Elimination', 'Locomotion and Movement',
+  'Neural Control and Co-ordination', 'Chemical Co-ordinatino and Integration',
+];
+
+const class12Titles = {
+  Biology: [
+    'Reproduction in Flouring Plant', 'Human Reproduction', 'Reproduction Health',
+    'Principal of Inheritance and Variation', 'Molecular Basis of Inheritance', 'EVOLUTION',
+    'HUMAM HEALTH AMD INHERITANCE', 'MICROBES IN HUMAN WELFARE',
+    'BIOTECHNOLOGY:PRINCIPLE AND PROCESSES', 'BIO TECHNOLOGY AND ITS APPLICATION',
+    'ORGANISMS AND POPULATIONS', 'ECOSYSTEM', 'BIODIVERSITY AND CONSERVATION',
+  ],
+  Physics: [
+    'Electric Charges and Fields', 'Electrostatic Potential and Capacitance', 'Current Electricity',
+    'Moving Charges and Magnetism', 'Magnetism and Matter', 'Electromagnetic Induction (EMI)',
+    'Alternating Current', 'Electromagnetic Waves', 'Ray Optics and Optical Instruments',
+    'Wave Optics', 'Dual Nature of Radiation and Matter', 'Atoms', 'Nuclei',
+    'Semiconductor Electronics: Materials, Devices and Simple',
+  ],
+  Chemistry: [
+    'SOLUTION', 'ELECTROCHEMISTRY', 'CHEMICAL KINETICS', 'THE d and f-BLOCK ELEMENTS',
+    'COORDINATION COMPOUNDS', 'Haloalkanes and Haloarenes', 'Alcohols, Phenols and Ethers',
+    'Aldehydes, Ketones and Carboxylic Acids', 'Amines', 'Biomolecules',
+  ],
+};
+
+describe('public RUHS syllabus routes', () => {
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState({}, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    '/ruhs-bsc-nursing-entrance',
+    '/ruhs-bsc-nursing-entrance/syllabus',
+  ])('provides the public syllabus hub at %s with self-canonical metadata and no account or checkout controls', async (path) => {
+    window.history.replaceState({}, '', path);
+    render(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: /RUHS B\.Sc\. Nursing Entrance syllabus references/i })).toBeTruthy();
+    expect(document.title).toMatch(/RUHS B\.Sc\. Nursing Entrance Syllabus References/u);
+    expect(document.head.querySelector('link[rel="canonical"]')?.href).toBe(`${window.location.origin}${path}`);
+    expect(document.head.querySelector('meta[name="robots"]')?.content).toBe('index, follow');
+    const syllabusLinks = screen.getAllByRole('link', { name: /View chapter list/u });
+    expect(syllabusLinks).toHaveLength(2);
+    expect(syllabusLinks[0].getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus/biology');
+    expect(syllabusLinks[1].getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb');
+    expect(screen.getByRole('link', { name: 'RUHS syllabus references' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance');
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
+    expect(screen.getByText(/does not claim that either list is a complete, official RUHS syllabus/u)).toBeTruthy();
+  });
+
+  it('renders all 19 source-worded Biology Class 11 entries anonymously with the required disclaimer', async () => {
+    window.history.replaceState({}, '', '/ruhs-bsc-nursing-entrance/syllabus/biology');
+    render(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: 'Biology – Class 11 Chapter List' })).toBeTruthy();
+    const list = screen.getByRole('list', { name: 'Biology Class 11 chapter list' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(19);
+    biologyTitles.forEach((title, index) => expect(items[index].textContent).toContain(title));
+    expect(screen.getByText('Chapter list provided for free educational reference. This list has not yet been independently verified as the complete official RUHS B.Sc. Nursing entrance syllabus.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'RUHS B.Sc. Nursing Entrance' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance');
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
+  });
+
+  it('renders all Class 12 PCB entries, retains incomplete source wording, and requires no purchase', async () => {
+    window.history.replaceState({}, '', '/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb');
+    render(<AppRoutes />);
+
+    expect(await screen.findByRole('heading', { name: 'Class 12 PCB Chapter List' })).toBeTruthy();
+    for (const [subject, titles] of Object.entries(class12Titles)) {
+      const list = screen.getByRole('list', { name: `${subject} Class 12 chapter list` });
+      const items = within(list).getAllByRole('listitem');
+      expect(items).toHaveLength(titles.length);
+      titles.forEach((title, index) => expect(items[index].textContent).toContain(title));
+    }
+    expect(screen.getByText(/source PDF does not identify an education board/u)).toBeTruthy();
+    expect(screen.getByText(/Biology 9 retains “PRINCIPLE” exactly as printed/u)).toBeTruthy();
+    expect(screen.getByText(/Physics 14 ends at “Simple”/u)).toBeTruthy();
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
+  });
+
+  it('does not issue API requests while serving the public reference pages', async () => {
+    const fetchSpy = vi.spyOn(window, 'fetch');
+    for (const path of [
+      '/ruhs-bsc-nursing-entrance/syllabus/biology',
+      '/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb',
+    ]) {
+      window.history.replaceState({}, '', path);
+      const view = render(<AppRoutes />);
+      await screen.findByRole('heading', { name: /Chapter List/u });
+      view.unmount();
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});

@@ -15,6 +15,10 @@ test('SEO files use the confirmed HTTPS origin and list only public pages', asyn
     assert.equal(result.sitemapGenerated, true);
     assert.match(sitemap, /https:\/\/mednexora\.example\/bsc-nursing\/semester-1/u);
     assert.match(sitemap, /https:\/\/mednexora\.example\/study-material/u);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/ruhs-bsc-nursing-entrance<\/loc>/u);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/ruhs-bsc-nursing-entrance\/syllabus<\/loc>/u);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/ruhs-bsc-nursing-entrance\/syllabus\/biology/u);
+    assert.match(sitemap, /https:\/\/mednexora\.example\/ruhs-bsc-nursing-entrance\/syllabus\/class-12-pcb/u);
     assert.match(sitemap, /https:\/\/mednexora\.example\/about/u);
     assert.match(sitemap, /https:\/\/mednexora\.example\/contact/u);
     assert.match(sitemap, /https:\/\/mednexora\.example\/products-and-pricing/u);
@@ -56,6 +60,11 @@ test('protected routes and interim policy pages are marked noindex', () => {
   assert.match(pageMetadataFor('/about').title, /About MEDNEXORA/u);
   assert.equal(pageMetadataFor('/products-and-pricing').robots, 'index, follow');
   assert.equal(pageMetadataFor('/bsc-nursing/semester-1').robots, 'index, follow');
+  assert.equal(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/biology').robots, 'index, follow');
+  assert.equal(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb').robots, 'index, follow');
+  assert.equal(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus').robots, 'index, follow');
+  assert.equal(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus').title, pageMetadataFor('/ruhs-bsc-nursing-entrance').title);
+  assert.match(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb').description, /source does not identify an education board/u);
 });
 
 test('public catalogue metadata uses truthful Nursing and configured-exam language', () => {
