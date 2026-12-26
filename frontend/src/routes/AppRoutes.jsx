@@ -76,7 +76,7 @@ export default function AppRoutes() {
   if (path === '/study-material') return withSuspense(<StudyMaterialPage />);
   if (path === '/target-exams') return withSuspense(<TargetExamsPage />);
   if (path === '/bsc-nursing/semester-1') return withSuspense(<NursingSemesterPage />);
-  if (path === '/ruhs-bsc-nursing-entrance') return withSuspense(<RuhsSyllabusIndexPage />);
+  if (path === '/ruhs-bsc-nursing-entrance' || path === '/ruhs-bsc-nursing-entrance/syllabus') return withSuspense(<RuhsSyllabusIndexPage />);
   if (path === '/ruhs-bsc-nursing-entrance/syllabus/biology') return withSuspense(<RuhsBiologySyllabusPage />);
   if (path === '/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb') return withSuspense(<RuhsClass12PcbSyllabusPage />);
   if (path === '/products' || path.startsWith('/products/')) {

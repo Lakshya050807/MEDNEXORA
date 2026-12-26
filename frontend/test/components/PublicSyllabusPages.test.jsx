@@ -44,11 +44,17 @@ describe('public RUHS syllabus routes', () => {
     vi.restoreAllMocks();
   });
 
-  it('provides a public syllabus hub linking to both lists without account or checkout controls', async () => {
-    window.history.replaceState({}, '', '/ruhs-bsc-nursing-entrance');
+  it.each([
+    '/ruhs-bsc-nursing-entrance',
+    '/ruhs-bsc-nursing-entrance/syllabus',
+  ])('provides the public syllabus hub at %s with self-canonical metadata and no account or checkout controls', async (path) => {
+    window.history.replaceState({}, '', path);
     render(<AppRoutes />);
 
     expect(await screen.findByRole('heading', { name: /RUHS B\.Sc\. Nursing Entrance syllabus references/i })).toBeTruthy();
+    expect(document.title).toMatch(/RUHS B\.Sc\. Nursing Entrance Syllabus References/u);
+    expect(document.head.querySelector('link[rel="canonical"]')?.href).toBe(`${window.location.origin}${path}`);
+    expect(document.head.querySelector('meta[name="robots"]')?.content).toBe('index, follow');
     const syllabusLinks = screen.getAllByRole('link', { name: /View chapter list/u });
     expect(syllabusLinks).toHaveLength(2);
     expect(syllabusLinks[0].getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus/biology');

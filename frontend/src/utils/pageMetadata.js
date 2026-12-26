@@ -18,6 +18,7 @@ const metadata = {
   '/study-material': ['Study Materials — MEDNEXORA', 'Browse learning resources published by MEDNEXORA. Content appears after it has been reviewed and approved.'],
   '/target-exams': ['Examinations — MEDNEXORA', 'Browse examination records and any published subject outlines.'],
   '/ruhs-bsc-nursing-entrance': ['RUHS B.Sc. Nursing Entrance Syllabus References — MEDNEXORA', 'Free public chapter-list references for RUHS B.Sc. Nursing entrance learners. The supplied lists are not verified as complete official RUHS syllabus content.'],
+  '/ruhs-bsc-nursing-entrance/syllabus': ['RUHS B.Sc. Nursing Entrance Syllabus References — MEDNEXORA', 'Free public chapter-list references for RUHS B.Sc. Nursing entrance learners. The supplied lists are not verified as complete official RUHS syllabus content.'],
   '/ruhs-bsc-nursing-entrance/syllabus/biology': ['Biology – Class 11 Chapter List — MEDNEXORA', 'A free public Biology Class 11 chapter list provided for educational reference. It is not independently verified as the complete official RUHS B.Sc. Nursing entrance syllabus.'],
   '/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb': ['Class 12 PCB Chapter List — MEDNEXORA', 'Free Biology, Physics, and Chemistry chapter lists reproduced from a supplied PDF. The source does not identify an education board and is not independently verified as an official or complete syllabus.'],
   '/courses': ['Courses — MEDNEXORA', 'Browse published courses and their configured academic or examination associations.'],

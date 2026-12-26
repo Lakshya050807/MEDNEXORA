@@ -14,6 +14,7 @@ const publicRoutes = [
   '/bsc-nursing/semester-1',
   '/target-exams',
   '/ruhs-bsc-nursing-entrance',
+  '/ruhs-bsc-nursing-entrance/syllabus',
   '/ruhs-bsc-nursing-entrance/syllabus/biology',
   '/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb',
   '/study-material',
