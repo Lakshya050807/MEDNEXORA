@@ -6,43 +6,91 @@ import AppRoutes from '../../src/routes/AppRoutes.jsx';
 vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
 
 describe('public information and fallback routes', () => {
+  function expectNoPolicyTemplatePrompts() {
+    const text = document.querySelector('main').textContent.toLowerCase();
+    for (const prompt of [
+      'insert the owner-approved',
+      'add the approved',
+      'owner confirmation required:',
+      'policy draft',
+      'awaiting owner confirmation',
+    ]) {
+      expect(text).not.toContain(prompt);
+    }
+    expect(text).not.toMatch(/\[[a-z][^\]]*\]/u);
+  }
+
   afterEach(() => {
     cleanup();
     window.history.replaceState({}, '', '/');
   });
 
-  it('shows clearly marked owner-confirmation placeholders for policy pages', () => {
+  it('shows a clear refund-policy status without raw drafting prompts or invented terms', async () => {
     window.history.replaceState({}, '', '/refund-cancellation-policy');
     render(<AppRoutes />);
 
-    expect(screen.getByRole('heading', { name: 'Refund and cancellation policy' })).toBeTruthy();
-    expect(screen.getByText(/Draft placeholder/u)).toBeTruthy();
-    expect(screen.getByText(/no refund period, eligibility rule or promise is stated here/u)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Refund and cancellation policy' })).toBeTruthy();
+    expect(screen.getByText(/Paid purchases are currently unavailable/u)).toBeTruthy();
+    expect(screen.getByText(/Contacting support does not itself confirm eligibility/u)).toBeTruthy();
+    expectNoPolicyTemplatePrompts();
+    expect(document.querySelector('.site-footer').textContent).not.toMatch(/awaiting owner confirmation/iu);
   });
 
-  it('does not present checklist prompts as finalized About, Contact, or FAQ answers', () => {
+  it('shows the supplied operator and support contact without claiming affiliation or an address', async () => {
     window.history.replaceState({}, '', '/about');
     const { unmount } = render(<AppRoutes />);
-    expect(screen.getByText('OWNER CONFIRMATION REQUIRED')).toBeTruthy();
-    expect(screen.getByText(/The owner launch checklist does not yet include the business and service answers/i)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'About MEDNEXORA' })).toBeTruthy();
+    expect(screen.getByText(/operated by Ayush Tyagi as an individual/u)).toBeTruthy();
+    expect(screen.getByText(/No accreditation, institutional affiliation, or official examination-board status is claimed/u)).toBeTruthy();
     unmount();
 
     window.history.replaceState({}, '', '/contact');
     const contact = render(<AppRoutes />);
-    expect(screen.getByText(/does not contain a confirmed support contact/i)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Contact MEDNEXORA' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'contact@mednexora.site' }).getAttribute('href')).toBe('mailto:contact@mednexora.site');
+    expect(screen.getByRole('link', { name: 'mednexora.site' }).getAttribute('href')).toBe('https://mednexora.site');
+    expect(screen.getByText(/operated by Ayush Tyagi as an individual\. It is not a registered company or LLP/u)).toBeTruthy();
+    expect(screen.getByText(/registration, sign-in, or account-access help/u)).toBeTruthy();
+    expect(screen.getByText(/published learning materials, catalogue availability, or a content correction/u)).toBeTruthy();
+    expect(screen.getByText(/product availability, displayed pricing, or a payment question/u)).toBeTruthy();
+    expect(screen.getByText(/refund or cancellation enquiry/u)).toBeTruthy();
+    expect(screen.getByText(/do not include your password or authentication codes/iu)).toBeTruthy();
+    expect(screen.getByText(/never send payment-card details or security codes/iu)).toBeTruthy();
     contact.unmount();
 
-    window.history.replaceState({}, '', '/faq');
+    window.history.replaceState({}, '', '/products-and-pricing');
     render(<AppRoutes />);
-    expect(screen.getByText(/no approved answers/i)).toBeTruthy();
-    expect(screen.getByText(/Owner confirmation required: provide the actual registration requirements/i)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Products and pricing' })).toBeTruthy();
+    expect(screen.getByText(/Paid purchases are currently unavailable/u)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Products and pricing' }).getAttribute('href')).toBe('/products-and-pricing');
   });
 
-  it('shows a real not-found page instead of silently returning the homepage', () => {
+  it('keeps FAQ and legal policy pages factual, clearly interim where needed, and free of template prompts', async () => {
+    window.history.replaceState({}, '', '/faq');
+    render(<AppRoutes />);
+    expect(await screen.findByText(/Registration availability is controlled by the live service/i)).toBeTruthy();
+    expect(screen.getByText(/form asks for a name, email address, and password/i)).toBeTruthy();
+    expectNoPolicyTemplatePrompts();
+
+    for (const [path, heading, status] of [
+      ['/privacy-policy', 'Privacy policy', /Operational information only/u],
+      ['/terms-and-conditions', 'Terms and conditions', /Paid purchases are currently unavailable/u],
+      ['/refund-cancellation-policy', 'Refund and cancellation policy', /does not promise refund eligibility/u],
+    ]) {
+      cleanup();
+      window.history.replaceState({}, '', path);
+      render(<AppRoutes />);
+      expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
+      expect(screen.getByText(status)).toBeTruthy();
+      expectNoPolicyTemplatePrompts();
+    }
+  });
+
+  it('shows a real not-found page instead of silently returning the homepage', async () => {
     window.history.replaceState({}, '', '/this-route-does-not-exist');
     render(<AppRoutes />);
 
-    expect(screen.getByRole('heading', { name: 'This page isn’t here.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'This page isn’t here.' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Go to homepage/u }).getAttribute('href')).toBe('/');
   });
 });

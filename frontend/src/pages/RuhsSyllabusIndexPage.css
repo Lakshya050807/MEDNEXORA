@@ -1,0 +1,14 @@
+.ruhs-syllabus-index-content { padding-top: 48px; padding-bottom: 72px; background: #f8f6ef; }
+.ruhs-syllabus-index-notice { margin: 0 0 30px; padding: 16px 18px; border: 1px solid var(--gold-border); border-left: 4px solid var(--champagne-gold); border-radius: 10px; background: #fffdf8; color: var(--deep-emerald); font-size: 14px; line-height: 1.7; }
+.ruhs-syllabus-index-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; }
+.ruhs-syllabus-index-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 12px; min-width: 0; padding: clamp(20px, 3vw, 30px); border: 1px solid var(--gold-border); border-radius: 15px; background: #fff; box-shadow: 0 10px 28px rgba(25, 66, 55, .05); }
+.ruhs-syllabus-index-card .eyebrow { margin: 0; color: var(--teal-dark); }
+.ruhs-syllabus-index-card h3 { margin: 0; color: var(--deep-emerald); font-size: clamp(19px, 2.2vw, 24px); letter-spacing: -.35px; }
+.ruhs-syllabus-index-card > p:not(.eyebrow) { margin: 0; color: var(--sage-green); font-size: 13px; line-height: 1.7; }
+.ruhs-syllabus-index-card .secondary-button { justify-self: start; text-decoration: none; }
+@media (max-width: 700px) {
+  .ruhs-syllabus-index-content { padding-top: 32px; padding-bottom: 50px; }
+  .ruhs-syllabus-index-grid { grid-template-columns: 1fr; gap: 12px; }
+  .ruhs-syllabus-index-card { padding: 19px; }
+  .ruhs-syllabus-index-card .secondary-button { width: 100%; }
+}
