@@ -18,7 +18,6 @@ const informationPages = {
     title: 'Contact MEDNEXORA',
     summary: 'Contact MEDNEXORA about student accounts, learning materials, products, payments, or refund enquiries.',
     sections: [
-      { title: 'Operator', body: 'MEDNEXORA is operated by Ayush Tyagi as an individual. It is not a registered company or LLP.' },
       { title: 'Website', body: 'Visit the MEDNEXORA website.', link: { href: 'https://mednexora.site', label: 'mednexora.site' } },
       { title: 'Account support', body: 'For registration, sign-in, or account-access help, email the support address below. Do not include your password or authentication codes.' },
       { title: 'Learning material enquiries', body: 'Contact support with questions about published learning materials, catalogue availability, or a content correction. Material availability depends on what has actually been published.' },
