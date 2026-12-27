@@ -36,7 +36,7 @@ describe('public information and fallback routes', () => {
     expect(document.querySelector('.site-footer').textContent).not.toMatch(/awaiting owner confirmation/iu);
   });
 
-  it('shows the supplied operator and support contact without claiming affiliation or an address', async () => {
+  it('keeps About factual and preserves Contact support sections without the operator disclosure', async () => {
     window.history.replaceState({}, '', '/about');
     const { unmount } = render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'About MEDNEXORA' })).toBeTruthy();
@@ -49,7 +49,8 @@ describe('public information and fallback routes', () => {
     expect(await screen.findByRole('heading', { name: 'Contact MEDNEXORA' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'contact@mednexora.site' }).getAttribute('href')).toBe('mailto:contact@mednexora.site');
     expect(screen.getByRole('link', { name: 'mednexora.site' }).getAttribute('href')).toBe('https://mednexora.site');
-    expect(screen.getByText(/operated by Ayush Tyagi as an individual\. It is not a registered company or LLP/u)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Operator' })).toBeNull();
+    expect(screen.queryByText(/registered company or LLP/u)).toBeNull();
     expect(screen.getByText(/registration, sign-in, or account-access help/u)).toBeTruthy();
     expect(screen.getByText(/published learning materials, catalogue availability, or a content correction/u)).toBeTruthy();
     expect(screen.getByText(/product availability, displayed pricing, or a payment question/u)).toBeTruthy();
