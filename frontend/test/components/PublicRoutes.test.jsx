@@ -41,7 +41,7 @@ describe('public information and fallback routes', () => {
     const { unmount } = render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'About MEDNEXORA' })).toBeTruthy();
     expect(screen.getByText(/operated by Ayush Tyagi as an individual/u)).toBeTruthy();
-    expect(screen.getByText(/No accreditation, institutional affiliation, or official examination-board status is claimed/u)).toBeTruthy();
+    expect(screen.getByText(/No affiliation with or endorsement by RUHS or another examination authority is claimed/u)).toBeTruthy();
     unmount();
 
     window.history.replaceState({}, '', '/contact');
@@ -53,7 +53,7 @@ describe('public information and fallback routes', () => {
     expect(screen.getByText(/registration, sign-in, or account-access help/u)).toBeTruthy();
     expect(screen.getByText(/published learning materials, catalogue availability, or a content correction/u)).toBeTruthy();
     expect(screen.getByText(/product availability, displayed pricing, or a payment question/u)).toBeTruthy();
-    expect(screen.getByText(/refund or cancellation enquiry/u)).toBeTruthy();
+    expect(screen.getByText(/current refund and cancellation information on the policy page/u)).toBeTruthy();
     expect(screen.getByText(/do not include your password or authentication codes/iu)).toBeTruthy();
     expect(screen.getByText(/never send payment-card details or security codes/iu)).toBeTruthy();
     contact.unmount();
@@ -61,15 +61,15 @@ describe('public information and fallback routes', () => {
     window.history.replaceState({}, '', '/products-and-pricing');
     render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'Products and pricing' })).toBeTruthy();
-    expect(screen.getByText(/Paid purchases are currently unavailable/u)).toBeTruthy();
+    expect(screen.getAllByText(/Paid purchases are currently unavailable/u)).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Products and pricing' }).getAttribute('href')).toBe('/products-and-pricing');
   });
 
   it('keeps FAQ and legal policy pages factual, clearly interim where needed, and free of template prompts', async () => {
     window.history.replaceState({}, '', '/faq');
     render(<AppRoutes />);
-    expect(await screen.findByText(/Registration availability is controlled by the live service/i)).toBeTruthy();
-    expect(screen.getByText(/form asks for a name, email address, and password/i)).toBeTruthy();
+    expect(screen.getAllByText(/Registration availability is controlled by the live service/i)).toHaveLength(2);
+    expect(screen.getByText(/When registration is closed, existing students can still use the login page/i)).toBeTruthy();
     expectNoPolicyTemplatePrompts();
 
     for (const [path, heading, status] of [

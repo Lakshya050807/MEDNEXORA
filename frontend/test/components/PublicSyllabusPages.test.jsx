@@ -7,12 +7,12 @@ vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
 
 const biologyTitles = [
   'The Living World', 'Biological Classification', 'Plant Kingdom', 'Animal Kingdom',
-  'Morphology of Flowering Plants', 'Anatomy of Flowering Plants', 'Structural Organisation Animals',
-  'Cell : The Fundamental Unit of Life', 'Biomolecules', 'Cell Cycle and Cell Division',
+  'Morphology of Flowering Plants', 'Anatomy of Flowering Plants', 'Structural Organisation in Animals',
+  'Cell: The Fundamental Unit of Life', 'Biomolecules', 'Cell Cycle and Cell Division',
   'Photosynthesis in Higher Plants', 'Respiration in Plants', 'Plant Growth and Development',
-  'Respiration and Exchange of Gases', 'Body Fuids and Circulation',
-  'Excretory Product and Their Elimination', 'Locomotion and Movement',
-  'Neural Control and Co-ordination', 'Chemical Co-ordinatino and Integration',
+  'Respiration and Exchange of Gases', 'Body Fluids and Circulation',
+  'Excretory Products and their Elimination', 'Locomotion and Movement',
+  'Neural Control and Co-ordination', 'Chemical Coordination and Integration',
 ];
 
 const class12Titles = {
@@ -59,13 +59,13 @@ describe('public RUHS syllabus routes', () => {
     expect(syllabusLinks).toHaveLength(2);
     expect(syllabusLinks[0].getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus/biology');
     expect(syllabusLinks[1].getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb');
-    expect(screen.getByRole('link', { name: 'RUHS syllabus references' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance');
+    expect(screen.getByRole('link', { name: 'RUHS syllabus references' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
     expect(screen.queryByRole('form')).toBeNull();
     expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
     expect(screen.getByText(/does not claim that either list is a complete, official RUHS syllabus/u)).toBeTruthy();
   });
 
-  it('renders all 19 source-worded Biology Class 11 entries anonymously with the required disclaimer', async () => {
+  it('renders all 19 corrected Class 11 Biology titles anonymously with the required disclaimer', async () => {
     window.history.replaceState({}, '', '/ruhs-bsc-nursing-entrance/syllabus/biology');
     render(<AppRoutes />);
 
@@ -75,6 +75,8 @@ describe('public RUHS syllabus routes', () => {
     expect(items).toHaveLength(19);
     biologyTitles.forEach((title, index) => expect(items[index].textContent).toContain(title));
     expect(screen.getByText('Chapter list provided for free educational reference. This list has not yet been independently verified as the complete official RUHS B.Sc. Nursing entrance syllabus.')).toBeTruthy();
+    expect(screen.queryByText(/Source wording notes/u)).toBeNull();
+    expect(screen.queryByText(/appears to be a spelling error/u)).toBeNull();
     expect(screen.getByRole('link', { name: 'RUHS B.Sc. Nursing Entrance' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance');
     expect(screen.queryByRole('form')).toBeNull();
     expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
@@ -92,8 +94,8 @@ describe('public RUHS syllabus routes', () => {
       titles.forEach((title, index) => expect(items[index].textContent).toContain(title));
     }
     expect(screen.getByText(/source PDF does not identify an education board/u)).toBeTruthy();
-    expect(screen.getByText(/Biology 9 retains “PRINCIPLE” exactly as printed/u)).toBeTruthy();
-    expect(screen.getByText(/Physics 14 ends at “Simple”/u)).toBeTruthy();
+    expect(screen.queryByText(/Source wording notes/u)).toBeNull();
+    expect(screen.getByText(/source wording and its incomplete final Physics entry/u)).toBeTruthy();
     expect(screen.queryByRole('form')).toBeNull();
     expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
   });

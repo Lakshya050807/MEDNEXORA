@@ -9,6 +9,9 @@ import { courseApi } from '../services/courseApi.js';
 function CourseCard({ course, enrolled = false }) {
   const product = course.product ?? {};
   const coursePath = `/courses/${encodeURIComponent(course.id)}`;
+  const courseContext = course.category && course.category !== 'Government Competitive Exam Preparation'
+    ? course.category
+    : course.exam?.name || 'Exam not specified';
   return (
     <article className="course-catalog-card">
       <a className="course-card-art" href={coursePath}>
@@ -16,7 +19,7 @@ function CourseCard({ course, enrolled = false }) {
         <span className="course-type-chip">{course.courseType === 'crash-course' ? 'Crash course' : 'Recorded course'}</span>
       </a>
       <div className="course-card-copy">
-        <p className="eyebrow">{course.category || course.exam?.name || 'Government Competitive Exam Preparation'}</p>
+        <p className="eyebrow">{courseContext}</p>
         <h2><a href={coursePath}>{product.title || 'Entrance preparation course'}</a></h2>
         <p>{product.description || 'A structured course with lessons organized by module.'}</p>
         <div className="course-card-meta">{course.lessonCount > 0 ? <span><Icon name="play" size={15} /> {course.lessonCount} lessons</span> : <span>Course outline in progress</span>}{course.durationMinutes && <span>{course.durationMinutes} min</span>}</div>
@@ -30,23 +33,23 @@ function CourseCard({ course, enrolled = false }) {
 const flagshipSubjects = ['Physics', 'Chemistry', 'Biology'];
 const flagshipTitle = 'B.Sc. Nursing Entrance Preparation';
 const flagshipSlug = 'bsc-nursing-entrance-preparation';
-const flagshipDescription = 'A structured learning programme covering Physics, Chemistry and Biology to help students prepare for B.Sc. Nursing entrance examinations.';
+const flagshipDescription = 'This course overview is in preparation. Course details and availability are not final.';
 
 function FlagshipCoursePreview() {
   return (
     <a className="course-preview-card-link" href="/courses/bsc-nursing-entrance-preparation/overview" aria-label={`Open course overview: ${flagshipTitle}`}>
-      <article className="course-catalog-card course-coming-soon-card" aria-label={`${flagshipTitle}, coming soon`}>
+      <article className="course-catalog-card course-coming-soon-card" aria-label={`${flagshipTitle}, in preparation`}>
         <div className="course-card-art course-coming-soon-art" aria-hidden="true">
-          <span className="course-coming-soon-badge">Coming soon · Draft</span>
+          <span className="course-coming-soon-badge">In preparation</span>
           <span className="course-coming-soon-icon"><Icon name="book" size={30} /></span>
-          <span className="course-coming-soon-caption">ENTRANCE PREPARATION</span>
+          <span className="course-coming-soon-caption">RUHS ENTRANCE LEARNING</span>
         </div>
         <div className="course-card-copy course-coming-soon-copy">
-          <p className="eyebrow">Government Competitive Exam Preparation</p>
+          <p className="eyebrow">RUHS B.Sc. Nursing Entrance</p>
           <h2>{flagshipTitle}</h2>
           <p>{flagshipDescription}</p>
           <div className="course-subject-tags" aria-label="Course subjects">{flagshipSubjects.map((subject) => <span key={subject}>{subject}</span>)}</div>
-          <div className="course-card-footer"><strong className="course-draft-status">Draft · not available for enrollment</strong></div>
+          <div className="course-card-footer"><strong className="course-draft-status">Not available for enrollment</strong></div>
         </div>
       </article>
     </a>
@@ -63,7 +66,7 @@ export default function CourseCatalogPage() {
   const [retry, setRetry] = useState(0);
   const [enrolledCourseIds, setEnrolledCourseIds] = useState(() => new Set());
   const teaserMatches = (courseType === 'all' || courseType === 'video-course')
-    && `${flagshipTitle} ${flagshipDescription} ${flagshipSubjects.join(' ')} Government Competitive Exam Preparation`.toLowerCase().includes(search.trim().toLowerCase());
+    && `${flagshipTitle} ${flagshipDescription} ${flagshipSubjects.join(' ')} RUHS B.Sc. Nursing Entrance`.toLowerCase().includes(search.trim().toLowerCase());
   const hasPublishedFlagship = items.some((course) => course.product?.slug === flagshipSlug);
   const showFlagshipTeaser = state === 'ready' && teaserMatches && !hasPublishedFlagship;
 
@@ -100,7 +103,7 @@ export default function CourseCatalogPage() {
         <div className="page-width">
           <nav className="catalog-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><span aria-current="page">Courses</span></nav>
           <section className="course-catalog-hero">
-            <div><p className="eyebrow"><span className="eyebrow-dot" /> GOVERNMENT COMPETITIVE EXAM PREPARATION</p><h1>Courses for <span>steady preparation.</span></h1><p>Explore courses organized around their configured subjects and lessons. Published details and previews are shown when available.</p></div>
+            <div><p className="eyebrow"><span className="eyebrow-dot" /> RUHS B.SC. NURSING ENTRANCE</p><h1>Published <span>courses and learning.</span></h1><p>Review courses that are available in the catalogue, including their published lesson and access details.</p></div>
             <a className="course-secondary-link" href="/my-courses"><Icon name="play" size={17} /> Continue learning</a>
           </section>
           <div className="course-catalog-toolbar">

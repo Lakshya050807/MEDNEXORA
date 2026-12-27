@@ -2,6 +2,7 @@ import SiteFooter from '../components/SiteFooter.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import './RuhsClass12PcbSyllabusPage.css';
 
+// Source review remains pending for several supplied titles. Keep every Class 12 string verbatim until the PDF owner confirms corrections; Physics entry 14 is visibly truncated in the source.
 const subjects = [
   {
     name: 'Biology',
@@ -72,7 +73,7 @@ export default function RuhsClass12PcbSyllabusPage() {
             </nav>
             <p className="eyebrow">FREE PUBLIC EDUCATIONAL REFERENCE</p>
             <h1>Class 12 PCB Chapter List</h1>
-            <p>Biology, Physics, and Chemistry chapter titles reproduced from the supplied reference PDF. Source wording is retained, including incomplete text.</p>
+            <p>Biology, Physics and Chemistry titles are reproduced from the supplied reference PDF. The list retains the source wording and its incomplete final Physics entry.</p>
           </div>
         </section>
 
@@ -99,18 +100,6 @@ export default function RuhsClass12PcbSyllabusPage() {
                 );
               })}
             </div>
-
-            <aside className="ruhs-class12-source-notes" aria-labelledby="class12-source-notes-heading">
-              <h2 id="class12-source-notes-heading">Source wording notes</h2>
-              <p>The titles above are not silently corrected or completed. These entries may need source-owner review:</p>
-              <ul>
-                <li>Biology 1: “Flouring” appears to be a spelling issue; it is retained as printed.</li>
-                <li>Biology 3 and 4 are retained as “Reproduction Health” and “Principal of Inheritance and Variation.”</li>
-                <li>Biology 9 retains “PRINCIPLE” exactly as printed; the source owner should confirm the wording.</li>
-                <li>Biology 7 contains “HUMAM” and “AMD” as printed; both are flagged for review.</li>
-                <li>Physics 14 ends at “Simple” in the supplied PDF. No missing wording has been added.</li>
-              </ul>
-            </aside>
 
             <p className="ruhs-class12-return"><a href="/ruhs-bsc-nursing-entrance#syllabus">Back to RUHS syllabus references</a></p>
           </div>

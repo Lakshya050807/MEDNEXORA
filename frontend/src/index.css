@@ -276,7 +276,7 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
 .story-placeholder .eyebrow { margin-bottom: 7px; }
 .story-placeholder h2 { font-size: clamp(21px, 2.7vw, 29px); }
 .story-placeholder > div > p:last-child { max-width: 540px; margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.7; }
-.story-note { padding: 10px 12px; border: 1px solid #dce9e8; border-radius: 8px; color: var(--teal-dark); font-size: 7px; font-weight: 800; letter-spacing: .8px; line-height: 1.6; text-align: center; }
+.story-contact-link { justify-self: end; white-space: nowrap; }
 
 /* Footer */
 .site-footer { padding-top: 39px; background: #142a47; color: #d4deea; }
@@ -377,7 +377,7 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
   .benefit-grid { gap: 11px; }
   .benefit-card { min-height: 180px; padding: 17px; }
   .story-placeholder { grid-template-columns: auto 1fr; gap: 15px; padding: 21px; }
-  .story-note { grid-column: 2; justify-self: start; }
+  .story-contact-link { grid-column: 2; justify-self: start; }
   .footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 29px 24px; }
   .footer-brand-block { grid-column: 1 / -1; }
 }
@@ -454,7 +454,7 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
   .benefit-icon { margin-bottom: 12px; }
   .story-placeholder { grid-template-columns: 1fr; gap: 12px; }
   .story-placeholder h2 { font-size: 24px; }
-  .story-note { grid-column: 1; }
+  .story-contact-link { grid-column: 1; }
   .footer-main { grid-template-columns: 1fr 1fr; gap: 25px 18px; }
   .footer-contact { grid-column: 1 / -1; }
   .footer-bottom { flex-wrap: wrap; justify-content: flex-start; padding-top: 12px; padding-bottom: 12px; font-size: 7px; }
@@ -1423,6 +1423,8 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
 .product-card-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
 .product-add-button { min-height: 32px; padding: 0 9px; border: 1px solid #cfe1e2; border-radius: 7px; background: #f7fbfb; color: var(--teal-dark); font-size: 8px; font-weight: 750; cursor: pointer; }
 .product-add-button:hover { border-color: #8cc4c2; background: #edf7f6; }
+.product-add-button:disabled { color: #687887; background: #f2f4f5; border-color: #e0e5e8; cursor: not-allowed; }
+.product-purchase-unavailable { margin: 8px 0 0; color: #657587; font-size: 9px; line-height: 1.5; }
 .commerce-page { min-height: calc(100vh - 160px); padding: 22px 0 72px; background: #f7f9fa; }
 .commerce-heading { display: flex; align-items: end; justify-content: space-between; gap: 22px; margin: 25px 0 26px; }
 .commerce-heading .eyebrow { margin-bottom: 9px; }
@@ -1711,6 +1713,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .story-placeholder { background: var(--white); }
 .story-placeholder .eyebrow { color: var(--teal-dark); }
 .story-icon { color: var(--deep-emerald); background: #E8E9D8; }
+.story-contact-link { text-decoration: none; }
 
 .site-footer { background: linear-gradient(110deg, var(--deep-emerald), var(--dark-forest)); }
 .footer-brand-block .brand-name { color: var(--text-on-dark); }

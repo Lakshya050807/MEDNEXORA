@@ -82,7 +82,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
             <div className="hero-copy">
               <p className="eyebrow"><span className="eyebrow-dot" /> B.SC. NURSING · SEMESTER {semesterNumber}</p>
               <h1 id="nursing-semester-title">B.Sc. Nursing, <span>{ordinal} Semester.</span></h1>
-              <p className="hero-description">Explore the Semester {semesterNumber} academic catalogue. Subjects and learning materials appear as the MEDNEXORA team publishes them, with content verification status shown clearly.</p>
+              <p className="hero-description">Browse the Semester {semesterNumber} academic catalogue. Published subjects and learning resources show their content-review status.</p>
               <a className="hero-text-link" href="#semester-subjects">Explore published subjects <Icon name="arrow" size={17} /></a>
             </div>
             <div className="hero-visual" aria-label="Semester catalogue overview">
@@ -106,7 +106,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
                 <a className="planner-link" href="#semester-subjects">View configured subjects <Icon name="arrow" size={16} /></a>
               </div>
               <div className="floating-note note-top"><Icon name="spark" size={17} /><span>Content status stays visible</span></div>
-              <div className="floating-note note-bottom"><span className="note-check">✓</span><span>No invented syllabus</span></div>
+              <div className="floating-note note-bottom"><span className="note-check">✓</span><span>Published catalogue items</span></div>
               <span className="visual-orbit visual-orbit-one" />
               <span className="visual-orbit visual-orbit-two" />
             </div>
@@ -118,7 +118,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
           {state !== 'ready' && <SemesterState state={state} error={error} onRetry={() => setRetry((value) => value + 1)} />}
 
           {state === 'preparing' && <section className="nursing-semester-section" role="status" aria-labelledby="semester-preparing-title">
-            <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h2 id="semester-preparing-title">Semester catalogue is being prepared</h2><p>The published academic catalogue is not available in this deployment yet. Approved subjects and learning resources will appear here when the catalogue is available. No subject, lesson or question details are shown as placeholders.</p></div>
+            <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h2 id="semester-preparing-title">Semester catalogue is being prepared</h2><p>The Semester 1 catalogue is not available right now. Published subjects and learning resources will appear here when available.</p></div>
           </section>}
 
           {state === 'ready' && <>
@@ -128,7 +128,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
                 <article className="nursing-subject-card" key={subject.id}>
                   <span className="nursing-subject-index">{String(subject.sortOrder + 1).padStart(2, '0')}</span>
                   <h3>{subject.name}</h3>
-                  <p>{subject.description || 'Subject information will be added by MEDNEXORA.'}</p>
+                  {subject.description && <p>{subject.description}</p>}
                   <div className="nursing-subject-course-links">
                     <h4>Published courses</h4>
                     {coursesForSubject(catalogue.courses, subject.id).length ? (
@@ -151,8 +151,8 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
             </section>
 
             <section className="nursing-semester-section nursing-courses-section" aria-labelledby="semester-courses-title">
-              <div className="nursing-section-heading"><div><p className="eyebrow">COURSES &amp; ACCESS</p><h2 id="semester-courses-title">Published <span>courses.</span></h2></div><p>Pricing and enrollment options come from each course's existing catalogue product.</p></div>
-              {catalogue.courses.length ? <div className="nursing-course-grid">{catalogue.courses.map((course) => <CourseCard key={course.id} course={course} />)}</div> : <div className="nursing-semester-empty nursing-course-empty"><h3>No published courses yet</h3><p>Video lectures and course access options will appear here after courses are configured and published.</p><a href="/study-material">Browse currently published study materials <Icon name="arrowUpRight" size={15} /></a></div>}
+              <div className="nursing-section-heading"><div><p className="eyebrow">COURSES &amp; ACCESS</p><h2 id="semester-courses-title">Published <span>courses.</span></h2></div><p>Check each course page for its listed access details.</p></div>
+              {catalogue.courses.length ? <div className="nursing-course-grid">{catalogue.courses.map((course) => <CourseCard key={course.id} course={course} />)}</div> : <div className="nursing-semester-empty nursing-course-empty"><h3>No published courses yet</h3><p>Courses for this semester will appear here after publication.</p><a href="/study-material">Browse published study materials <Icon name="arrowUpRight" size={15} /></a></div>}
             </section>
           </>}
           <p className="nursing-catalogue-note"><Icon name="shield" size={16} /> Published material may be unverified and will be labeled clearly. MEDNEXORA does not claim the semester catalogue is complete. Paid purchases and checkout are currently unavailable.</p>

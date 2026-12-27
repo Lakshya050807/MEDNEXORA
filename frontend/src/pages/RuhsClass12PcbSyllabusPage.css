@@ -9,16 +9,10 @@
 .ruhs-class12-chapter-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; margin: 0; padding: 0; list-style: none; counter-reset: class12-chapter; }
 .ruhs-class12-chapter-list li { display: flex; align-items: baseline; gap: 12px; min-width: 0; padding: 13px 15px; border: 1px solid var(--gold-border); border-radius: 10px; background: #fffdf8; color: var(--navy); font-size: 14px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; counter-increment: class12-chapter; }
 .ruhs-class12-chapter-list li::before { content: counter(class12-chapter, decimal-leading-zero); flex: 0 0 25px; color: var(--teal-dark); font-size: 11px; font-weight: 800; letter-spacing: .04em; }
-.ruhs-class12-source-notes { margin-top: 25px; padding: 20px 22px; border: 1px solid #dfe7e3; border-radius: 12px; background: rgba(255, 255, 255, .78); }
-.ruhs-class12-source-notes h2 { margin: 0 0 9px; color: var(--deep-emerald); font-size: 17px; }
-.ruhs-class12-source-notes p, .ruhs-class12-source-notes li { color: var(--sage-green); font-size: 12px; line-height: 1.7; }
-.ruhs-class12-source-notes p { margin: 0 0 8px; }
-.ruhs-class12-source-notes ul { margin: 0; padding-left: 20px; }
 .ruhs-class12-return { margin: 23px 0 0; font-size: 13px; }
 .ruhs-class12-return a { color: var(--teal-dark); font-weight: 700; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 @media (max-width: 680px) {
   .ruhs-class12-pcb-content { padding-top: 32px; padding-bottom: 50px; }
   .ruhs-class12-chapter-list { grid-template-columns: 1fr; gap: 8px; }
   .ruhs-class12-chapter-list li { padding: 12px 13px; }
-  .ruhs-class12-source-notes { padding: 17px; }
 }

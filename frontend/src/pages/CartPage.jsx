@@ -226,7 +226,7 @@ export default function CartPage() {
               <div className="cart-summary-row"><span>Items</span><strong>{lines.length}</strong></div>
               {discount > 0 && <div className="cart-summary-row cart-saving-row"><span>Discounts</span><strong>−{formatPricePaise(discount)}</strong></div>}
               <div className="cart-summary-total"><span>Total</span><strong>{formatPricePaise(subtotal) ?? '—'}</strong></div>
-              {paidPurchasesAvailability === 'closed' && <p className="launch-gate-message" role="status">Paid purchases are not open yet while the required public policies are being finalized.</p>}
+              {paidPurchasesAvailability === 'closed' && <p className="launch-gate-message" role="status">Paid purchases are currently unavailable.</p>}
               {paidPurchasesAvailability === 'unavailable' && <p className="launch-gate-message" role="alert">Paid purchase availability could not be checked. Checkout is disabled for now.</p>}
               {paidPurchasesAvailability === 'checking' && <p className="launch-gate-message" role="status">Checking paid purchase availability…</p>}
               <button className="commerce-primary-button" type="button" disabled={paidPurchasesAvailability !== 'open' || checkoutBusy || loadState !== 'ready' || hasUnavailableProducts || authStatus === 'loading'} onClick={startCheckout}>{checkoutBusy ? 'Preparing secure checkout…' : paidPurchasesAvailability !== 'open' ? 'Purchases unavailable' : user ? 'Continue to Razorpay' : 'Sign in to checkout'} <Icon name="arrow" size={16} /></button>

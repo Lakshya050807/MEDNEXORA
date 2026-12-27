@@ -3,6 +3,7 @@ import Icon from '../components/Icon.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePaidPurchasesAvailability } from '../context/LaunchStatusContext.jsx';
 import { formatPricePaise } from '../data/catalog.js';
 import { courseApi } from '../services/courseApi.js';
 
@@ -12,6 +13,7 @@ function orderedLessons(course) {
 
 export default function CourseDetailPage({ courseId }) {
   const { user } = useAuth();
+  const purchaseAvailability = usePaidPurchasesAvailability();
   const [course, setCourse] = useState(null);
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
@@ -87,11 +89,15 @@ export default function CourseDetailPage({ courseId }) {
   };
 
   if (state !== 'ready' || !course) {
-    return <div className="site-shell"><SiteHeader activePage="courses" /><main className="missing-product-page"><div className="missing-product-card">{state === 'loading' ? <><span className="loading-mark" /><p className="eyebrow">COURSE CATALOGUE</p><h1>Loading course</h1><p>Checking published modules and lesson details.</p></> : <><span className="empty-icon"><Icon name="play" size={25} /></span><p className="eyebrow">GOVERNMENT COMPETITIVE EXAM PREPARATION</p><h1>{state === 'missing' ? 'Course not found.' : 'Course unavailable.'}</h1><p>{error}</p>{state === 'error' && <button className="secondary-button" type="button" onClick={() => setRetry((value) => value + 1)}>Try again <Icon name="arrow" size={15} /></button>}<a className="secondary-button" href="/courses">Browse courses <Icon name="arrow" size={15} /></a></>}</div></main></div>;
+    return <div className="site-shell"><SiteHeader activePage="courses" /><main className="missing-product-page"><div className="missing-product-card">{state === 'loading' ? <><span className="loading-mark" /><p className="eyebrow">COURSE CATALOGUE</p><h1>Loading course</h1><p>Checking published modules and lesson details.</p></> : <><span className="empty-icon"><Icon name="play" size={25} /></span><p className="eyebrow">COURSE CATALOGUE</p><h1>{state === 'missing' ? 'Course not found.' : 'Course unavailable.'}</h1><p>{error}</p>{state === 'error' && <button className="secondary-button" type="button" onClick={() => setRetry((value) => value + 1)}>Try again <Icon name="arrow" size={15} /></button>}<a className="secondary-button" href="/courses">Browse courses <Icon name="arrow" size={15} /></a></>}</div></main></div>;
   }
 
   const product = course.product ?? {};
   const lessons = orderedLessons(course);
+  const courseContext = [
+    course.category && course.category !== 'Government Competitive Exam Preparation' ? course.category : '',
+    course.exam?.name,
+  ].filter(Boolean).join(' · ') || 'Course details';
   const previews = lessons.filter((lesson) => lesson.isPreview);
   const continueUrl = `/courses/${encodeURIComponent(course.id)}/learn`;
   const loginNext = encodeURIComponent(`/courses/${course.id}`);
@@ -106,7 +112,7 @@ export default function CourseDetailPage({ courseId }) {
           <section className="course-detail-hero">
             <div className="course-detail-art">{product.thumbnailUrl ? <img src={product.thumbnailUrl} alt="" /> : <span><Icon name="play" size={35} /></span>}</div>
             <div className="course-detail-copy">
-              <p className="eyebrow"><span className="eyebrow-dot" /> {course.category || 'GOVERNMENT COMPETITIVE EXAM PREPARATION'} · {course.exam?.name || 'Government Competitive Examination'}</p>
+              <p className="eyebrow"><span className="eyebrow-dot" /> {courseContext}</p>
               <h1>{product.title}</h1>
               <p>{product.description}</p>
               <div className="course-detail-meta">{course.lessonCount > 0 ? <span><Icon name="play" size={16} /> {course.lessonCount} lessons</span> : <span>Course outline in progress</span>}{course.durationMinutes && <span>{course.durationMinutes} minutes</span>}<span>{course.subjects?.length || 0} subjects</span></div>
@@ -120,10 +126,12 @@ export default function CourseDetailPage({ courseId }) {
                       : <a className="course-primary-link" href={`/login?next=${loginNext}`}>Log in to enroll <Icon name="arrow" size={16} /></a>
                     : enrollmentState === 'checking'
                       ? <button className="course-primary-link" type="button" disabled>Checking access…</button>
-                      : <a className="course-primary-link" href={`/products/${encodeURIComponent(product.slug || product.id)}`}>Purchase course <Icon name="arrow" size={16} /></a>}
+                      : purchaseAvailability === 'open'
+                        ? <a className="course-primary-link" href={`/products/${encodeURIComponent(product.slug || product.id)}`}>View purchase details <Icon name="arrow" size={16} /></a>
+                        : <span className="course-primary-link" aria-disabled="true">Purchases unavailable</span>}
               </div>
               {enrollmentError && <p className="course-access-note course-access-inline" role="alert">{enrollmentError}</p>}
-              {!product.isFree && <p className="course-access-note course-access-inline"><Icon name="shield" size={15} /> Paid access is granted only after purchase verification and server-side entitlement confirmation.</p>}
+              {!product.isFree && <p className="course-access-note course-access-inline"><Icon name="shield" size={15} /> {purchaseAvailability === 'open' ? 'Paid access is granted only after purchase verification and server-side entitlement confirmation.' : purchaseAvailability === 'closed' ? 'New paid purchases are currently unavailable. Existing access is checked separately.' : purchaseAvailability === 'checking' ? 'Checking whether new paid purchases are available…' : 'Purchase availability could not be checked. New paid actions are disabled.'}</p>}
             </div>
           </section>
 

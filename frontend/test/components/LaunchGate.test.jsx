@@ -73,7 +73,7 @@ describe('public launch controls', () => {
     });
     render(<CartPage />);
     await waitFor(() => expect(screen.getByText('Configured paid notes')).toBeTruthy());
-    expect(await screen.findByText(/paid purchases are not open yet/i)).toBeTruthy();
+    expect(await screen.findByText(/paid purchases are currently unavailable/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Purchases unavailable/i }).disabled).toBe(true);
   });
 });

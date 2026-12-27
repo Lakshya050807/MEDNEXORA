@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import PracticePage from '../../src/pages/PracticePage.jsx';
 import { practiceApi } from '../../src/services/practiceApi.js';
 import { catalogApi } from '../../src/services/catalogApi.js';
@@ -35,5 +35,7 @@ describe('practice deep links from a course lesson', () => {
 
     render(<PracticePage />);
     await waitFor(() => expect(practiceApi.listQuestionBanks).toHaveBeenCalledWith({ examId, subjectId, topicId, limit: 50 }, expect.any(Object)));
+    expect(screen.getByText(/Any item labelled as a previous-year paper is identified separately/u)).toBeTruthy();
+    expect(screen.queryByText(/Demonstration questions should be original examples/u)).toBeNull();
   });
 });

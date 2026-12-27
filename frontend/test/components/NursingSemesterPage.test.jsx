@@ -52,15 +52,17 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('keeps the approved homepage hero and Exam catalogue while foregrounding Semester 1', async () => {
+  it('foregrounds RUHS entrance resources while retaining the Semester 1 catalogue as a secondary route', async () => {
     catalogApi.getSemesterCatalog.mockResolvedValueOnce({ subjects: [], courses: [] });
     render(<HomePage />);
-    expect(screen.getByRole('heading', { name: 'Learn with focus for B.Sc. Nursing.' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Prepare for the RUHS B.Sc. Nursing entrance.' })).toBeTruthy();
     expect(document.querySelector('.hero-section .hero-visual')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Explore syllabus references/u }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
+    expect(screen.getByRole('link', { name: /Contact support/u }).getAttribute('href')).toBe('/contact');
+    expect(screen.queryByText(/No testimonials are invented|Feedback.*pending/i)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Other academic programmes.' })).toBeTruthy();
     expect((await screen.findByRole('heading', { name: /Browse configured target examinations/u })).textContent).toContain('Browse configured');
-    const semesterLinks = screen.getAllByRole('link', { name: /Explore Semester 1/u });
-    expect(semesterLinks).toHaveLength(2);
-    expect(semesterLinks.every((link) => link.getAttribute('href') === '/bsc-nursing/semester-1')).toBe(true);
+    expect(screen.getByRole('link', { name: /View Semester 1 catalogue/u }).getAttribute('href')).toBe('/bsc-nursing/semester-1');
     expect(await screen.findByRole('heading', { name: 'Semester 1 content is being prepared' })).toBeTruthy();
   });
 
@@ -73,7 +75,7 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     render(<HomePage />);
 
     expect(await screen.findByRole('heading', { name: 'Semester 1 content is being prepared' })).toBeTruthy();
-    expect(screen.getByText(/academic catalogue is not available in this deployment yet/u)).toBeTruthy();
+    expect(screen.getByText(/The Semester 1 catalogue is not available right now/u)).toBeTruthy();
     expect(screen.queryByText('0 published subjects')).toBeNull();
     expect(screen.queryByText(/0 published courses/u)).toBeNull();
     expect(screen.getByText(/Student registration and paid purchases remain unavailable/u)).toBeTruthy();
@@ -90,7 +92,7 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     render(<AppRoutes />);
 
     expect(await screen.findByRole('heading', { name: 'Semester catalogue is being prepared' })).toBeTruthy();
-    expect(screen.getByText(/published academic catalogue is not available in this deployment yet/u)).toBeTruthy();
+    expect(screen.getByText(/The Semester 1 catalogue is not available right now/u)).toBeTruthy();
     expect(screen.queryByText(/No published courses yet/u)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/Anatomy|Physiology|Microbiology/u)).toBeNull();

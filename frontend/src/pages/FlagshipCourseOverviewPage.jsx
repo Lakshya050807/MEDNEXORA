@@ -38,19 +38,19 @@ export default function FlagshipCourseOverviewPage() {
             <a className="flagship-back-link" href="/courses"><Icon name="arrow" size={16} /> Back to Courses</a>
             <article className="flagship-overview-card">
               <div className="flagship-overview-art" aria-hidden="true">
-                <span className="flagship-overview-status">Coming soon · Draft</span>
+                <span className="flagship-overview-status">In preparation</span>
                 <span className="flagship-overview-icon"><Icon name="book" size={40} /></span>
                 <span className="flagship-overview-caption">MEDNEXORA · COURSE OVERVIEW</span>
               </div>
               <div className="flagship-overview-copy">
-                <p className="eyebrow"><span className="eyebrow-dot" /> {preview.category}</p>
+                <p className="eyebrow"><span className="eyebrow-dot" /> RUHS B.Sc. Nursing Entrance</p>
                 <h1>{preview.title}</h1>
-                <p className="flagship-overview-description">{preview.description}</p>
+                <p className="flagship-overview-description">Course details and availability are not final.</p>
                 <section className="flagship-overview-subjects" aria-labelledby="flagship-subjects-title">
-                  <p className="eyebrow" id="flagship-subjects-title">COURSE SUBJECTS</p>
+                  <p className="eyebrow" id="flagship-subjects-title">PLANNED SUBJECT AREAS</p>
                   <ul>{preview.subjects.map((subject) => <li key={subject}><Icon name="checklist" size={16} />{subject}</li>)}</ul>
                 </section>
-                <p className="flagship-overview-message">This course is currently being prepared. Enrollment will open soon.</p>
+                <p className="flagship-overview-message">Enrollment is not available for this course overview.</p>
               </div>
             </article>
           </>}
