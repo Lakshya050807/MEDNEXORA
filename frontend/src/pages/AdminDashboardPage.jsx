@@ -173,6 +173,7 @@ export const productFields = [
   { name: 'title', label: 'Resource title', type: 'text', required: true },
   { name: 'slug', label: 'URL slug', type: 'text', required: true },
   { name: 'resourceType', label: 'Resource type', type: 'select', required: true, defaultValue: 'notes', options: resourceTypeOptions },
+  { name: 'bundleKind', label: 'Bundle role', type: 'select', defaultValue: 'standard', options: [{ value: 'standard', label: 'Standard preparation bundle' }, { value: 'complete-combo', label: 'Complete Combo (includes mock tests)' }], visibleWhen: (values) => values.resourceType === 'bundle', help: 'Only the explicitly designated Complete Combo can include mock tests in paid access. The backend enforces this designation during checkout.' },
   { name: 'description', label: 'Description', type: 'textarea', required: true, wide: true },
   { name: 'detailedDescription', label: 'Detailed description', type: 'textarea', wide: true, rows: 5 },
   { name: 'category', label: 'Material category', type: 'select', options: materialCategoryOptions },

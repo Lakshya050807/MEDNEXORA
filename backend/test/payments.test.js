@@ -17,17 +17,46 @@ const studentTwoId = '507f1f77bcf86cd799439202';
 const productId = '507f1f77bcf86cd799439211';
 const bundledProductId = '507f1f77bcf86cd799439212';
 const overlappingBundleId = '507f1f77bcf86cd799439213';
+const mockTestProductId = '507f1f77bcf86cd799439214';
+const completeComboProductId = '507f1f77bcf86cd799439215';
+const standardMockBundleId = '507f1f77bcf86cd799439216';
+const nestedComboBundleId = '507f1f77bcf86cd799439217';
+const chemistryProductId = '507f1f77bcf86cd799439218';
+const biologyProductId = '507f1f77bcf86cd799439219';
 const examId = '507f1f77bcf86cd799439221';
 const subjectId = '507f1f77bcf86cd799439222';
+const chemistryId = '507f1f77bcf86cd799439223';
+const biologyId = '507f1f77bcf86cd799439224';
 const keySecret = 'razorpay-test-secret-used-only-by-this-test';
 const webhookSecret = 'razorpay-test-webhook-secret';
 const publishedExam = { _id: examId, name: 'Test Examination', publicationStatus: 'published' };
-const publishedSubject = { _id: subjectId, name: 'Test Subject', publicationStatus: 'published' };
+const publishedSubject = { _id: subjectId, name: 'Physics', slug: 'physics', exam: examId, publicationStatus: 'published' };
+const chemistry = { _id: chemistryId, slug: 'chemistry', exam: examId, publicationStatus: 'published' };
+const biology = { _id: biologyId, slug: 'biology', exam: examId, publicationStatus: 'published' };
 const products = [
   { _id: productId, title: 'Original entrance practice notes', resourceType: 'notes', publicationStatus: 'published', pricePaise: 29900, discountPaise: 9000, currentPricePaise: 20900, bundleItems: [], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
   { _id: bundledProductId, title: 'Configured preparation bundle', resourceType: 'bundle', publicationStatus: 'published', pricePaise: 50000, discountPaise: 0, currentPricePaise: 50000, bundleItems: [productId], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
   { _id: overlappingBundleId, title: 'Another configured preparation bundle', resourceType: 'bundle', publicationStatus: 'published', pricePaise: 60000, discountPaise: 0, currentPricePaise: 60000, bundleItems: [productId], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
+  { _id: mockTestProductId, title: 'Configured entrance mock test', resourceType: 'mock-test', publicationStatus: 'published', pricePaise: 12000, discountPaise: 0, currentPricePaise: 12000, bundleItems: [], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
+  { _id: completeComboProductId, title: 'Complete Combo', resourceType: 'bundle', bundleKind: 'complete-combo', publicationStatus: 'published', pricePaise: 50000, discountPaise: 0, currentPricePaise: 50000, bundleItems: [productId, chemistryProductId, biologyProductId, mockTestProductId], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
+  { _id: standardMockBundleId, title: 'Standard bundle with mock test', resourceType: 'bundle', bundleKind: 'standard', publicationStatus: 'published', pricePaise: 30000, discountPaise: 0, currentPricePaise: 30000, bundleItems: [mockTestProductId], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
+  { _id: nestedComboBundleId, title: 'Standard bundle wrapping the combo', resourceType: 'bundle', bundleKind: 'standard', publicationStatus: 'published', pricePaise: 60000, discountPaise: 0, currentPricePaise: 60000, bundleItems: [completeComboProductId], exam: publishedExam, subject: publishedSubject, chapter: null, topic: null, topics: [] },
+  { _id: chemistryProductId, title: 'Chemistry resource', resourceType: 'practice-paper', publicationStatus: 'published', pricePaise: 100, discountPaise: 0, bundleItems: [], exam: publishedExam, subject: chemistry },
+  { _id: biologyProductId, title: 'Biology resource', resourceType: 'practice-paper', publicationStatus: 'published', pricePaise: 100, discountPaise: 0, bundleItems: [], exam: publishedExam, subject: biology },
 ];
+const refId = (value) => String(value?._id ?? value);
+const testQuestions = [{ prompt: 'Synthetic test prompt', options: ['A', 'B', 'C', 'D'], correctAnswerIndex: 0 }];
+const banks = [
+  { _id: 'bank-physics', product: productId, subject: subjectId, exam: examId, publicationStatus: 'published', questions: testQuestions },
+  { _id: 'bank-chemistry', product: chemistryProductId, subject: chemistryId, exam: examId, publicationStatus: 'published', questions: testQuestions },
+  { _id: 'bank-biology', product: biologyProductId, subject: biologyId, exam: examId, publicationStatus: 'published', questions: testQuestions },
+];
+class FakeSubjectModel {
+  static find(filter) { return new FakeQuery([publishedSubject, chemistry, biology].filter((item) => filter._id.$in.map(String).includes(item._id) && refId(item.exam) === refId(filter.exam))); }
+}
+class FakeQuestionBankModel {
+  static find(filter) { return new FakeQuery(banks.filter((item) => filter.product.$in.map(String).includes(item.product) && item.exam === refId(filter.exam))); }
+}
 
 class FakeQuery {
   constructor(value) { this.value = value; this.offset = 0; this.max = Infinity; }
@@ -70,7 +99,8 @@ class FakeProductModel {
   static find(filter = {}) {
     const ids = filter._id?.$in?.map(String);
     return new FakeQuery(products.filter((product) => product.publicationStatus === filter.publicationStatus
-      && (!ids || ids.includes(String(product._id)))));
+      && (!ids || ids.includes(String(product._id))) && (!filter.exam || refId(product.exam) === refId(filter.exam))
+      && (!filter.resourceType || product.resourceType === filter.resourceType) && (!filter.bundleKind || product.bundleKind === filter.bundleKind)));
   }
   static findOne(filter = {}) {
     const product = products.find((item) => String(item._id) === String(filter._id)
@@ -271,6 +301,8 @@ function createPaymentTestApp(launchConfig = { registrationEnabled: true, paidPu
     sessionStore: new session.MemoryStore(),
     UserModel: FakeUserModel,
     ProductModel: FakeProductModel,
+    SubjectModel: FakeSubjectModel,
+    QuestionBankModel: FakeQuestionBankModel,
     OrderModel: FakeOrderModel,
     PurchasedAccessModel: FakePurchasedAccessModel,
     WebhookEventModel: FakeWebhookEventModel,
@@ -416,6 +448,8 @@ test('checkout recalculates current database prices and payment verification gra
   assert.equal(created.body.order.amountPaise, 20900, 'the server uses the database list and discount prices, not the client total');
   assert.equal(created.body.order.items[0].unitPricePaise, 20900);
   assert.equal(created.body.checkout.amount, 20900);
+  assert.equal(created.body.checkout.description, 'Independent learning resources for RUHS B.Sc. Nursing entrance exam preparation');
+  assert.doesNotMatch(created.body.checkout.description, /official|affiliated|endorsed/iu);
   assert.equal(gatewayCreateCount, 1);
 
   const retried = await checkout(cookie);
@@ -610,18 +644,130 @@ test('orders and purchase verification are isolated to the authenticated student
   assert.equal(accesses.length, 0);
 });
 
-test('bundle purchase snapshots include its published resources', async () => {
+test('Complete Combo checkout includes its mock test and grants access to the bundle resources', async () => {
   const cookie = await registerAndLogin();
-  const created = await checkout(cookie, bundledProductId, 'bundle_checkout_request');
+  const created = await checkout(cookie, completeComboProductId, 'complete_combo_checkout_request');
   assert.equal(created.response.status, 201);
-  const paymentId = 'pay_test_bundle_1';
+  assert.ok(orders.get(created.body.order.id).entitledProductIds.map(String).includes(mockTestProductId));
+  const paymentId = 'pay_test_combo_1';
   payments.set(paymentId, { id: paymentId, order_id: created.body.checkout.providerOrderId, amount: 50000, currency: 'INR', status: 'captured', captured: true });
   const verified = await request(`/api/payments/orders/${created.body.order.id}/verify`, {
     method: 'POST', cookie,
     body: { razorpay_order_id: created.body.checkout.providerOrderId, razorpay_payment_id: paymentId, razorpay_signature: checkoutSignature(created.body.checkout.providerOrderId, paymentId) },
   });
   assert.equal(verified.body.order.status, 'paid');
-  assert.deepEqual(new Set(accesses.map((item) => item.product)), new Set([bundledProductId, productId]));
+  assert.equal(orders.get(created.body.order.id).purchasePolicy.version, 1);
+  assert.match(created.body.checkout.description, /Independent learning resources for RUHS B\.Sc\. Nursing entrance exam preparation/u);
+  assert.deepEqual(new Set(accesses.map((item) => item.product)), new Set([completeComboProductId, productId, chemistryProductId, biologyProductId, mockTestProductId]));
+});
+
+test('legacy combo capture, webhook and reconciliation withhold mock access until an authorized review', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie, completeComboProductId, 'legacy_combo_checkout');
+  const order = orders.get(created.body.order.id);
+  delete order.purchasePolicy; // Simulate an order created before policy snapshots existed.
+  const { paymentId } = await captureOrder(cookie, created, 'pay_test_legacy_combo');
+  assert.equal(order.purchasePolicyReviewRequired, true);
+  assert.equal(order.accessGrantedAt, null);
+  assert.equal(accesses.some((entry) => entry.product === mockTestProductId), false);
+  assert.equal(accesses.some((entry) => entry.product === productId), true);
+  const rawBody = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: payments.get(paymentId) } } });
+  const headers = { 'X-Razorpay-Signature': webhookSignature(rawBody), 'X-Razorpay-Event-Id': 'evt_legacy_combo' };
+  for (let i = 0; i < 2; i += 1) {
+    assert.equal((await request('/api/payments/webhook', { method: 'POST', rawBody, headers })).response.status, 200);
+    assert.equal((await request(`/api/payments/orders/${order._id}/reconcile`, { method: 'POST', cookie, body: {} })).response.status, 200);
+  }
+  assert.equal(accesses.some((entry) => entry.product === mockTestProductId), false);
+  assert.equal(accesses.length, 4);
+  const reviewPath = `/api/admin/orders/${order._id}/approve-combo-review`;
+  const reviewBody = { confirmHistoricalComposition: true, reason: 'Reviewed original order and historical catalogue evidence.', evidenceReference: 'internal-review-record-001' };
+  assert.equal((await request(reviewPath, { method: 'POST', cookie, body: reviewBody })).response.status, 401);
+  const adminId = '507f1f77bcf86cd799439299';
+  const admin = { _id: adminId, role: 'admin', email: 'admin@example.com', passwordHash: await bcrypt.hash('admin-test-password-123', 4) };
+  usersByEmail.set(admin.email, admin);
+  usersById.set(adminId, admin);
+  const login = await request('/api/admin/login', { method: 'POST', body: { username: admin.email, password: 'admin-test-password-123' } });
+  assert.equal(login.response.status, 200);
+  assert.equal((await request(reviewPath, { method: 'POST', cookie: login.cookie, body: { ...reviewBody, confirmHistoricalComposition: false } })).response.status, 400);
+  assert.equal((await request(reviewPath, { method: 'POST', cookie: login.cookie, body: { ...reviewBody, evidenceReference: '' } })).response.status, 400);
+  assert.equal((await request(reviewPath, { method: 'POST', cookie: login.cookie, body: reviewBody })).response.status, 200);
+  assert.equal(order.legacyPurchaseReview.reviewer, adminId);
+  assert.equal(order.legacyPurchaseReview.decision, 'approved');
+  assert.equal(order.legacyPurchaseReview.evidenceReference, reviewBody.evidenceReference);
+  assert.equal(accesses.filter((entry) => entry.product === mockTestProductId).length, 1);
+  const repeated = await request(reviewPath, { method: 'POST', cookie: login.cookie, body: reviewBody });
+  assert.equal(repeated.response.status, 200);
+  assert.equal(repeated.body.alreadyReviewed, true);
+  assert.equal((await request(reviewPath, { method: 'POST', cookie: login.cookie, body: { ...reviewBody, evidenceReference: 'different-evidence-002' } })).response.status, 409);
+  assert.equal(accesses.filter((entry) => entry.product === mockTestProductId).length, 1);
+});
+
+test('legacy non-mock purchases still reconcile without a policy snapshot', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie);
+  delete orders.get(created.body.order.id).purchasePolicy;
+  await captureOrder(cookie, created, 'pay_test_legacy_notes');
+  assert.equal(accesses.length, 1);
+  assert.equal(accesses[0].product, productId);
+  assert.equal(accesses[0].status, 'active');
+  assert.ok(orders.get(created.body.order.id).accessGrantedAt);
+});
+
+test('a malformed recorded policy grants nothing on verification or reconciliation', async () => {
+  const cookie = await registerAndLogin();
+  const created = await checkout(cookie, completeComboProductId, 'invalid_policy_checkout');
+  const order = orders.get(created.body.order.id);
+  order.purchasePolicy.version = 99;
+  await captureOrder(cookie, created, 'pay_test_invalid_policy');
+  assert.equal(accesses.length, 0);
+  assert.equal(order.purchasePolicyReviewRequired, true);
+  assert.equal((await request(`/api/payments/orders/${order._id}/reconcile`, { method: 'POST', cookie, body: {} })).response.status, 200);
+  assert.equal(accesses.length, 0);
+});
+
+test('a valid combo purchase replaces an unusable free mock grant with verified purchase access', async () => {
+  const cookie = await registerAndLogin();
+  accesses.push({ student: studentOneId, product: mockTestProductId, source: 'free', status: 'active', order: null });
+  const created = await checkout(cookie, completeComboProductId, 'replace_free_mock_grant');
+  assert.equal(created.response.status, 201);
+  await captureOrder(cookie, created, 'pay_test_replace_free_mock');
+  const access = accesses.find((entry) => entry.product === mockTestProductId);
+  assert.equal(access.source, 'purchase');
+  assert.equal(access.order, created.body.order.id);
+});
+
+test('standalone mock-test checkout attempts are rejected before creating orders or provider orders', async () => {
+  const cookie = await registerAndLogin();
+  const rejected = await checkout(cookie, mockTestProductId, 'standalone_mock_checkout');
+  assert.equal(rejected.response.status, 409);
+  assert.match(rejected.body.message, /only through the designated Complete Combo/u);
+  assert.equal(orders.size, 0);
+  assert.equal(gatewayCreateCount, 0);
+});
+
+test('a standard bundle cannot be used to purchase a mock test', async () => {
+  const cookie = await registerAndLogin();
+  const rejected = await request('/api/payments/orders', { method: 'POST', cookie, body: {
+    idempotencyKey: 'standard_bundle_mock_checkout', bundleKind: 'complete-combo', purchasePolicy: { version: 1 },
+    items: [{ productId: standardMockBundleId, quantity: 1, bundleKind: 'complete-combo', bundleItems: [productId, chemistryProductId, biologyProductId] }],
+  } });
+  assert.equal(rejected.response.status, 409);
+  assert.match(rejected.body.message, /only through the designated Complete Combo/u);
+  assert.equal(orders.size, 0);
+  assert.equal(gatewayCreateCount, 0);
+});
+
+test('wrapping the Complete Combo or adding a standalone mock to its cart cannot bypass the restriction', async () => {
+  const cookie = await registerAndLogin();
+  const wrapped = await checkout(cookie, nestedComboBundleId, 'wrapped_combo_checkout');
+  assert.equal(wrapped.response.status, 409);
+  const mixed = await request('/api/payments/orders', {
+    method: 'POST', cookie,
+    body: { idempotencyKey: 'mixed_combo_checkout', items: [{ productId: completeComboProductId, quantity: 1 }, { productId: mockTestProductId, quantity: 1 }] },
+  });
+  assert.equal(mixed.response.status, 409);
+  assert.equal(orders.size, 0);
+  assert.equal(gatewayCreateCount, 0);
 });
 
 test('a verified full refund revokes the purchase entitlement and blocks PDF downloads', async () => {

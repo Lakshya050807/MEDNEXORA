@@ -119,7 +119,7 @@ export function createApp({
     passwordResetEmailEnabled,
     appOrigin: env.appOrigin,
   }));
-  const practiceModels = { UserModel, QuestionBankModel, MockTestModel, ProductModel, PurchasedAccessModel, TestAttemptModel, ExamModel, SubjectModel, TopicModel, ChapterModel };
+  const practiceModels = { UserModel, QuestionBankModel, MockTestModel, ProductModel, PurchasedAccessModel, OrderModel, TestAttemptModel, ExamModel, SubjectModel, TopicModel, ChapterModel };
   app.use('/api/student/practice', (_request, response, next) => {
     response.set('Cache-Control', 'no-store');
     next();
@@ -155,6 +155,8 @@ export function createApp({
     UserModel,
     OrderModel,
     ProductModel,
+    SubjectModel,
+    QuestionBankModel,
     PurchasedAccessModel,
     WebhookEventModel,
     RefundModel,

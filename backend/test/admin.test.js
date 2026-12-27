@@ -1041,6 +1041,12 @@ test('admin can delete unused subjects and topics while referenced records are p
 
 test('published bundles must group other published catalogue products', async () => {
   const cookie = await loginAdmin();
+  const invalidDesignation = await request('/api/admin/products', { method: 'POST', cookie, body: {
+    exam: examId, subject: subjectId, title: 'Invalid Complete Combo', slug: 'invalid-complete-combo', description: 'This non-bundle record cannot receive a combo designation.', resourceType: 'notes', pricePaise: 1000, bundleKind: 'complete-combo', publicationStatus: 'draft',
+  } });
+  assert.equal(invalidDesignation.response.status, 400);
+  assert.match(invalidDesignation.payload.message, /Only a preparation bundle can be designated/u);
+
   const item = await request('/api/admin/products', { method: 'POST', cookie, body: {
     exam: examId, subject: subjectId, title: 'Bundle included notes', slug: 'bundle-included-notes', description: 'Notes to include in a preparation bundle.', resourceType: 'notes', pricePaise: 1000, publicationStatus: 'draft',
   } });
@@ -1048,12 +1054,37 @@ test('published bundles must group other published catalogue products', async ()
   const itemPublished = await request(`/api/admin/products/${itemId}`, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } });
   assert.equal(itemPublished.response.status, 200);
   const bundle = await request('/api/admin/products', { method: 'POST', cookie, body: {
-    exam: examId, subject: subjectId, title: 'Entrance preparation bundle', slug: 'entrance-preparation-bundle', description: 'A group of published preparation resources.', resourceType: 'bundle', pricePaise: 5000, bundleItems: [itemId], publicationStatus: 'draft',
+    exam: examId, subject: subjectId, title: 'Entrance preparation bundle', slug: 'entrance-preparation-bundle', description: 'A group of published preparation resources.', resourceType: 'bundle', bundleKind: 'standard', pricePaise: 5000, bundleItems: [itemId], publicationStatus: 'draft',
   } });
   assert.equal(bundle.response.status, 201);
+  assert.equal(bundle.payload.product.bundleKind, 'standard');
   const publishedBundle = await request(`/api/admin/products/${bundle.payload.product.id}`, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } });
   assert.equal(publishedBundle.response.status, 200, JSON.stringify(publishedBundle.payload));
   assert.deepEqual(publishedBundle.payload.product.bundleItems.map((entry) => typeof entry === 'string' ? entry : entry.id), [itemId]);
+});
+
+test('only an administrator can designate a published combo, and publication requires its own three subject banks', async () => {
+  const student = await request('/api/auth/login', { method: 'POST', body: { email: 'student@example.com', password: 'student-secret-password-123' } });
+  assert.equal(student.response.status, 200);
+  assert.equal((await request('/api/admin/products', { method: 'POST', cookie: student.cookie, body: { bundleKind: 'complete-combo' } })).response.status, 401);
+  const cookie = await loginAdmin();
+  collections.Subject[0].slug = 'biology';
+  const subjects = [collections.Subject[0], ...['physics', 'chemistry'].map((slug) => new FakeRecord({ _id: nextId(), exam: examId, name: slug, slug, publicationStatus: 'published' }, 'Subject'))];
+  collections.Subject = subjects;
+  const resources = subjects.map((subject) => new FakeRecord({ _id: nextId(), exam: examId, subject: subject._id, resourceType: 'notes', publicationStatus: 'published', bundleItems: [] }, 'StudyMaterial'));
+  collections.StudyMaterial.push(...resources);
+  const draft = await request('/api/admin/products', { method: 'POST', cookie, body: {
+    exam: examId, subject: subjectId, title: 'Synthetic combo', slug: 'synthetic-combo', description: 'Synthetic test bundle.', resourceType: 'bundle', bundleKind: 'complete-combo', pricePaise: 5000, bundleItems: resources.map((item) => item._id), publicationStatus: 'draft',
+  } });
+  assert.equal(draft.response.status, 201);
+  const path = `/api/admin/products/${draft.payload.product.id}`;
+  assert.equal((await request(path, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } })).response.status, 409);
+  subjects.forEach((subject, index) => collections.QuestionBank.push(new FakeRecord({ _id: nextId(), exam: examId, subject: subject._id, product: resources[index]._id, publicationStatus: 'published', questions: [{ prompt: 'Synthetic prompt', options: ['A', 'B', 'C', 'D'], correctAnswerIndex: 0 }] }, 'QuestionBank')));
+  assert.equal((await request(path, { method: 'PATCH', cookie, body: { publicationStatus: 'published' } })).response.status, 200);
+  const duplicate = await request('/api/admin/products', { method: 'POST', cookie, body: {
+    exam: examId, subject: subjectId, title: 'Second synthetic combo', slug: 'second-synthetic-combo', description: 'Synthetic test bundle.', resourceType: 'bundle', bundleKind: 'complete-combo', pricePaise: 5000, bundleItems: resources.map((item) => item._id), publicationStatus: 'published',
+  } });
+  assert.equal(duplicate.response.status, 409);
 });
 
 test('question bank create and update persist answer explanations for admin review', async () => {

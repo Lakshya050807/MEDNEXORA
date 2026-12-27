@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { localPrivatePdfPath, maxPrivatePdfBytes } from '../services/privatePdfStorage.js';
 import { publishedExamFilter } from '../services/examPublication.js';
+import { createHistoricalAttemptAccessChecker, createMockAttemptAccessChecker, hasVerifiedMockAccess } from '../services/purchasePolicy.js';
 
 const courseTypes = new Set(['video-course', 'crash-course']);
 const freeMaterialTypes = new Set(['notes', 'practice-paper', 'previous-year-paper']);
@@ -216,7 +217,7 @@ export function createStudentController({
   async function loadDashboard(request) {
     const studentId = idOf(request.user);
     const completedAttemptFilter = { student: studentId, status: { $in: ['submitted', 'timed-out'] }, result: { $ne: null } };
-    const [accessRows, recentOrders, attempts, mockAttemptRows, completedAttemptCount, progressRows, freeProducts] = await Promise.all([
+    const [accessRows, recentOrders, rawAttempts, mockAttemptRows, rawCompletedCount, progressRows, freeProducts] = await Promise.all([
       queryRows(PurchasedAccessModel.find({ student: studentId, status: 'active' }), { select: 'product order source grantedAt' }),
       queryRows(OrderModel.find({ student: studentId }), { sort: { createdAt: -1, _id: -1 }, limit: 5 }),
       queryRows(TestAttemptModel.find(completedAttemptFilter), { select: '+answerKey', sort: { createdAt: -1, _id: -1 }, limit: 100 }),
@@ -228,6 +229,25 @@ export function createStudentController({
         populate: ['subject', 'chapter', topicPopulate, topicsPopulate, examPopulate],
       }),
     ]);
+
+    const canReadMock = createMockAttemptAccessChecker({ MockTestModel, ProductModel, PurchasedAccessModel, OrderModel }, studentId);
+    const visibleAttempt = createHistoricalAttemptAccessChecker({ MockTestModel, QuestionBankModel, ProductModel, PurchasedAccessModel, OrderModel }, studentId);
+    const attempts = (await Promise.all((rawAttempts ?? []).map(async (attempt) => await visibleAttempt(attempt) ? attempt : null))).filter(Boolean);
+    const visibleMockAttempts = (await Promise.all((mockAttemptRows ?? []).map(async (attempt) => await visibleAttempt(attempt) ? attempt : null))).filter(Boolean);
+    let completedAttemptCount = 0;
+    if (rawCompletedCount) {
+      const [mockIds, bankIds] = await Promise.all([
+        TestAttemptModel.distinct('mockTest', { ...completedAttemptFilter, mode: 'mock' }),
+        TestAttemptModel.distinct('questionBank', { ...completedAttemptFilter, mode: 'practice' }),
+      ]);
+      const visibleMockIds = (await Promise.all(mockIds.map(async (mockTest) => await canReadMock(mockTest) ? mockTest : null))).filter(Boolean);
+      const visibleBankIds = (await Promise.all(bankIds.map(async (questionBank) => await visibleAttempt({ mode: 'practice', questionBank }) ? questionBank : null))).filter(Boolean);
+      const counts = await Promise.all([
+        visibleMockIds.length ? TestAttemptModel.countDocuments({ ...completedAttemptFilter, mode: 'mock', mockTest: { $in: visibleMockIds } }) : 0,
+        visibleBankIds.length ? TestAttemptModel.countDocuments({ ...completedAttemptFilter, mode: 'practice', questionBank: { $in: visibleBankIds } }) : 0,
+      ]);
+      completedAttemptCount = counts[0] + counts[1];
+    }
 
     const referencedOrderIds = [...idSet(accessRows.map((access) => access.order))];
     const verifiedOrders = referencedOrderIds.length
@@ -267,7 +287,7 @@ export function createStudentController({
       || isPublishedConfiguredCourseProduct(product, configuredCourseByProductId.get(idOf(product))));
     const productById = new Map(purchasedProducts.map((product) => [idOf(product), product]));
     const accessByProduct = new Map([...paidAccessRows, ...freeAccessRows].map((access) => [idOf(access.product), access]));
-    const visibleFreeProducts = freeProducts.filter(isPublishedCatalogueProduct);
+    const visibleFreeProducts = freeProducts.filter((product) => product.resourceType !== 'mock-test' && isPublishedCatalogueProduct(product));
     const freeProductIds = idSet(visibleFreeProducts);
     const availableProductIds = new Set([
       ...freeProductIds,
@@ -392,17 +412,13 @@ export function createStudentController({
       maximumMarks: attempt.result.maximumMarks,
       accuracyPercent: attempt.result.accuracyPercent,
     }));
-    const recentMockAttempts = (mockAttemptRows ?? []).map(serializeAttempt);
+    const recentMockAttempts = visibleMockAttempts.map(serializeAttempt);
 
     const freeQuestionBanks = publishedBanks
       .map((bank) => ({ id: idOf(bank), title: bank.title, subject: bank.subject && typeof bank.subject === 'object' ? bank.subject.name ?? '' : subjectById.get(idOf(bank.subject)) ?? '' }));
 
-    const availableProductsById = new Map([...purchasedProducts, ...visibleFreeProducts].map((product) => [idOf(product), product]));
-    const availableMockTests = publishedTests
-      .filter((mockTest) => {
-        const product = availableProductsById.get(idOf(mockTest.product));
-        return product && (product.currentPricePaise === 0 || purchasedProductIds.has(idOf(product)));
-      })
+    const authorizedMockTests = (await Promise.all(publishedTests.map(async (test) => await canReadMock(test._id) ? test : null))).filter(Boolean);
+    const availableMockTests = authorizedMockTests
       .map((mockTest) => ({
         id: idOf(mockTest),
         title: mockTest.title,
@@ -499,13 +515,17 @@ export function createStudentController({
         const productId = request.params.productId;
         if (!mongoose.isValidObjectId(productId)) return response.status(400).json({ message: 'Enter a valid resource ID.' });
         const product = await queryRows(ProductModel.findOne({ _id: productId, publicationStatus: 'published' }), {
-          select: '+contentUrl title publicationStatus exam subject chapter topic topics',
+          select: '+contentUrl title resourceType publicationStatus exam subject chapter topic topics',
           populate: [examPopulate, 'subject', 'chapter', topicPopulate, topicsPopulate],
         });
         if (!isPublishedCatalogueProduct(product)) return response.status(404).json({ message: 'The resource could not be found.' });
 
         const access = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId, status: 'active' }), { select: 'order source' });
         if (!access) return response.status(403).json({ message: 'A verified purchase is required to download this resource.' });
+        if (product.resourceType === 'mock-test') {
+          const order = access.order && await queryRows(OrderModel.findOne({ _id: access.order, student: studentId, status: { $in: ['paid', 'partially_refunded'] }, paymentVerifiedAt: { $ne: null } }));
+          if (!hasVerifiedMockAccess({ ...access, status: 'active' }, order, productId)) return response.status(403).json({ message: 'Complete Combo access is required for this resource.' });
+        }
         if (access.source !== 'free') {
           const verifiedOrder = await queryRows(OrderModel.findOne({
             _id: access.order,

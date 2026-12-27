@@ -199,7 +199,8 @@ function populateCourse(query) {
 async function getPublishedCourse(CourseModel, courseId) {
   if (!validId(courseId)) throw error(400, 'Enter a valid course ID.');
   const course = await populateCourse(CourseModel.findOne({ _id: courseId, publicationStatus: 'published' })).lean();
-  if (!course || !course.product || !course.exam) throw error(404, 'The published course was not found.');
+  if (!course || !course.product || !course.exam || !supportedCourseTypes.includes(course.courseType)
+    || course.product.resourceType !== course.courseType) throw error(404, 'The published course was not found.');
   return course;
 }
 

@@ -6,6 +6,7 @@ import { requireAdminAuth } from '../middleware/requireAdminAuth.js';
 import { verifyOrigin } from '../middleware/verifyOrigin.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { createAdminUploadController } from '../controllers/admin-upload.controller.js';
+import { createPaymentController } from '../controllers/payment.controller.js';
 
 export function createAdminRoutes({ UserModel, OrderModel, RefundModel, privateStorageDir, PurchasedAccessModel, CourseProgressModel, ...catalogModels }) {
   const router = Router();
@@ -13,6 +14,7 @@ export function createAdminRoutes({ UserModel, OrderModel, RefundModel, privateS
   const adminController = createAdminController({ UserModel, OrderModel, RefundModel, PurchasedAccessModel, CourseProgressModel, ...catalogModels });
   const adminAuth = createAdminAuthController({ UserModel });
   const uploads = createAdminUploadController({ privateStorageDir });
+  const paymentReview = createPaymentController({ OrderModel, PurchasedAccessModel, ...catalogModels });
   router.use(createRateLimiter({ windowMs: 60 * 1000, max: 300 }));
   const adminLoginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
   router.post('/login', verifyOrigin, adminLoginLimiter, adminAuth.login);
@@ -32,6 +34,7 @@ export function createAdminRoutes({ UserModel, OrderModel, RefundModel, privateS
   router.get('/mock-tests', adminController.mockTests);
   router.get('/orders', adminController.orders);
   router.post('/orders/:orderId/refund-review', verifyOrigin, adminController.reviewPartialRefund);
+  router.post('/orders/:orderId/approve-combo-review', verifyOrigin, paymentReview.approveLegacyComboReview);
   router.get('/students', adminController.students);
   router.post('/exams', verifyOrigin, controller.admin.createExam);
   router.patch('/exams/:id', verifyOrigin, controller.admin.updateExam);

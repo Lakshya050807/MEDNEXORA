@@ -33,6 +33,9 @@ const orderSchema = new mongoose.Schema({
   checkoutKey: { type: String, trim: true, maxlength: 100, default: undefined },
   checkoutCartHash: { type: String, trim: true, maxlength: 64, default: '' },
   entitledProductIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'StudyMaterial' }], default: [] },
+  purchasePolicy: { type: mongoose.Schema.Types.Mixed, default: null, immutable: true },
+  legacyPurchaseReview: { type: mongoose.Schema.Types.Mixed, default: null },
+  purchasePolicyReviewRequired: { type: Boolean, default: false },
   paymentFailureReason: { type: String, trim: true, maxlength: 300, default: '' },
 }, { timestamps: true });
 
@@ -46,6 +49,27 @@ orderSchema.index(
 );
 orderSchema.index({ student: 1, checkoutKey: 1 }, { unique: true, partialFilterExpression: { checkoutKey: { $type: 'string' } } });
 orderSchema.index({ providerOrderId: 1 }, { unique: true, partialFilterExpression: { providerOrderId: { $gt: '' } } });
+
+// Mixed fields can be marked modified below an immutable parent. Guard both
+// document saves and query updates so a recorded policy cannot be rewritten.
+orderSchema.pre('save', function protectPurchasePolicy() {
+  if (!this.isNew && this.isModified('purchasePolicy')) throw new Error('The purchase policy is immutable.');
+});
+orderSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate'], function protectPolicyUpdates() {
+  const update = this.getUpdate();
+  const isPolicyPath = (path) => typeof path === 'string' && (path === 'purchasePolicy' || path.startsWith('purchasePolicy.'));
+  if (Array.isArray(update) || Object.entries(update ?? {}).some(([key, value]) => isPolicyPath(key)
+    || (value && typeof value === 'object' && Object.entries(value).some(([path, target]) => isPolicyPath(path) || (key === '$rename' && isPolicyPath(target)))))) {
+    throw new Error('The purchase policy is immutable.');
+  }
+});
+orderSchema.pre(['replaceOne', 'findOneAndReplace'], function rejectOrderReplacement() {
+  throw new Error('Order replacement is not permitted.');
+});
+orderSchema.pre('bulkWrite', function rejectBulkOrderWrites() {
+  throw new Error('Bulk order writes are not permitted.');
+});
+
 orderSchema.pre('validate', function validateOrderTotal() {
   const totalPaise = this.items.reduce((total, item) => total + item.unitPricePaise * item.quantity, 0);
   if (Number.isSafeInteger(totalPaise) && this.amountPaise !== totalPaise) {
