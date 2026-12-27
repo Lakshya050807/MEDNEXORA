@@ -107,6 +107,8 @@ function modelFor(collectionName) {
   const model = class {
     static find(filter = {}) { return new FakeQuery(rows[collectionName].filter((row) => matches(row, filter))); }
     static findOne(filter = {}) { return new FakeQuery(rows[collectionName].find((row) => matches(row, filter)) ?? null); }
+    static findById(id) { return new FakeQuery(rows[collectionName].find((row) => sameId(row._id, id)) ?? null); }
+    static async distinct(field, filter = {}) { return [...new Set(rows[collectionName].filter((row) => matches(row, filter)).map((row) => row[field]).filter(Boolean))]; }
     static async countDocuments(filter = {}) { return rows[collectionName].filter((row) => matches(row, filter)).length; }
     static async create(data) {
       if (collectionName === 'access' && rows.access.some((item) => sameId(item.student, data.student) && sameId(item.product, data.product))) {
@@ -248,13 +250,12 @@ test('dashboard aggregates only the authenticated student’s purchases, course 
   assert.equal('contentUrl' in result.body.dashboard.purchased.materials[0], false);
   assert.equal(result.body.dashboard.purchased.courses[0].progressPercent, 50);
   assert.equal(result.body.dashboard.purchased.courses[0].nextLesson.id, ids.lessonTwo);
-  assert.equal(result.body.dashboard.recentAttempts[0].result.accuracyPercent, 50);
-  assert.equal(result.body.dashboard.analytics.subjectPerformance[0].name, 'Biology');
-  assert.equal(result.body.dashboard.analytics.subjectPerformance[0].accuracyPercent, 50);
-  assert.equal(result.body.dashboard.analytics.weakTopics[0].name, 'Cell structure');
-  assert.equal(result.body.dashboard.analytics.weakTopics[0].answered, 4);
+  assert.deepEqual(result.body.dashboard.recentAttempts, []);
+  assert.deepEqual(result.body.dashboard.analytics.subjectPerformance, []);
+  assert.deepEqual(result.body.dashboard.analytics.weakTopics, []);
+  assert.equal(result.body.dashboard.summary.completedAttempts, 0);
   assert.equal(result.body.dashboard.freePractice.questionBanks[0].title, 'Free cell structure practice');
-  assert.equal(result.body.dashboard.freePractice.mockTests[0].title, 'Free example mock');
+  assert.deepEqual(result.body.dashboard.freePractice.mockTests, []);
   assert.equal(result.body.dashboard.orders.length, 1);
   assert.equal(result.body.dashboard.orders[0].status, 'paid');
   assert.equal(JSON.stringify(result.body).includes('Private answer key content.'), false);
@@ -288,6 +289,35 @@ test('dashboard empty states are backed by the new student’s own records and a
   assert.equal(fetchedAssetUrl, null);
   const anonymous = await request(`/api/student/resources/${ids.productPdf}/download`);
   assert.equal(anonymous.response.status, 401);
+});
+
+test('mock results and discovery require a current verified combo purchase', async () => {
+  const cookie = await registerAndLogin('combo@example.com', 'Combo Student');
+  const student = usersByEmail.get('combo@example.com')._id;
+  const combo = 'combo';
+  const subjects = ['biology', 'chemistry', 'physics'];
+  const children = [...subjects, ids.productFreeMock];
+  const policy = {
+    version: 1, roots: [combo],
+    products: [
+      { id: combo, type: 'bundle', bundleKind: 'complete-combo', exam: ids.exam, subject: '', children },
+      ...subjects.map((slug) => ({ id: slug, type: 'notes', bundleKind: 'standard', exam: ids.exam, subject: slug, children: [] })),
+      { id: ids.productFreeMock, type: 'mock-test', bundleKind: 'standard', exam: ids.exam, subject: '', children: [] },
+    ],
+    combos: [{ bundleId: combo, evidence: subjects.map((slug) => ({ slug, subjectId: slug, productId: slug, bankId: `bank-${slug}` })) }],
+  };
+  const orderId = '507f1f77bcf86cd799439299';
+  rows.orders.push({ _id: orderId, student, status: 'paid', paymentVerifiedAt: new Date(), items: [{ product: combo }], entitledProductIds: [combo, ...children], purchasePolicy: policy });
+  rows.access.push({ student, product: ids.productFreeMock, order: orderId, source: 'purchase', status: 'active' });
+  rows.attempts[0].student = student;
+  const allowed = await request('/api/student/dashboard', { cookie });
+  assert.equal(allowed.body.dashboard.recentAttempts[0].result.accuracyPercent, 50);
+  assert.equal(allowed.body.dashboard.freePractice.mockTests.length, 1);
+  rows.orders.at(-1).status = 'refunded';
+  const revoked = await request('/api/student/dashboard', { cookie });
+  assert.deepEqual(revoked.body.dashboard.recentAttempts, []);
+  assert.deepEqual(revoked.body.dashboard.analytics.subjectPerformance, []);
+  assert.deepEqual(revoked.body.dashboard.freePractice.mockTests, []);
 });
 
 test('verified owner download proxies only a configured private-origin PDF', async () => {

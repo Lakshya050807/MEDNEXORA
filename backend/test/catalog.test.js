@@ -432,6 +432,31 @@ test('multi-subject draft course products may remain unpriced, while publication
   await assert.rejects(regularResource.validate(), /subject/i);
 });
 
+test('Complete Combo designation is limited to preparation bundles', async () => {
+  const completeCombo = new StudyMaterial({
+    exam: examId,
+    subject: subjectId,
+    title: 'Complete Combo',
+    slug: 'complete-combo',
+    description: 'A bundle that includes the configured learning resources and mock tests.',
+    resourceType: 'bundle',
+    bundleKind: 'complete-combo',
+  });
+  await completeCombo.validate();
+  assert.equal(completeCombo.bundleKind, 'complete-combo');
+
+  const standaloneMockTest = new StudyMaterial({
+    exam: examId,
+    subject: subjectId,
+    title: 'Standalone mock test',
+    slug: 'standalone-mock-test',
+    description: 'A mock test that cannot be designated as a complete combo.',
+    resourceType: 'mock-test',
+    bundleKind: 'complete-combo',
+  });
+  await assert.rejects(standaloneMockTest.validate(), /Only a preparation bundle can be designated/u);
+});
+
 test('course metadata supports category and target audience without inventing duration or lessons', async () => {
   const course = new Course({
     product: productId,

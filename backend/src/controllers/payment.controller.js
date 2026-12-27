@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
+import { createPolicySnapshot, validPolicySnapshot, samePolicy, verifyComboComposition, orderPurchasePolicy, hasVerifiedMockAccess } from '../services/purchasePolicy.js';
 
 function idOf(value) {
   if (value && typeof value.toHexString === 'function') return value.toHexString();
@@ -63,6 +64,8 @@ function hasVerifiedCapture(order) {
 export function createPaymentController({
   OrderModel,
   ProductModel,
+  SubjectModel,
+  QuestionBankModel,
   PurchasedAccessModel,
   WebhookEventModel,
   RefundModel,
@@ -84,7 +87,7 @@ export function createPaymentController({
 
   async function loadPublishedProducts(ids) {
     const query = ProductModel.find({ _id: { $in: ids }, publicationStatus: 'published' });
-    return (await runQuery(query, 'title resourceType pricePaise discountPaise currentPricePaise publicationStatus bundleItems')) ?? [];
+    return (await runQuery(query, 'title resourceType bundleKind exam subject pricePaise discountPaise currentPricePaise publicationStatus bundleItems')) ?? [];
   }
 
   function reservationIdsFor(order) {
@@ -147,47 +150,97 @@ export function createPaymentController({
 
   async function resolveEntitlements(rootIds) {
     const found = new Set();
-    const queue = [...new Set(rootIds.map(String))];
-    const pending = [...queue];
+    const roots = [...new Set(rootIds.map(String))];
+    const foundByRoot = new Map(roots.map((rootId) => [rootId, new Set()]));
+    const pending = roots.map((rootId) => ({ rootId, productId: rootId }));
+    const resourcesById = new Map();
     while (pending.length) {
-      const batch = [...new Set(pending.splice(0, 50))];
+      const pairs = pending.splice(0, 50);
+      const batch = [...new Set(pairs.map((pair) => pair.productId))];
       const resources = await loadPublishedProducts(batch);
       if (resources.length !== batch.length) throw apiError(409, 'One or more selected resources are no longer available. Refresh your cart.');
-      for (const resource of resources) {
+      const resourcesInBatch = new Map(resources.map((resource) => [idOf(resource), resource]));
+      for (const { rootId, productId } of pairs) {
+        const rootFound = foundByRoot.get(rootId);
+        if (rootFound.has(productId)) continue;
+        const resource = resourcesInBatch.get(productId);
+        if (!resource) throw apiError(409, 'One or more selected resources are no longer available. Refresh your cart.');
+        rootFound.add(productId);
         const resourceId = idOf(resource);
-        if (found.has(resourceId)) continue;
         found.add(resourceId);
+        resourcesById.set(resourceId, resource);
         if (found.size > 100) throw apiError(409, 'This preparation bundle contains too many nested resources. Contact support before checkout.');
         for (const child of resource.bundleItems ?? []) {
           const childId = idOf(child);
           if (!childId || childId === resourceId) throw apiError(409, 'This preparation bundle is not configured correctly.');
-          if (!found.has(childId)) pending.push(childId);
+          if (!rootFound.has(childId)) pending.push({ rootId, productId: childId });
         }
       }
       if (pending.length && found.size + pending.length > 150) throw apiError(409, 'This preparation bundle contains too many resources.');
     }
-    return [...found];
+    return { ids: [...found], resourcesById, foundByRoot };
   }
 
-  async function ensureEntitlement(studentId, productId, orderId) {
+  async function buildPurchasePolicy(rootIds, resolved) {
+    const combos = [];
+    for (const rootId of rootIds) {
+      const root = resolved.resourcesById.get(rootId);
+      const containsMock = [...(resolved.foundByRoot.get(rootId) ?? [])]
+        .some((productId) => resolved.resourcesById.get(productId)?.resourceType === 'mock-test');
+      if (containsMock && (root?.resourceType !== 'bundle' || root.bundleKind !== 'complete-combo')) {
+        throw apiError(409, 'Mock tests are available only through the designated Complete Combo and cannot be purchased separately.');
+      }
+      if (root?.resourceType === 'bundle' && root.bundleKind === 'complete-combo') {
+        combos.push(await verifyComboComposition(root, { ProductModel, SubjectModel, QuestionBankModel }));
+      }
+    }
+    const snapshot = createPolicySnapshot(rootIds, resolved.resourcesById, combos);
+    if (!validPolicySnapshot(snapshot, { items: rootIds.map((product) => ({ product })), entitledProductIds: resolved.ids })) {
+      throw apiError(409, 'This purchase configuration could not be verified. Contact support.');
+    }
+    return snapshot;
+  }
+
+  async function verifiedOrderPolicy(order, snapshot = order.purchasePolicy) {
+    if (!validPolicySnapshot(snapshot, order)) return false;
+    try {
+      const roots = order.items.map((item) => idOf(item.product));
+      const resolved = await resolveEntitlements(roots);
+      const current = await buildPurchasePolicy(roots, resolved);
+      return samePolicy(snapshot, current);
+    } catch (error) {
+      if (error?.status === 409) return false;
+      throw error;
+    }
+  }
+
+  async function verifiedMockGrant(access, studentId, productId) {
+    if (!access?.order || access.source !== 'purchase') return false;
+    const order = await runQuery(OrderModel.findOne({ _id: access.order, student: studentId,
+      status: { $in: ['paid', 'partially_refunded'] }, paymentVerifiedAt: { $ne: null } }));
+    return hasVerifiedMockAccess(access, order, productId);
+  }
+
+  async function ensureEntitlement(studentId, productId, orderId, requireCombo = false) {
     const filter = { student: studentId, product: productId };
     const current = await runQuery(PurchasedAccessModel.findOne(filter));
-    if (current?.status === 'active') return;
+    if (current?.status === 'active' && (!requireCombo || await verifiedMockGrant(current, studentId, productId))) return;
     const values = { order: orderId, source: 'purchase', status: 'active', grantedAt: clock(), revokedAt: null };
     if (current) {
       const restored = await PurchasedAccessModel.findOneAndUpdate(
-        { ...filter, status: current.status }, { $set: values }, { new: true, runValidators: true },
+        { ...filter, status: current.status, ...(requireCombo ? { order: current.order ?? null, source: current.source } : {}) }, { $set: values }, { new: true, runValidators: true },
       );
       if (restored) return;
       const latest = await runQuery(PurchasedAccessModel.findOne(filter));
-      if (latest?.status === 'active') return;
+      if (latest?.status === 'active' && (!requireCombo || await verifiedMockGrant(latest, studentId, productId))) return;
+      throw apiError(409, 'Resource access changed during reconciliation. Retry safely.');
     }
     try {
       await PurchasedAccessModel.create({ ...filter, ...values });
     } catch (error) {
       if (error?.code !== 11000) throw error;
       const latest = await runQuery(PurchasedAccessModel.findOne(filter));
-      if (latest?.status === 'active') return;
+      if (latest?.status === 'active' && (!requireCombo || await verifiedMockGrant(latest, studentId, productId))) return;
       throw error;
     }
   }
@@ -280,12 +333,23 @@ export function createPaymentController({
     const productIds = currentOrder.entitledProductIds?.length
       ? currentOrder.entitledProductIds.map(idOf)
       : (currentOrder.items ?? []).map((item) => idOf(item.product));
+    const policy = orderPurchasePolicy(currentOrder);
+    const policyValid = await verifiedOrderPolicy(currentOrder, policy);
+    const products = await loadPublishedProducts([...new Set(productIds)]);
+    const byId = new Map(products.map((product) => [idOf(product), product]));
+    const invalidRecordedPolicy = (currentOrder.purchasePolicy != null || currentOrder.legacyPurchaseReview != null) && !policyValid;
+    let withheld = false;
     for (const productId of [...new Set(productIds)]) {
-      await ensureEntitlement(currentOrder.student, productId, currentOrder._id);
+      const product = byId.get(productId);
+      if (invalidRecordedPolicy || !product || (product.resourceType === 'mock-test' && !policyValid)) {
+        withheld = true;
+        continue;
+      }
+      await ensureEntitlement(currentOrder.student, productId, currentOrder._id, product.resourceType === 'mock-test');
     }
     await OrderModel.updateOne(
       { _id: currentOrder._id, status: { $in: ['paid', 'partially_refunded'] }, providerPaymentId: currentOrder.providerPaymentId },
-      { $set: { accessGrantedAt: clock(), reservationStatus: 'settled', reservationExpiresAt: null } },
+      { $set: { accessGrantedAt: withheld ? null : clock(), purchasePolicyReviewRequired: withheld, reservationStatus: 'settled', reservationExpiresAt: null } },
     );
     const latest = await runQuery(OrderModel.findById(currentOrder._id));
     if (!latest || !['paid', 'partially_refunded'].includes(latest.status)
@@ -348,12 +412,13 @@ export function createPaymentController({
         amount: order.amountPaise,
         currency: order.currency,
         name: 'MEDNEXORA',
-        description: 'Government Competitive Exam Preparation resources',
+        description: 'Independent learning resources for RUHS B.Sc. Nursing entrance exam preparation',
       },
     };
   }
 
   async function prepareProviderOrder(order) {
+    if (!(await verifiedOrderPolicy(order))) throw apiError(409, 'This checkout requires a new verified order. Contact support if payment was already made.');
     if (order.providerOrderStatus === 'ready' && order.providerOrderId) return checkoutResponse(order);
     const now = clock();
     const staleBefore = new Date(now.getTime() - 2 * 60 * 1000);
@@ -493,6 +558,59 @@ export function createPaymentController({
   }
 
   return {
+    approveLegacyComboReview: async (request, response, next) => {
+      try {
+        const reason = typeof request.body?.reason === 'string' ? request.body.reason.trim() : '';
+        const evidenceReference = typeof request.body?.evidenceReference === 'string' ? request.body.evidenceReference.trim() : '';
+        if (!request.admin?._id || request.body?.confirmHistoricalComposition !== true || reason.length < 20 || reason.length > 1000
+          || evidenceReference.length < 8 || evidenceReference.length > 500) {
+          return response.status(400).json({ message: 'Confirm the historical composition and provide a review reason and evidence reference.' });
+        }
+        if (!mongoose.isValidObjectId(request.params.orderId)) return response.status(400).json({ message: 'Enter a valid order ID.' });
+        const order = await runQuery(OrderModel.findById(request.params.orderId));
+        const matchesReview = (candidate) => {
+          const review = candidate?.legacyPurchaseReview;
+          return !candidate?.purchasePolicy && ['paid', 'partially_refunded'].includes(candidate?.status)
+            && candidate.paymentProvider === 'razorpay' && candidate.paymentVerifiedAt instanceof Date
+            && review?.decision === 'approved' && idOf(review.reviewer) === idOf(request.admin._id)
+            && review.reason === reason && review.evidenceReference === evidenceReference;
+        };
+        if (matchesReview(order)) {
+          if (!order.accessGrantedAt) await grantOrderAccess(order);
+          return response.status(200).json({ reviewed: true, alreadyReviewed: true });
+        }
+        if (!order || !['paid', 'partially_refunded'].includes(order.status) || order.paymentProvider !== 'razorpay'
+          || !(order.paymentVerifiedAt instanceof Date) || order.purchasePolicy || order.legacyPurchaseReview) {
+          return response.status(409).json({ message: 'This order is not eligible for legacy review.' });
+        }
+        const roots = (order.items ?? []).map((item) => idOf(item.product));
+        if (roots.length !== 1) return response.status(409).json({ message: 'Only a single historical Complete Combo can be reviewed here.' });
+        const resolved = await resolveEntitlements(roots);
+        const policy = await buildPurchasePolicy(roots, resolved);
+        if (policy.combos.length !== 1 || !policy.products.some((product) => product.type === 'mock-test')
+          || !validPolicySnapshot(policy, order)) {
+          return response.status(409).json({ message: 'The recorded historical resources do not match a verified Complete Combo.' });
+        }
+        const review = { decision: 'approved', policy, reviewer: request.admin._id, reviewedAt: clock(), reason, evidenceReference };
+        const approved = await OrderModel.findOneAndUpdate({ _id: order._id, status: { $in: ['paid', 'partially_refunded'] },
+          paymentVerifiedAt: { $ne: null }, purchasePolicy: null, legacyPurchaseReview: null },
+        { $set: { legacyPurchaseReview: review } }, { new: true, runValidators: true });
+        if (!approved) {
+          const latest = await runQuery(OrderModel.findById(order._id));
+          if (matchesReview(latest)) {
+            if (!latest.accessGrantedAt) await grantOrderAccess(latest);
+            return response.status(200).json({ reviewed: true, alreadyReviewed: true });
+          }
+          return response.status(409).json({ message: 'The order changed or was already reviewed.' });
+        }
+        await grantOrderAccess(approved);
+        return response.status(200).json({ reviewed: true });
+      } catch (error) {
+        if (error?.status) return response.status(error.status).json({ message: error.message });
+        return next(error);
+      }
+    },
+
     createCheckout: async (request, response, next) => {
       try {
         if (!paidPurchasesEnabled) {
@@ -510,7 +628,6 @@ export function createPaymentController({
         if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30) {
           return response.status(400).json({ message: 'Add between 1 and 30 resources to your cart.' });
         }
-        await releaseExpiredProviderlessReservations();
         const requested = [];
         const idSet = new Set();
         for (const item of body.items) {
@@ -523,18 +640,14 @@ export function createPaymentController({
           requested.push({ productId, quantity: 1 });
         }
         const fingerprint = createHash('sha256').update(JSON.stringify([...requested].sort((left, right) => left.productId.localeCompare(right.productId)))).digest('hex');
-        let order = await runQuery(OrderModel.findOne({ student: request.user._id, checkoutKey }));
-        if (order) {
-          if (order.checkoutCartHash !== fingerprint) return response.status(409).json({ message: 'This checkout key was already used for a different cart.' });
-          if (order.status === 'paid') return response.status(200).json({ order: safeOrder(order), checkout: null });
-          const resumed = await resumeReservedOrder(order);
-          if (!resumed) return response.status(409).json({ message: 'This checkout is no longer available. Start a new checkout.' });
-          return response.status(200).json(await prepareProviderOrder(resumed));
-        }
-
         const products = await loadPublishedProducts(requested.map((item) => item.productId));
         if (products.length !== requested.length) return response.status(409).json({ message: 'One or more resources are unavailable. Refresh your cart.' });
         const productById = new Map(products.map((product) => [idOf(product), product]));
+        if (products.some((product) => product.resourceType === 'mock-test')) {
+          return response.status(409).json({ message: 'Mock tests are available only through the designated Complete Combo and cannot be purchased separately.' });
+        }
+        const entitlementResults = await resolveEntitlements(requested.map((item) => item.productId));
+        const purchasePolicy = await buildPurchasePolicy(requested.map((item) => item.productId), entitlementResults);
         const items = requested.map(({ productId, quantity }) => {
           const product = productById.get(productId);
           const listPricePaise = product?.pricePaise;
@@ -556,13 +669,28 @@ export function createPaymentController({
         if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > 100_000_000) {
           return response.status(409).json({ message: 'This cart total cannot be checked out. Free resources do not require payment.' });
         }
-        const entitledProductIds = await resolveEntitlements(requested.map((item) => item.productId));
+        await releaseExpiredProviderlessReservations();
+        let order = await runQuery(OrderModel.findOne({ student: request.user._id, checkoutKey }));
+        if (order) {
+          if (order.checkoutCartHash !== fingerprint) return response.status(409).json({ message: 'This checkout key was already used for a different cart.' });
+          if (order.status === 'paid') return response.status(200).json({ order: safeOrder(order), checkout: null });
+          const resumed = await resumeReservedOrder(order);
+          if (!resumed) return response.status(409).json({ message: 'This checkout is no longer available. Start a new checkout.' });
+          return response.status(200).json(await prepareProviderOrder(resumed));
+        }
+        const entitledProductIds = entitlementResults.ids;
         const activeAccess = await runQuery(PurchasedAccessModel.find({
           student: request.user._id,
           product: { $in: entitledProductIds },
           status: 'active',
-        }), 'product');
-        if (activeAccess?.length) return response.status(409).json({ message: 'Your account already has access to one or more resources in this cart. Remove them before checkout.' });
+        }), 'product order source status');
+        for (const access of activeAccess ?? []) {
+          const productId = idOf(access.product);
+          const resource = entitlementResults.resourcesById.get(productId);
+          if (resource?.resourceType !== 'mock-test' || await verifiedMockGrant(access, request.user._id, productId)) {
+            return response.status(409).json({ message: 'Your account already has access to one or more resources in this cart. Remove them before checkout.' });
+          }
+        }
 
         // A different idempotency key (another tab, refresh, or device) still
         // resolves to the one existing reservation when the cart is identical.
@@ -590,6 +718,7 @@ export function createPaymentController({
             checkoutKey,
             checkoutCartHash: fingerprint,
             entitledProductIds,
+            purchasePolicy,
             reservationProductIds: entitledProductIds,
             reservationStatus: 'active',
             reservationExpiresAt: new Date(clock().getTime() + reservationSetupWindowMs),

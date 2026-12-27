@@ -12,6 +12,8 @@ export const resourceTypes = Object.freeze([
   'bundle',
 ]);
 
+export const bundleKinds = Object.freeze(['standard', 'complete-combo']);
+
 export const materialCategories = Object.freeze([
   'chapter-notes',
   'revision-notes',
@@ -66,6 +68,7 @@ const studyMaterialSchema = new mongoose.Schema({
   topic: { type: mongoose.Schema.Types.ObjectId, ref: 'Topic', default: null, index: true },
   topics: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Topic' }], default: [] },
   resourceType: { type: String, required: true, enum: resourceTypes, index: true },
+  bundleKind: { type: String, enum: bundleKinds, default: 'standard' },
   publicationStatus: { type: String, enum: ['draft', 'published', 'archived'], default: 'draft', index: true },
   paperClassification: { type: String, enum: ['original-practice', 'verified-previous-year', null], default: null },
   previousYearSource: { type: previousYearSourceSchema, default: () => ({}) },
@@ -83,6 +86,9 @@ const studyMaterialSchema = new mongoose.Schema({
 
 studyMaterialSchema.pre('validate', function setCurrentPrice() {
   const supportsNoSubject = ['video-course', 'crash-course'].includes(this.resourceType);
+  if (this.resourceType !== 'bundle' && this.bundleKind !== 'standard') {
+    this.invalidate('bundleKind', 'Only a preparation bundle can be designated as the Complete Combo.');
+  }
   if (!supportsNoSubject && !this.subject) this.invalidate('subject', 'Choose a subject for this resource.');
   if (this.pricePaise === null || this.pricePaise === undefined) {
     this.currentPricePaise = null;

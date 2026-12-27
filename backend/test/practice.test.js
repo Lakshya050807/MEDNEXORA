@@ -44,8 +44,8 @@ const demoQuestions = [
 ];
 const bank = { _id: bankId, title: 'Original demonstration practice set', exam: examId, subject: subjectId, publicationStatus: 'published', questions: demoQuestions };
 const products = [
-  { _id: freeProductId, title: 'Free mock test', publicationStatus: 'published', currentPricePaise: 0 },
-  { _id: paidProductId, title: 'Paid mock test', publicationStatus: 'published', currentPricePaise: 15000 },
+  { _id: freeProductId, title: 'Zero-priced mock test', resourceType: 'mock-test', publicationStatus: 'published', currentPricePaise: 0 },
+  { _id: paidProductId, title: 'Paid mock test', resourceType: 'mock-test', publicationStatus: 'published', currentPricePaise: 15000 },
 ];
 const mockTests = [
   { _id: mockTestId, product: freeProductId, exam: examId, title: 'Configured example mock test', description: 'A configurable example test description.', instructions: 'Read each question carefully.', questionBanks: [bankId], durationMinutes: 10, questionCount: 3, marksPerQuestion: 2, totalMarks: 6, negativeMarkingEnabled: true, negativeMarksPerQuestion: 0.5, allowAnswerReview: true, revealExplanations: true, publicationStatus: 'published' },
@@ -56,6 +56,7 @@ let usersByEmail;
 let usersById;
 let attempts;
 let accesses;
+let orders;
 let nextUserId;
 let server;
 let baseUrl;
@@ -87,7 +88,7 @@ class FakeQuestionBankModel {
 }
 
 class FakeMockTestModel {
-  static findOne(filter) { return new FakeQuery(mockTests.find((item) => String(item._id) === String(filter._id) && item.publicationStatus === filter.publicationStatus) ?? null); }
+  static findOne(filter) { return new FakeQuery(mockTests.find((item) => (filter._id ? String(item._id) === String(filter._id) : item.questionBanks.includes(filter.questionBanks)) && item.publicationStatus === filter.publicationStatus) ?? null); }
   static find(filter = {}) { return new FakeQuery(mockTests.filter((item) => !filter.publicationStatus || item.publicationStatus === filter.publicationStatus)); }
 }
 
@@ -120,6 +121,29 @@ class FakeChapterModel {
 
 class FakePurchasedAccessModel {
   static async exists(filter) { return accesses.some((entry) => String(entry.student) === String(filter.student) && String(entry.product) === String(filter.product) && entry.status === 'active') ? { _id: 'active-access' } : null; }
+  static findOne(filter) { return new FakeQuery(accesses.find((entry) => Object.entries(filter).every(([key, value]) => String(entry[key]) === String(value))) ?? null); }
+}
+
+class FakeOrderModel {
+  static findOne(filter) { return new FakeQuery(orders.find((order) => String(order._id) === String(filter._id) && String(order.student) === String(filter.student) && filter.status.$in.includes(order.status)) ?? null); }
+}
+
+function grantMockAccess(student, product) {
+  const combo = 'combo';
+  const subjects = ['biology', 'chemistry', 'physics'];
+  const children = [...subjects, product];
+  const policy = {
+    version: 1, roots: [combo],
+    products: [
+      { id: combo, type: 'bundle', bundleKind: 'complete-combo', exam: examId, subject: '', children },
+      ...subjects.map((slug) => ({ id: slug, type: 'notes', bundleKind: 'standard', exam: examId, subject: slug, children: [] })),
+      { id: product, type: 'mock-test', bundleKind: 'standard', exam: examId, subject: '', children: [] },
+    ],
+    combos: [{ bundleId: combo, evidence: subjects.map((slug) => ({ slug, subjectId: slug, productId: slug, bankId: `bank-${slug}` })) }],
+  };
+  const order = { _id: `order-${student}-${product}`, student, status: 'paid', paymentVerifiedAt: new Date(), items: [{ product: combo }], entitledProductIds: [combo, ...children], purchasePolicy: policy };
+  orders.push(order);
+  accesses.push({ student, product, order: order._id, source: 'purchase', status: 'active' });
 }
 
 function matches(attempt, filter) {
@@ -161,6 +185,8 @@ beforeEach(async () => {
   usersById = new Map();
   attempts = new Map();
   accesses = [];
+  orders = [];
+  delete bank.product;
   bank.questions = structuredClone(demoQuestions);
   nextUserId = 1;
   const app = createApp({
@@ -170,6 +196,7 @@ beforeEach(async () => {
     MockTestModel: FakeMockTestModel,
     ProductModel: FakeProductModel,
     PurchasedAccessModel: FakePurchasedAccessModel,
+    OrderModel: FakeOrderModel,
     TestAttemptModel: FakeTestAttemptModel,
     TopicModel: FakeTopicModel,
     SubjectModel: FakeSubjectModel,
@@ -192,9 +219,10 @@ async function request(path, { method = 'GET', body, cookie } = {}) {
   return { response, payload, cookie: response.headers.get('set-cookie')?.split(';')[0] ?? null };
 }
 
-async function register(name, email) {
+async function register(name, email, { comboAccess = true } = {}) {
   const result = await request('/api/auth/register', { method: 'POST', body: { name, email, password: 'safe-practice-password-42' } });
   assert.equal(result.response.status, 201);
+  if (comboAccess) grantMockAccess(usersByEmail.get(email)._id, freeProductId);
   return result.cookie;
 }
 
@@ -361,12 +389,44 @@ test('paid mock tests reject students without active purchased access', async ()
   assert.equal(lockedList.payload.items.find((item) => item.id === paidProductId).locked, true);
   const denied = await request('/api/student/practice/attempts', { method: 'POST', cookie, body: { mode: 'mock', mockTestId: paidProductId } });
   assert.equal(denied.response.status, 403);
-  accesses.push({ student: usersByEmail.get('paid-test@example.com')._id, product: paidProductId, status: 'active' });
+  grantMockAccess(usersByEmail.get('paid-test@example.com')._id, paidProductId);
   const allowed = await request('/api/student/practice/attempts', { method: 'POST', cookie, body: { mode: 'mock', mockTestId: paidProductId } });
   assert.equal(allowed.response.status, 201);
   const submitted = await request(`/api/student/practice/attempts/${allowed.payload.attempt.id}/submit`, { method: 'POST', cookie, body: {} });
   assert.equal(submitted.response.status, 200);
   assert.equal(submitted.payload.attempt.questions[0].review, undefined);
+});
+
+test('zero-priced mock tests reject direct access and existing free or legacy grants', async () => {
+  const cookie = await register('Unentitled Student', 'no-combo@example.com', { comboAccess: false });
+  const student = usersByEmail.get('no-combo@example.com')._id;
+  const start = () => request('/api/student/practice/attempts', { method: 'POST', cookie, body: { mode: 'mock', mockTestId } });
+  assert.equal((await start()).response.status, 403);
+  const unmappedPractice = await request('/api/student/practice/attempts', { method: 'POST', cookie, body: { mode: 'practice', questionBankId: bankId } });
+  assert.equal(unmappedPractice.response.status, 403);
+  accesses.push({ student, product: freeProductId, source: 'free', status: 'active' });
+  assert.equal((await start()).response.status, 403);
+  accesses.length = 0;
+  grantMockAccess(student, freeProductId);
+  delete orders[0].purchasePolicy;
+  assert.equal((await start()).response.status, 403);
+  assert.equal((await request('/api/student/practice/mock-tests', { cookie })).payload.items.find((item) => item.id === mockTestId).locked, true);
+  bank.product = freeProductId;
+  const practice = await request('/api/student/practice/attempts', { method: 'POST', cookie, body: { mode: 'practice', questionBankId: bankId } });
+  assert.equal(practice.response.status, 403);
+});
+
+test('revocation blocks reading, editing and submitting an existing mock attempt', async () => {
+  const cookie = await register('Revoked Student', 'revoked@example.com');
+  const started = await request('/api/student/practice/attempts', { method: 'POST', cookie, body: { mode: 'mock', mockTestId } });
+  assert.equal(started.response.status, 201);
+  const attemptId = started.payload.attempt.id;
+  accesses[0].status = 'revoked';
+  assert.equal((await request(`/api/student/practice/attempts/${attemptId}`, { cookie })).response.status, 403);
+  assert.equal((await request(`/api/student/practice/attempts/${attemptId}/questions/${questionIds[0]}`, { method: 'PATCH', cookie, body: { selectedOptionIndex: 0 } })).response.status, 403);
+  assert.equal((await request(`/api/student/practice/attempts/${attemptId}/submit`, { method: 'POST', cookie, body: {} })).response.status, 403);
+  const history = await request('/api/student/practice/attempts', { cookie });
+  assert.deepEqual(history.payload.items, []);
 });
 
 test('students cannot read or modify another student’s attempt; invalid answers are rejected', async () => {

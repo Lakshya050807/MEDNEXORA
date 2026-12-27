@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { hasVerifiedMockAccess } from '../services/purchasePolicy.js';
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -98,6 +99,7 @@ export function createPracticeController({
   MockTestModel,
   ProductModel,
   PurchasedAccessModel,
+  OrderModel,
   TestAttemptModel,
   ExamModel,
   SubjectModel,
@@ -110,13 +112,21 @@ export function createPracticeController({
     return await query;
   }
 
-  async function checkProductAccess(productId, studentId) {
+  async function checkProductAccess(productId, studentId, requireCombo = false) {
     if (!productId) return { allowed: false, product: null };
     let query = ProductModel.findById(productId);
     if (typeof query?.select === 'function') query = query.select('_id title publicationStatus currentPricePaise resourceType');
     if (typeof query?.lean === 'function') query = query.lean();
     const product = await query;
     if (!product || product.publicationStatus !== 'published') return { allowed: false, product: null };
+    if (requireCombo || product.resourceType === 'mock-test') {
+      if (product.resourceType !== 'mock-test' || !OrderModel) return { allowed: false, product };
+      const access = await PurchasedAccessModel.findOne({ student: studentId, product: productId, status: 'active', source: 'purchase' });
+      if (!access?.order) return { allowed: false, product };
+      const order = await OrderModel.findOne({ _id: access.order, student: studentId, status: { $in: ['paid', 'partially_refunded'] }, paymentVerifiedAt: { $ne: null } });
+      const allowed = hasVerifiedMockAccess(access, order, productId);
+      return { allowed, product };
+    }
     if (!Number.isSafeInteger(product.currentPricePaise)) return { allowed: false, product };
     if (product.currentPricePaise === 0) return { allowed: true, product };
     const access = await PurchasedAccessModel.exists({ student: studentId, product: productId, status: 'active' });
@@ -134,6 +144,28 @@ export function createPracticeController({
     let query = MockTestModel.findOne({ _id: id, publicationStatus: 'published' });
     if (typeof query?.lean === 'function') query = query.lean();
     return await query;
+  }
+
+  async function canPracticeBank(bank, studentId) {
+    if (bank.product) return (await checkProductAccess(bank.product, studentId)).allowed;
+    // An unmapped bank used by a published mock must not become a free route
+    // to its questions. Independently mapped free resources remain available.
+    let query = MockTestModel.findOne({ questionBanks: bank._id, publicationStatus: 'published' });
+    if (typeof query?.select === 'function') query = query.select('product');
+    const mock = await query;
+    return !mock || (await checkProductAccess(mock.product, studentId, true)).allowed;
+  }
+
+  async function authorizeAttempt(attempt, studentId) {
+    if (attempt.mode === 'mock') {
+      const test = attempt.mockTest && await loadMockTest(attempt.mockTest);
+      return Boolean(test && (await checkProductAccess(test.product, studentId, true)).allowed);
+    }
+    if (attempt.mode === 'practice' && attempt.questionBank) {
+      const bank = await loadQuestionBank(attempt.questionBank);
+      return Boolean(bank && await canPracticeBank(bank, studentId));
+    }
+    return false;
   }
 
   async function loadQuestionMetadata(banks) {
@@ -303,13 +335,14 @@ export function createPracticeController({
       if (typeof existingQuery?.select === 'function') existingQuery.select('+answerKey');
       const existing = await existingQuery;
       if (existing) {
+        if (!(await authorizeAttempt(existing, request.user._id))) return response.status(403).json({ message: 'You need active Complete Combo access to continue this mock test.' });
         const current = await autoSubmitIfExpired(existing, request.user._id);
         return response.status(200).json({ attempt: serializeAttempt(current), resumed: current.status === 'in-progress' });
       }
 
       const test = await loadMockTest(mockTestId);
       if (!test) return response.status(404).json({ message: 'This mock test is unavailable.' });
-      const access = await checkProductAccess(test.product, request.user._id);
+      const access = await checkProductAccess(test.product, request.user._id, true);
       if (!access.allowed) return response.status(403).json({ message: 'You need active access to start this mock test.' });
       if (test.questionBanks?.length === 0) return response.status(409).json({ message: 'This mock test does not have published question banks yet.' });
       let bankQuery = QuestionBankModel.find({ _id: { $in: test.questionBanks }, exam: test.exam, publicationStatus: 'published' });
@@ -362,7 +395,7 @@ export function createPracticeController({
           const query = TestAttemptModel.findOne({ student: request.user._id, mockTest: request.body?.mockTestId, mode: 'mock', status: 'in-progress' });
           if (typeof query?.select === 'function') query.select('+answerKey');
           const active = await query;
-          if (active) return response.status(200).json({ attempt: serializeAttempt(active), resumed: true });
+          if (active && await authorizeAttempt(active, request.user._id)) return response.status(200).json({ attempt: serializeAttempt(active), resumed: true });
         } catch { /* Return the original safe conflict below. */ }
         return response.status(409).json({ message: 'An attempt for this mock test is already being started.' });
       }
@@ -377,7 +410,7 @@ export function createPracticeController({
       if (!validId(bankId)) return response.status(400).json({ message: 'Choose a valid question bank.' });
       const bank = await loadQuestionBank(bankId);
       if (!bank) return response.status(404).json({ message: 'This question bank is unavailable.' });
-      if (bank.product && !(await checkProductAccess(bank.product, request.user._id)).allowed) {
+      if (!(await canPracticeBank(bank, request.user._id))) {
         return response.status(403).json({ message: 'You need active access to practice from this question bank.' });
       }
       const topicId = request.body?.topicId;
@@ -438,14 +471,14 @@ export function createPracticeController({
         const [banks, total] = await Promise.all([query, QuestionBankModel.countDocuments(filter)]);
         const items = [];
         for (const bank of banks ?? []) {
-          const access = bank.product ? await checkProductAccess(bank.product, request.user._id) : { allowed: true };
+          const allowed = await canPracticeBank(bank, request.user._id);
           items.push({
             id: idString(bank._id),
             title: bank.title,
             exam: bank.exam,
             subject: bank.subject,
             questionCount: bank.questions?.length ?? 0,
-            locked: !access.allowed,
+            locked: !allowed,
             createdAt: bank.createdAt,
             updatedAt: bank.updatedAt,
           });
@@ -461,7 +494,7 @@ export function createPracticeController({
         const tests = await query;
         const items = [];
         for (const test of tests ?? []) {
-          const access = await checkProductAccess(test.product, request.user._id);
+          const access = await checkProductAccess(test.product, request.user._id, true);
           if (!access.product) continue;
           items.push({
             id: idString(test._id),
@@ -494,6 +527,7 @@ export function createPracticeController({
         if (!validId(request.params.id)) return response.status(400).json({ message: 'Attempt ID must be valid.' });
         let attempt = await findAttempt(request.params.id, request.user._id);
         if (!attempt) return response.status(404).json({ message: 'This attempt could not be found.' });
+        if (!(await authorizeAttempt(attempt, request.user._id))) return response.status(403).json({ message: 'Active access is required for this attempt.' });
         attempt = await autoSubmitIfExpired(attempt, request.user._id);
         return response.status(200).json({ attempt: serializeAttempt(attempt) });
       } catch (error) { return next(error); }
@@ -504,6 +538,7 @@ export function createPracticeController({
         if (!validId(id) || !validId(questionId)) return response.status(400).json({ message: 'Attempt and question IDs must be valid.' });
         let attempt = await findAttempt(id, request.user._id);
         if (!attempt) return response.status(404).json({ message: 'This attempt could not be found.' });
+        if (!(await authorizeAttempt(attempt, request.user._id))) return response.status(403).json({ message: 'Active access is required for this attempt.' });
         attempt = await autoSubmitIfExpired(attempt, request.user._id);
         if (attempt.status !== 'in-progress') return response.status(409).json({ message: 'This attempt has already been submitted.' });
         const questionIndex = attempt.questions.findIndex((question) => idString(question.questionId) === questionId);
@@ -550,6 +585,7 @@ export function createPracticeController({
         if (!validId(request.params.id)) return response.status(400).json({ message: 'Attempt ID must be valid.' });
         const attempt = await findAttempt(request.params.id, request.user._id);
         if (!attempt) return response.status(404).json({ message: 'This attempt could not be found.' });
+        if (!(await authorizeAttempt(attempt, request.user._id))) return response.status(403).json({ message: 'Active access is required for this attempt.' });
         const submitted = attempt.status === 'in-progress' ? await scoreAndSubmit(attempt, request.user._id) : attempt;
         return response.status(200).json({ attempt: serializeAttempt(submitted), idempotent: attempt.status !== 'in-progress' });
       } catch (error) { return next(error); }
@@ -561,11 +597,11 @@ export function createPracticeController({
         if (!Number.isSafeInteger(page) || page < 1 || page > 1000 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return response.status(400).json({ message: 'Page must be 1 to 1000 and limit must be 1 to 50.' });
         const filter = { student: request.user._id };
         let query = TestAttemptModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit);
-        if (typeof query?.select === 'function') query = query.select('+answerKey');
         if (typeof query?.lean === 'function') query = query.lean();
         const [attempts, total] = await Promise.all([query, TestAttemptModel.countDocuments(filter)]);
         const items = [];
         for (let attempt of attempts ?? []) {
+          if (!(await authorizeAttempt(attempt, request.user._id))) continue;
           attempt = await autoSubmitIfExpired(attempt, request.user._id);
           items.push(serializeHistoryItem(attempt));
         }

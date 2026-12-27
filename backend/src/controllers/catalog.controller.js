@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { materialCategories, resourceTypes } from '../models/StudyMaterial.js';
 import { publishedExamFilter } from '../services/examPublication.js';
+import { verifyComboComposition } from '../services/purchasePolicy.js';
 
 const resourceLabels = Object.freeze({
   notes: 'Notes',
@@ -259,7 +260,7 @@ const adminFields = {
   subject: ['exam', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
   chapter: ['exam', 'subject', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
   topic: ['exam', 'subject', 'chapter', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
-  product: ['exam', 'title', 'slug', 'description', 'detailedDescription', 'category', 'difficultyLevel', 'language', 'pricePaise', 'discountPaise', 'thumbnailUrl', 'subject', 'chapter', 'topic', 'topics', 'bundleItems', 'resourceType', 'publicationStatus', 'paperClassification', 'previousYearSource', 'format', 'fileSizeBytes', 'durationMinutes', 'course', 'keywords', 'learningOutcomes', 'preview', 'contentUrl'],
+  product: ['exam', 'title', 'slug', 'description', 'detailedDescription', 'category', 'difficultyLevel', 'language', 'pricePaise', 'discountPaise', 'thumbnailUrl', 'subject', 'chapter', 'topic', 'topics', 'bundleItems', 'bundleKind', 'resourceType', 'publicationStatus', 'paperClassification', 'previousYearSource', 'format', 'fileSizeBytes', 'durationMinutes', 'course', 'keywords', 'learningOutcomes', 'preview', 'contentUrl'],
   course: ['product', 'exam', 'category', 'targetAudience', 'subjects', 'courseType', 'durationMinutes', 'lessonCount', 'outline', 'modules', 'publicationStatus'],
   questionBank: ['exam', 'subject', 'product', 'title', 'questions', 'publicationStatus'],
   mockTest: ['product', 'exam', 'title', 'description', 'instructions', 'questionBanks', 'durationMinutes', 'questionCount', 'marksPerQuestion', 'totalMarks', 'negativeMarkingEnabled', 'negativeMarksPerQuestion', 'patternVerified', 'allowAnswerReview', 'revealExplanations', 'publicationStatus'],
@@ -295,6 +296,9 @@ function adminHandlers(Model, kind, validate = async () => {}) {
         const document = await Model.findById(request.params.id);
         if (!document) return response.status(404).json({ message: 'The catalogue item was not found.' });
         const data = toAdminBody(request.body, fields);
+        if (kind === 'product' && data.resourceType && data.resourceType !== 'bundle' && data.bundleKind === undefined) {
+          data.bundleKind = 'standard';
+        }
         if (kind === 'course' && Array.isArray(data.modules)) {
           data.modules = preserveCourseModules(document.modules ?? [], data.modules);
           data.lessonCount = data.modules.reduce((count, module) => count + (module.lessons?.length ?? 0), 0);
@@ -351,6 +355,9 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
   };
   const topicAdmin = adminHandlers(TopicModel, 'topic', validateTopic);
   const validateProductPublication = async (data) => {
+    if (data.bundleKind === 'complete-combo' && data.resourceType !== 'bundle') {
+      throw relationError('Only a preparation bundle can be designated as the Complete Combo.');
+    }
     const examId = data.exam?._id ?? data.exam;
     const subjectId = data.subject?._id ?? data.subject;
     const isCourseProduct = ['video-course', 'crash-course'].includes(data.resourceType);
@@ -409,6 +416,10 @@ export function createCatalogController({ ProductModel, ExamModel, SubjectModel,
         const error = new Error('Every bundle item must be a published resource.');
         error.status = 400;
         throw error;
+      }
+      if (data.bundleKind === 'complete-combo') {
+        await verifyComboComposition({ _id: data._id ?? '__new__', exam: examId, resourceType: 'bundle', bundleKind: 'complete-combo', bundleItems: bundleIds },
+          { ProductModel, SubjectModel, QuestionBankModel }, { pendingPublication: true });
       }
     }
   };

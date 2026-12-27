@@ -330,6 +330,19 @@ test('only configured free previews play publicly; full paid playback requires s
   assert.equal(JSON.stringify(authorized.payload).includes('jNQXAC9IVRw'), false);
 });
 
+test('a stale course mapping cannot grant free access to a mock-test product', async () => {
+  const cookie = await register('mismatched-course@example.com');
+  const previousType = products[1].resourceType;
+  products[1].resourceType = 'mock-test';
+  try {
+    const result = await request(`/api/student/courses/${freeCourseId}/enroll`, { method: 'POST', cookie, body: {} });
+    assert.equal(result.response.status, 404);
+    assert.equal(accesses.length, 0);
+  } finally {
+    products[1].resourceType = previousType;
+  }
+});
+
 test('purchased and free course progress persists, is idempotent, and belongs to the student', async () => {
   const firstCookie = await register('course-progress@example.com');
   const freeEnrollment = await request(`/api/student/courses/${freeCourseId}/enroll`, { method: 'POST', cookie: firstCookie, body: {} });

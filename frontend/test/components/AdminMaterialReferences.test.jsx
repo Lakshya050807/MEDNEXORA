@@ -90,6 +90,24 @@ describe('admin study material examination and subject references', () => {
     expect(payload.paperClassification).not.toBe('');
   });
 
+  it('offers the Complete Combo designation only for bundles and submits it for admin review', async () => {
+    renderMaterialEditor();
+    expect(document.getElementById('admin-field-products-bundleKind')).toBeNull();
+    setField('exam', examId);
+    setField('subject', physicsId);
+    setField('resourceType', 'bundle');
+    const bundleKind = await screen.findByLabelText(/Bundle role/u);
+    expect(Array.from(bundleKind.options).map((option) => option.value).filter(Boolean)).toEqual(['standard', 'complete-combo']);
+    setField('bundleKind', 'complete-combo');
+    setField('title', 'Complete Combo');
+    setField('slug', 'complete-combo');
+    setField('description', 'A bundle with configured subjects and mock tests.');
+    fireEvent.click(screen.getByRole('button', { name: 'Create record' }));
+
+    await waitFor(() => expect(adminApi.create).toHaveBeenCalledTimes(1));
+    expect(adminApi.create.mock.calls[0][1]).toMatchObject({ resourceType: 'bundle', bundleKind: 'complete-combo' });
+  });
+
   it('clears a previously selected subject when the examination changes', async () => {
     renderMaterialEditor();
     const examSelect = document.getElementById('admin-field-products-exam');
