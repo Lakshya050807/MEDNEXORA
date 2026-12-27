@@ -62,7 +62,14 @@ describe('public information and fallback routes', () => {
     window.history.replaceState({}, '', '/products-and-pricing');
     render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'Products and pricing' })).toBeTruthy();
-    expect(screen.getAllByText(/Paid purchases are currently unavailable/u)).toHaveLength(2);
+    expect(screen.getByText(/Paid purchases are currently unavailable. Prices have not been finalized/u)).toBeTruthy();
+    for (const subject of ['Physics', 'Chemistry', 'Biology']) {
+      expect(screen.getByRole('heading', { name: `${subject} question bank` })).toBeTruthy();
+    }
+    expect(screen.getByRole('heading', { name: 'Complete Combo' })).toBeTruthy();
+    expect(screen.getByText(/Mock tests are included only in the Complete Combo and are not offered separately/u)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Browse free chapter lists' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
+    expect(document.querySelector('main a[href*="checkout"]')).toBeNull();
     expect(screen.getByRole('link', { name: 'Products and pricing' }).getAttribute('href')).toBe('/products-and-pricing');
   });
 
