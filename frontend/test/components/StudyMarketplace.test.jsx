@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StudyMaterialPage from '../../src/pages/StudyMaterialPage.jsx';
 import ProductDetailPage from '../../src/pages/ProductDetailPage.jsx';
+import { LaunchStatusProvider } from '../../src/context/LaunchStatusContext.jsx';
 import { catalogApi } from '../../src/services/catalogApi.js';
 import { authApi } from '../../src/services/authApi.js';
+import { launchApi } from '../../src/services/launchApi.js';
 
 vi.mock('../../src/services/catalogApi.js', () => ({
   catalogApi: { listProducts: vi.fn(), getProduct: vi.fn(), listExams: vi.fn(), listSubjects: vi.fn(), listChapters: vi.fn(), listTopics: vi.fn() },
@@ -13,6 +15,7 @@ vi.mock('../../src/services/authApi.js', () => {
   class AuthApiError extends Error { constructor(message, status) { super(message); this.status = status; } }
   return { AuthApiError, authApi: { claimFreeMaterial: vi.fn() } };
 });
+vi.mock('../../src/services/launchApi.js', () => ({ launchApi: { getStatus: vi.fn() } }));
 vi.mock('../../src/context/CartContext.jsx', () => ({
   useCart: () => ({ addProduct: vi.fn(() => ({ reason: 'Added to your cart.' })), hasProduct: () => false }),
 }));
@@ -45,6 +48,14 @@ const freeMaterial = {
   topics: [],
   outcomes: [],
 };
+const paidMaterial = {
+  ...freeMaterial,
+  id: 'paid-biology-notes',
+  title: 'Paid Biology notes',
+  isFree: false,
+  pricePaise: 25000,
+  currentPricePaise: 25000,
+};
 
 describe('study material marketplace', () => {
   beforeEach(() => {
@@ -54,6 +65,7 @@ describe('study material marketplace', () => {
     catalogApi.listTopics.mockResolvedValue([]);
     catalogApi.listProducts.mockResolvedValue({ items: [freeMaterial], pagination: { page: 1, pages: 1, total: 1 } });
     catalogApi.getProduct.mockResolvedValue({ product: freeMaterial });
+    launchApi.getStatus.mockResolvedValue({ registrationEnabled: false, paidPurchasesEnabled: false });
     authApi.claimFreeMaterial.mockReset().mockResolvedValue({ access: { source: 'free' } });
   });
 
@@ -88,5 +100,23 @@ describe('study material marketplace', () => {
     await waitFor(() => expect(authApi.claimFreeMaterial).toHaveBeenCalledWith(freeMaterial.id));
     expect(await screen.findByRole('link', { name: 'Open My Library' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Buy Now|Add to Cart|Checkout/i })).toBeNull();
+  });
+
+  it('keeps paid product detail purchase actions closed when the server launch gate is false', async () => {
+    catalogApi.getProduct.mockResolvedValueOnce({ product: paidMaterial });
+    render(<LaunchStatusProvider><ProductDetailPage productId={paidMaterial.id} /></LaunchStatusProvider>);
+
+    expect(await screen.findByRole('heading', { name: paidMaterial.title })).toBeTruthy();
+    expect(await screen.findByText('Paid purchases are currently unavailable.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Buy Now|Add to Cart/i })).toBeNull();
+  });
+
+  it('keeps paid product detail actions available only after an explicit open status', async () => {
+    launchApi.getStatus.mockResolvedValueOnce({ registrationEnabled: false, paidPurchasesEnabled: true });
+    catalogApi.getProduct.mockResolvedValueOnce({ product: paidMaterial });
+    render(<LaunchStatusProvider><ProductDetailPage productId={paidMaterial.id} /></LaunchStatusProvider>);
+
+    expect(await screen.findByRole('button', { name: 'Add to Cart' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Buy Now' })).toBeTruthy();
   });
 });

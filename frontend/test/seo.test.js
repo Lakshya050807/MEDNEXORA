@@ -67,8 +67,8 @@ test('protected routes and interim policy pages are marked noindex', () => {
   assert.match(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb').description, /source does not identify an education board/u);
 });
 
-test('public catalogue metadata uses truthful Nursing and configured-exam language', () => {
-  assert.match(pageMetadataFor('/').title, /B\.Sc\. Nursing Learning/u);
+test('public catalogue metadata uses truthful RUHS entrance and configured-exam language', () => {
+  assert.match(pageMetadataFor('/').title, /RUHS B\.Sc\. Nursing Entrance Learning/u);
   assert.match(pageMetadataFor('/bsc-nursing/semester-1').description, /approved content is published/u);
   assert.doesNotMatch(pageMetadataFor('/courses').description, /preparation programmes/u);
   assert.doesNotMatch(pageMetadataFor('/target-exams').title, /competitive/u);

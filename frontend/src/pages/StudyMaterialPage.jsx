@@ -146,12 +146,12 @@ export default function StudyMaterialPage() {
         <section className="catalog-hero" aria-labelledby="catalog-title">
           <div className="page-width">
             <nav className="catalog-breadcrumb" aria-label="Breadcrumb">
-              <a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Government exam resources</span>
+              <a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Study materials</span>
             </nav>
             <div className="catalog-hero-copy">
-              <p className="eyebrow"><span className="eyebrow-dot" /> GOVERNMENT COMPETITIVE EXAM PREPARATION</p>
+              <p className="eyebrow"><span className="eyebrow-dot" /> RUHS B.SC. NURSING ENTRANCE</p>
               <h1 id="catalog-title">Find resources for your <span>target entrance exam.</span></h1>
-              <p>Search published notes, original practice papers, verified previous-year papers, mock tests and courses. Subject, chapter and topic filters come from the configured exam catalogue.</p>
+              <p>Browse published notes, practice papers, mock tests and courses. Previous-year papers are identified separately and shown as verified only when their source and permitted use have been checked.</p>
             </div>
             <form className="catalog-search" role="search" onSubmit={(event) => event.preventDefault()}>
               <Icon name="search" size={21} />

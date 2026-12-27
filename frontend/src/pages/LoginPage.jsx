@@ -49,7 +49,7 @@ export default function LoginPage({ required = false }) {
     <AuthPageShell
       eyebrow={required ? 'STUDENT ACCESS REQUIRED' : 'WELCOME BACK'}
       title="Log in to your account."
-      description={required ? 'Sign in to continue to your protected Government Competitive Exam Preparation dashboard.' : 'Access your student dashboard, courses and exam preparation resources.'}
+      description={required ? 'Sign in to continue to your protected student dashboard.' : 'Open your student dashboard, courses and available study resources.'}
       footer={<span>New to MEDNEXORA? <a href={registerHref}>Create a student account</a></span>}
     >
       <form className="auth-form" onSubmit={handleSubmit} noValidate>

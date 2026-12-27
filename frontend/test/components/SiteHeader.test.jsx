@@ -21,6 +21,16 @@ describe('site navigation', () => {
     expect(screen.getByRole('link', { name: 'Mock tests' }).getAttribute('href')).toBe('/#mock-tests');
   });
 
+  it('foregrounds RUHS syllabus references in the main navigation', () => {
+    window.history.replaceState({}, '', '/ruhs-bsc-nursing-entrance/syllabus/biology');
+    render(<SiteHeader />);
+
+    const syllabus = screen.getByRole('link', { name: 'RUHS syllabus' });
+    expect(syllabus.getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
+    expect(syllabus.getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByRole('link', { name: /B\.Sc\. Nursing · Sem 1/u })).toBeNull();
+  });
+
   it('keeps the compact navigation usable through its accessible menu button', () => {
     render(<SiteHeader />);
     const toggle = screen.getByRole('button', { name: 'Open navigation menu' });

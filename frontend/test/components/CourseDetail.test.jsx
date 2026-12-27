@@ -4,11 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import CourseDetailPage from '../../src/pages/CourseDetailPage.jsx';
 import { courseApi } from '../../src/services/courseApi.js';
 import { useAuth } from '../../src/context/AuthContext.jsx';
+import { LaunchStatusProvider } from '../../src/context/LaunchStatusContext.jsx';
+import { launchApi } from '../../src/services/launchApi.js';
 
 vi.mock('../../src/services/courseApi.js', () => ({
   courseApi: { get: vi.fn(), myCourses: vi.fn(), getPreviewPlayback: vi.fn(), enroll: vi.fn() },
 }));
 vi.mock('../../src/context/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
+vi.mock('../../src/services/launchApi.js', () => ({ launchApi: { getStatus: vi.fn() } }));
 vi.mock('../../src/components/Icon.jsx', () => ({ default: () => null }));
 vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
 vi.mock('../../src/components/SiteFooter.jsx', () => ({ default: () => null }));
@@ -30,6 +33,7 @@ describe('course enrollment action', () => {
     courseApi.get.mockResolvedValue({ course });
     courseApi.myCourses.mockResolvedValue({ items: [] });
     courseApi.enroll.mockResolvedValue({ access: { source: 'free' } });
+    launchApi.getStatus.mockResolvedValue({ paidPurchasesEnabled: false });
   });
 
   afterEach(() => {
@@ -61,5 +65,24 @@ describe('course enrollment action', () => {
 
     expect(await screen.findByRole('link', { name: /Continue learning/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Enroll for free/i })).toBeNull();
+  });
+
+  it('does not offer a paid course purchase when the launch gate is closed', async () => {
+    courseApi.get.mockResolvedValueOnce({ course: { ...course, product: { ...course.product, isFree: false, currentPricePaise: 25000 } } });
+    render(<LaunchStatusProvider><CourseDetailPage courseId={courseId} /></LaunchStatusProvider>);
+
+    expect(await screen.findByRole('heading', { name: 'Free beta course' })).toBeTruthy();
+    expect(await screen.findByText(/new paid purchases are currently unavailable/i)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'View purchase details' })).toBeNull();
+    expect(screen.getByText('Purchases unavailable')).toBeTruthy();
+  });
+
+  it('shows the purchase details route only after the server opens paid purchases', async () => {
+    launchApi.getStatus.mockResolvedValueOnce({ paidPurchasesEnabled: true });
+    courseApi.get.mockResolvedValueOnce({ course: { ...course, product: { ...course.product, isFree: false, currentPricePaise: 25000 } } });
+    render(<LaunchStatusProvider><CourseDetailPage courseId={courseId} /></LaunchStatusProvider>);
+
+    const link = await screen.findByRole('link', { name: 'View purchase details' });
+    expect(link.getAttribute('href')).toBe(`/products/${course.product.slug}`);
   });
 });

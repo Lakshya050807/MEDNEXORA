@@ -74,7 +74,7 @@ export default function RegisterPage() {
 
   return (
     <AuthPageShell
-      eyebrow="GOVERNMENT COMPETITIVE EXAM PREPARATION"
+      eyebrow="RUHS B.SC. NURSING ENTRANCE LEARNING"
       title="Create your candidate account."
       description="Register to access your exam preparation dashboard and study resources."
       footer={<span>Already have an account? <a href={`/login?next=${encodeURIComponent(postAuthenticationPath())}`}>Log in</a></span>}

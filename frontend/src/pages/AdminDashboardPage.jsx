@@ -225,7 +225,7 @@ const mockTestFields = [
 const courseFields = [
   { name: 'product', label: 'Catalogue product', type: 'select', options: productOptions, required: true },
   { name: 'exam', label: 'Target examination', type: 'select', options: examOptions, required: true },
-  { name: 'category', label: 'Category', type: 'text', placeholder: 'Government Competitive Exam Preparation' },
+  { name: 'category', label: 'Category', type: 'text', placeholder: 'e.g. RUHS B.Sc. Nursing Entrance' },
   { name: 'targetAudience', label: 'Target audience', type: 'textarea', wide: true },
   { name: 'subjects', label: 'Subjects', type: 'multi-select', options: subjectOptions },
   { name: 'courseType', label: 'Course type', type: 'select', required: true, options: [{ value: 'video-course', label: 'Video course' }, { value: 'crash-course', label: 'Crash course' }] },

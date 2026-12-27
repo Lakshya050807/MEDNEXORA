@@ -8,13 +8,12 @@ export default function SiteFooter() {
       <div className="page-width footer-main">
         <div className="footer-brand-block">
           <BrandLink />
-          <p>An online learning platform with an initial focus on B.Sc. Nursing Semester 1.</p>
+          <p>Study resources and free chapter-list references for RUHS B.Sc. Nursing entrance learners.</p>
         </div>
         <nav className="footer-link-group" aria-label="Explore MEDNEXORA">
           <strong>Explore</strong>
           <a href="/target-exams">Target examinations</a>
-          <a href="/ruhs-bsc-nursing-entrance">RUHS syllabus references</a>
-          <a href="/bsc-nursing/semester-1">B.Sc. Nursing · 1st Semester</a>
+          <a href="/ruhs-bsc-nursing-entrance/syllabus">RUHS syllabus references</a>
           <a href="/study-material">Study materials</a>
           <a href="/courses">Courses</a>
           <a href="/practice">Practice and mock tests</a>

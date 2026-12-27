@@ -36,7 +36,7 @@ export default function RuhsSyllabusIndexPage() {
 
         <section className="section ruhs-syllabus-index-content" id="syllabus" aria-labelledby="ruhs-syllabus-index-heading">
           <div className="page-width">
-            <div className="ruhs-syllabus-index-notice" role="note">The lists below preserve the wording of their source documents. Apparent errors and incomplete wording are flagged separately on each page.</div>
+            <div className="ruhs-syllabus-index-notice" role="note">These lists are based on supplied documents and have not been independently verified. Source wording may contain errors or incomplete entries; consult current official examination information.</div>
             <div className="section-heading">
               <div><p className="eyebrow">SYLLABUS REFERENCES</p><h2 id="ruhs-syllabus-index-heading">Choose a <span>chapter list.</span></h2></div>
               <p className="section-intro">Public reference pages only. They do not require an account or purchase.</p>
