@@ -255,7 +255,7 @@ function preserveCourseModules(existingModules = [], incomingModules = [], { all
 }
 
 const adminFields = {
-  exam: ['name', 'slug', 'region', 'description', 'eligibility', 'syllabus', 'pattern', 'isPrimary', 'publicationStatus'],
+  exam: ['name', 'slug', 'region', 'description', 'eligibility', 'syllabus', 'pattern', 'officialExamDate', 'isPrimary', 'publicationStatus'],
   subject: ['exam', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
   chapter: ['exam', 'subject', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
   topic: ['exam', 'subject', 'chapter', 'name', 'slug', 'description', 'sortOrder', 'publicationStatus'],
@@ -265,6 +265,15 @@ const adminFields = {
   mockTest: ['product', 'exam', 'title', 'description', 'instructions', 'questionBanks', 'durationMinutes', 'questionCount', 'marksPerQuestion', 'totalMarks', 'negativeMarkingEnabled', 'negativeMarksPerQuestion', 'patternVerified', 'allowAnswerReview', 'revealExplanations', 'publicationStatus'],
 };
 
+function applyExamDateProvenance(data, request) {
+  if (data.officialExamDate === undefined || data.officialExamDate === null) return data;
+  const date = data.officialExamDate?.date;
+  const sourceUrl = data.officialExamDate?.sourceUrl;
+  if (!request.admin?._id) throw Object.assign(new Error('An authenticated administrator is required to verify an examination date.'), { status: 403 });
+  data.officialExamDate = { date, sourceUrl, verifiedAt: new Date(), verifiedBy: request.admin._id };
+  return data;
+}
+
 function adminHandlers(Model, kind, validate = async () => {}) {
   const fields = adminFields[kind];
   return {
@@ -272,6 +281,7 @@ function adminHandlers(Model, kind, validate = async () => {}) {
       let operation = `${Model.modelName ?? kind}.validate`;
       try {
         const data = toAdminBody(request.body, fields);
+        if (kind === 'exam') applyExamDateProvenance(data, request);
         if (kind === 'course' && Array.isArray(data.modules)) {
           data.modules = preserveCourseModules([], data.modules, { allowNewIds: true });
           data.lessonCount = data.modules.reduce((count, module) => count + (module.lessons?.length ?? 0), 0);
@@ -295,6 +305,7 @@ function adminHandlers(Model, kind, validate = async () => {}) {
         const document = await Model.findById(request.params.id);
         if (!document) return response.status(404).json({ message: 'The catalogue item was not found.' });
         const data = toAdminBody(request.body, fields);
+        if (kind === 'exam') applyExamDateProvenance(data, request);
         if (kind === 'course' && Array.isArray(data.modules)) {
           data.modules = preserveCourseModules(document.modules ?? [], data.modules);
           data.lessonCount = data.modules.reduce((count, module) => count + (module.lessons?.length ?? 0), 0);
