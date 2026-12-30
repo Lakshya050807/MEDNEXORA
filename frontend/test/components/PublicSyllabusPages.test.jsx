@@ -62,11 +62,12 @@ describe('public RUHS syllabus routes', () => {
     expect(screen.getByRole('link', { name: 'RUHS syllabus references' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
     expect(screen.queryByRole('form')).toBeNull();
     expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
-    expect(screen.getByText(/MEDNEXORA is independent of RUHS and does not claim official endorsement/u)).toBeTruthy();
+    expect(screen.getByText(/MEDNEXORA, an independent learning platform/u)).toBeTruthy();
+    expect(screen.queryByText(/Consult the examination authority’s official notices/u)).toBeNull();
     expect(screen.queryByText(/not independently verified|source wording may contain/iu)).toBeNull();
   });
 
-  it('renders all 19 corrected Class 11 Biology titles anonymously with the required disclaimer', async () => {
+  it('renders all 19 Class 11 Biology titles anonymously without a disclaimer box', async () => {
     window.history.replaceState({}, '', '/ruhs-bsc-nursing-entrance/syllabus/biology');
     render(<AppRoutes />);
 
@@ -75,7 +76,8 @@ describe('public RUHS syllabus routes', () => {
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(19);
     biologyTitles.forEach((title, index) => expect(items[index].textContent).toContain(title));
-    expect(screen.getByText(/Use this chapter list for study planning/u)).toBeTruthy();
+    expect(screen.queryByText(/Use this chapter list for study planning/u)).toBeNull();
+    expect(screen.queryByText(/Consult official examination notices/u)).toBeNull();
     expect(screen.queryByText(/Source wording notes/u)).toBeNull();
     expect(screen.queryByText(/appears to be a spelling error/u)).toBeNull();
     expect(screen.getByRole('link', { name: 'RUHS B.Sc. Nursing Entrance' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance');
@@ -94,7 +96,8 @@ describe('public RUHS syllabus routes', () => {
       expect(items).toHaveLength(titles.length);
       titles.forEach((title, index) => expect(items[index].textContent).toContain(title));
     }
-    expect(screen.getByText(/source PDF does not identify an education board/u)).toBeTruthy();
+    expect(screen.queryByText(/source PDF does not identify an education board/u)).toBeNull();
+    expect(screen.queryByText(/Consult the relevant authority’s official notices/u)).toBeNull();
     expect(screen.queryByText(/Source wording notes/u)).toBeNull();
     expect(screen.getByText(/Browse Biology, Physics and Chemistry chapter titles from the supplied reference PDF/u)).toBeTruthy();
     expect(screen.queryByText(/incomplete final Physics entry|not independently verified/iu)).toBeNull();

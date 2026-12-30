@@ -45,9 +45,6 @@ export default function RuhsBiologySyllabusPage() {
 
         <section className="section ruhs-biology-syllabus-content" aria-labelledby="biology-syllabus-heading">
           <div className="page-width">
-            <div className="ruhs-syllabus-notice" role="note">
-              Use this chapter list for study planning. Consult official examination notices for current entrance requirements.
-            </div>
             <div className="section-heading ruhs-biology-syllabus-heading">
               <div><p className="eyebrow">BIOLOGY · CLASS 11</p><h2 id="biology-syllabus-heading">Chapter list</h2></div>
               <p className="section-intro">19 chapter titles for reference.</p>
