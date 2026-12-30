@@ -215,6 +215,17 @@
 .admin-account-menu { display: inline-flex; align-items: center; gap: 6px; }
 .admin-students-table td:first-child strong { display: block; color: var(--deep-emerald); font-size: 11px; }
 .admin-students-table td:first-child small { color: #66786B; }
+.admin-student-creation { border-color: var(--gold-border); }
+.admin-student-creation .admin-editor-heading { margin-bottom: 8px; }
+.admin-student-creation-note { margin: 0 0 16px; color: #54685C; font-size: 12px; line-height: 1.6; }
+.admin-student-creation .admin-field input { border-color: var(--muted-border); background: var(--warm-ivory); }
+.admin-student-creation .admin-field input:focus { border-color: var(--royal-gold); box-shadow: 0 0 0 3px rgba(221, 169, 30, .2); }
+.admin-field .admin-field-error { color: #a33d37; }
+.admin-student-creation .admin-primary-button:disabled { opacity: .6; cursor: not-allowed; }
+.admin-student-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px 20px; margin: 0; padding: 6px; }
+.admin-student-details dt { color: #64776B; font-size: 10px; }
+.admin-student-details dd { margin: 3px 0 0; color: var(--deep-emerald); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.admin-student-detail-row[hidden] { display: none; }
 .admin-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; align-items: start; }
 .admin-settings-card { min-width: 0; display: grid; align-content: start; gap: 12px; padding: 22px; border: 1px solid var(--muted-border); border-radius: 13px; background: var(--white); box-shadow: 0 6px 20px rgba(3, 26, 20, .035); }
 .admin-settings-card .eyebrow { margin: 0; color: #65796D; font-size: 9px; font-weight: 800; letter-spacing: .9px; }
@@ -301,7 +312,13 @@
   .admin-course-readiness-item > ul > li .admin-readiness-link { grid-column: 2; }
   .admin-settings-logout { grid-column: auto; }
   .admin-student-total { align-self: flex-start; }
-  .admin-students-table { min-width: 1080px; }
+  .admin-students-table, .admin-students-table tbody { display: block; min-width: 0; }
+  .admin-students-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-students-table tbody tr:not(.admin-student-detail-row) { display: grid; grid-template-columns: 1fr; padding: 10px 14px; border-top: 1px solid var(--muted-border); }
+  .admin-students-table tbody tr:not(.admin-student-detail-row) td { display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: none; padding: 4px 0; border: 0; }
+  .admin-students-table tbody tr:not(.admin-student-detail-row) td:first-child { display: block; overflow-wrap: anywhere; }
+  .admin-students-table td[data-label]::before { content: attr(data-label); color: #64776B; font-weight: 650; }
+  .admin-student-detail-row td { display: block; max-width: none; padding: 10px 14px; }
 }
 
 .curriculum-panel { display: grid; gap: 18px; }
