@@ -19,8 +19,10 @@ The current app supports this layout. It does not include a platform-specific de
 
 ## 2. Runtime and build requirements
 
-- Backend: Node.js 20.19 or newer; install from `backend/`; start with `npm start`.
+- Backend: Node.js 24 LTS; install from `backend/` with `npm ci` and start with `npm start`. The backend package requires Node 24 and its npm configuration rejects incompatible engines.
 - Frontend build: Node.js 20.19.x or 22.12 or newer (as required by the frontend package); install and build from `frontend/` with `npm ci` and `npm run build`.
+
+Railpack reads `engines.node` from the backend package when the service root is `/backend`. An existing `RAILPACK_NODE_VERSION` override takes precedence; verify it is absent or set to Node 24 before a separately approved deployment. The backend npm configuration rejects incompatible Node versions during installation.
 - Publish `frontend/dist` as static files. The frontend package is not a production web server; `npm run preview` is for local preview only.
 - PowerShell users can use `npm.cmd` if script execution policy blocks `npm.ps1`.
 

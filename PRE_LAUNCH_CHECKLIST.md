@@ -12,7 +12,7 @@
 
 ## Hosting
 
-- [ ] [PRODUCTION] Choose a Node.js host supporting Node 20.19+ for the backend and Node 20.19.x or 22.12+ for the frontend build, plus static hosting or an equivalent combined service.
+- [ ] [PRODUCTION] Choose a Node.js host supporting Node 24 for the backend and Node 20.19.x or 22.12+ for the frontend build, plus static hosting or an equivalent combined service.
 - [ ] [PRODUCTION] Configure same-origin `/api/*` proxying to Express before SPA fallback.
 - [ ] [PRODUCTION] Configure SPA fallback to `index.html` for direct route visits and refreshes.
 - [ ] [PRODUCTION] Configure `PORT`, HTTPS termination and the exact trusted proxy settings.
