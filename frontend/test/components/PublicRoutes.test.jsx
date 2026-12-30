@@ -32,6 +32,9 @@ describe('public information and fallback routes', () => {
     expect(await screen.findByRole('heading', { name: 'Refund and cancellation policy' })).toBeTruthy();
     expect(screen.getByText(/Paid purchases are currently unavailable/u)).toBeTruthy();
     expect(screen.getByText(/Contacting support does not itself confirm eligibility/u)).toBeTruthy();
+    expect(screen.getByText(/Refund requests are manually reviewed within up to 7 working days/u)).toBeTruthy();
+    expect(screen.getByText(/up to 7 further working days for provider or bank processing/u)).toBeTruthy();
+    expect(screen.getByText(/Bank-credit timing may vary and is not guaranteed/u)).toBeTruthy();
     expectNoPolicyTemplatePrompts();
     expect(document.querySelector('.site-footer').textContent).not.toMatch(/awaiting owner confirmation/iu);
   });
@@ -40,7 +43,8 @@ describe('public information and fallback routes', () => {
     window.history.replaceState({}, '', '/about');
     const { unmount } = render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'About MEDNEXORA' })).toBeTruthy();
-    expect(screen.getByText(/operated by Ayush Tyagi as an individual/u)).toBeTruthy();
+    expect(screen.getByText(/online learning platform focused on RUHS B.Sc. Nursing entrance learning/u)).toBeTruthy();
+    expect(document.querySelector('main').textContent).not.toMatch(/Ayush Tyagi/u);
     expect(screen.getByText(/No affiliation with or endorsement by RUHS or another examination authority is claimed/u)).toBeTruthy();
     unmount();
 
@@ -62,7 +66,17 @@ describe('public information and fallback routes', () => {
     window.history.replaceState({}, '', '/products-and-pricing');
     render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'Products and pricing' })).toBeTruthy();
-    expect(screen.getAllByText(/Paid purchases are currently unavailable/u)).toHaveLength(2);
+    expect(screen.getByText(/Paid purchases are currently unavailable. Prices have not been finalized/u)).toBeTruthy();
+    for (const subject of ['Physics', 'Chemistry', 'Biology']) {
+      expect(screen.getByRole('heading', { name: `${subject} question bank` })).toBeTruthy();
+    }
+    expect(screen.getByRole('heading', { name: 'Complete Combo' })).toBeTruthy();
+    expect(screen.getByText(/Mock tests are included only in the Complete Combo and are not offered separately/u)).toBeTruthy();
+    expect(screen.getByText(/Access remains active until the applicable examination date is officially announced/u)).toBeTruthy();
+    expect(screen.getByText(/MEDNEXORA will extend access to cover the revised date/u)).toBeTruthy();
+    expect(screen.getByText(/access through the student account begins after payment is verified and the entitlement is activated/u)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Browse free chapter lists' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
+    expect(document.querySelector('main a[href*="checkout"]')).toBeNull();
     expect(screen.getByRole('link', { name: 'Products and pricing' }).getAttribute('href')).toBe('/products-and-pricing');
   });
 
@@ -71,18 +85,33 @@ describe('public information and fallback routes', () => {
     render(<AppRoutes />);
     expect(screen.getAllByText(/Registration availability is controlled by the live service/i)).toHaveLength(2);
     expect(screen.getByText(/When registration is closed, existing students can still use the login page/i)).toBeTruthy();
+    expect(screen.getByText(/If the examination authority postpones the exam, MEDNEXORA will extend access/u)).toBeTruthy();
+    expect(screen.getByText(/Refund requests are manually reviewed within up to 7 working days/u)).toBeTruthy();
+    expect(document.querySelector('main').textContent).not.toMatch(/Ayush Tyagi/u);
     expectNoPolicyTemplatePrompts();
 
     for (const [path, heading, status] of [
       ['/privacy-policy', 'Privacy policy', /Operational information only/u],
       ['/terms-and-conditions', 'Terms and conditions', /Paid purchases are currently unavailable/u],
-      ['/refund-cancellation-policy', 'Refund and cancellation policy', /does not promise refund eligibility/u],
+      ['/refund-cancellation-policy', 'Refund and cancellation policy', /Refund eligibility is reviewed individually/u],
     ]) {
       cleanup();
       window.history.replaceState({}, '', path);
       render(<AppRoutes />);
       expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
       expect(screen.getByText(status)).toBeTruthy();
+      if (path === '/privacy-policy') {
+        expect(screen.getByText(/The website requests fonts from Google Fonts/u)).toBeTruthy();
+        expect(screen.getByText(/There is no self-service account deletion feature/u)).toBeTruthy();
+        expect(screen.getByText(/If Razorpay is used for future purchases/u)).toBeTruthy();
+        expect(screen.getByText(/Session records are set to expire based on the configured session lifetime/u)).toBeTruthy();
+        expect(screen.getByText(/Account and learning records do not have a general automatic deletion schedule/u)).toBeTruthy();
+      }
+      if (path === '/terms-and-conditions') {
+        expect(screen.getByText(/MEDNEXORA is operated by Ayush Tyagi as an individual/u)).toBeTruthy();
+        expect(screen.getByRole('heading', { name: 'Access validity' })).toBeTruthy();
+        expect(screen.getByText(/MEDNEXORA will extend access to cover the revised examination date/u)).toBeTruthy();
+      }
       expectNoPolicyTemplatePrompts();
     }
   });
