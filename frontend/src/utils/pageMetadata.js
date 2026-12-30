@@ -1,8 +1,8 @@
 const metadata = {
-  '/': ['MEDNEXORA — RUHS B.Sc. Nursing Entrance Learning', 'Explore published study resources and free, source-based chapter lists for RUHS B.Sc. Nursing entrance learners.'],
+  '/': ['MEDNEXORA — RUHS B.Sc. Nursing Entrance Learning', 'Explore free chapter-list references and planned online courses for RUHS B.Sc. Nursing entrance preparation.'],
   '/about': ['About MEDNEXORA — RUHS B.Sc. Nursing Entrance Learning', 'Learn about MEDNEXORA, an individual-operated platform with a current public focus on RUHS B.Sc. Nursing entrance learning.'],
   '/contact': ['Contact MEDNEXORA', 'Contact MEDNEXORA support about registration, account access, payments, or refund enquiries.'],
-  '/products-and-pricing': ['Products and Pricing — MEDNEXORA', 'Free source-based syllabus references and published study resources are available. Paid purchases are currently unavailable.'],
+  '/products-and-pricing': ['Products and Pricing — MEDNEXORA', 'Explore planned Physics, Chemistry, Biology and Complete Combo online courses. Paid purchases are currently unavailable.'],
   '/faq': ['Frequently Asked Questions — MEDNEXORA', 'Answers about the current MEDNEXORA site, account access, learning catalogue, and unavailable paid purchases.'],
   '/privacy-policy': ['Interim Privacy Notice — MEDNEXORA', 'Interim information about account, session, learning, and service-provider data handled by MEDNEXORA.'],
   '/terms-and-conditions': ['Terms and Conditions — MEDNEXORA', 'Current service, account-use, content-status, and availability terms for MEDNEXORA. Paid purchases are unavailable.'],

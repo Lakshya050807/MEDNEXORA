@@ -82,7 +82,7 @@ export default function HomePage() {
             <div className="hero-copy">
               <p className="eyebrow"><span className="eyebrow-dot" /> RUHS B.SC. NURSING ENTRANCE</p>
               <h1 id="hero-title">Prepare for the RUHS <span>B.Sc. Nursing entrance.</span></h1>
-              <p className="hero-description">Browse published study resources and free, source-based chapter lists. Each listing shows its publication and content-review status.</p>
+              <p className="hero-description">Explore free chapter-list references and the published catalogue for RUHS B.Sc. Nursing entrance preparation. Online courses are planned for Physics, Chemistry and Biology.</p>
 
               <form className="hero-search" role="search" onSubmit={(event) => browseSearch(event, searchText)}>
                 <Icon name="search" size={21} />
@@ -244,7 +244,7 @@ export default function HomePage() {
               </div>
               <a className="text-button" href="/study-material?resourceType=mock-test">Browse practice <Icon name="arrow" size={17} /></a>
             </div>
-            <p className="section-intro mock-section-note">Published practice papers remain part of the existing Exam catalogue. Exam mapping is shown on each resource.</p>
+            <p className="section-intro mock-section-note">Full mock tests are planned for the Complete Combo and will not be sold separately. Published practice resources are listed by examination.</p>
             <div className="product-grid mock-product-grid">
               {mockTests.slice(0, 3).map((item) => <ProductCard key={item.id} product={item} />)}
             </div>
@@ -259,7 +259,7 @@ export default function HomePage() {
                 <p className="eyebrow">LEARN AT YOUR OWN PACE</p>
                 <h2 id="course-title">Published courses and <span>learning bundles.</span></h2>
               </div>
-              <div className="section-intro"><p>Explore the courses and bundles that administrators have published.</p><a href="/courses">Browse all courses <Icon name="arrow" size={15} /></a></div>
+              <div className="section-intro"><p>Planned online courses include chapter notes, MCQ practice, chapter tests and progress tracking. Paid purchases are currently unavailable.</p><a href="/courses">Browse all courses <Icon name="arrow" size={15} /></a></div>
             </div>
             <div className="product-grid course-product-grid">
               {coursesAndBundles.map((item) => <ProductCard key={item.id} product={item} />)}

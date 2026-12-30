@@ -43,7 +43,7 @@ describe('public information and fallback routes', () => {
     window.history.replaceState({}, '', '/about');
     const { unmount } = render(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'About MEDNEXORA' })).toBeTruthy();
-    expect(screen.getByText(/online learning platform focused on RUHS B.Sc. Nursing entrance learning/u)).toBeTruthy();
+    expect(screen.getByText(/online learning platform for students preparing for the RUHS B.Sc. Nursing entrance examination/u)).toBeTruthy();
     expect(document.querySelector('main').textContent).not.toMatch(/Ayush Tyagi/u);
     expect(screen.getByText(/No affiliation with or endorsement by RUHS or another examination authority is claimed/u)).toBeTruthy();
     unmount();
@@ -68,13 +68,14 @@ describe('public information and fallback routes', () => {
     expect(await screen.findByRole('heading', { name: 'Products and pricing' })).toBeTruthy();
     expect(screen.getByText(/Paid purchases are currently unavailable. Prices have not been finalized/u)).toBeTruthy();
     for (const subject of ['Physics', 'Chemistry', 'Biology']) {
-      expect(screen.getByRole('heading', { name: `${subject} question bank` })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: `${subject} course` })).toBeTruthy();
     }
     expect(screen.getByRole('heading', { name: 'Complete Combo' })).toBeTruthy();
-    expect(screen.getByText(/Mock tests are included only in the Complete Combo and are not offered separately/u)).toBeTruthy();
-    expect(screen.getByText(/Access remains active until the applicable examination date is officially announced/u)).toBeTruthy();
-    expect(screen.getByText(/MEDNEXORA will extend access to cover the revised date/u)).toBeTruthy();
-    expect(screen.getByText(/access through the student account begins after payment is verified and the entitlement is activated/u)).toBeTruthy();
+    expect(screen.getByText(/Mock tests are included only in the Complete Combo and are not sold separately/u)).toBeTruthy();
+    expect(screen.getByText(/Access stays active while the applicable examination date is unannounced/u)).toBeTruthy();
+    expect(screen.getByText(/MEDNEXORA will extend access if the authority postpones the exam/u)).toBeTruthy();
+    expect(screen.getByText(/online access through the student account/u)).toBeTruthy();
+    expect(screen.getAllByText(/chapter notes, MCQ practice, chapter tests and progress tracking/u)).toHaveLength(3);
     expect(screen.getByRole('link', { name: 'Browse free chapter lists' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
     expect(document.querySelector('main a[href*="checkout"]')).toBeNull();
     expect(screen.getByRole('link', { name: 'Products and pricing' }).getAttribute('href')).toBe('/products-and-pricing');
