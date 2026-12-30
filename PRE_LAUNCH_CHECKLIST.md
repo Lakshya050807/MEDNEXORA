@@ -4,7 +4,7 @@
 
 ## Domain
 
-- [ ] [OWNER] Select and confirm the public domain; no domain is configured by this project.
+- [ ] [PRODUCTION] Independently verify the deployment and HTTPS response for the intended domain `mednexora.site`.
 - [ ] [PRODUCTION] Point DNS to the chosen hosting provider.
 - [ ] [PRODUCTION] Provision HTTPS and verify HTTP redirects to HTTPS.
 - [ ] [PRODUCTION] Set frontend `PUBLIC_SITE_URL` and backend `APP_ORIGIN` to the exact confirmed origin.
@@ -34,7 +34,7 @@
 - [ ] [PRODUCTION] Set `NODE_ENV=production`.
 - [ ] [PRODUCTION] Set a unique `SESSION_SECRET` with at least 32 bytes.
 - [ ] [PRODUCTION] Set exact HTTPS `APP_ORIGIN`.
-- [ ] [PRODUCTION] Set live Razorpay mode and the required backend-only credentials after the payment operator confirms readiness.
+- [ ] [OWNER] Keep paid purchases disabled until separate payment approval and verified provider readiness.
 - [ ] [PRODUCTION] Set an explicit absolute `PRIVATE_STORAGE_DIR` and verify it is a mounted persistent volume outside frontend static files.
 - [ ] [PRODUCTION] Start with `npm start` and verify `GET /api/health` returns `200`.
 - [ ] [PRODUCTION] Confirm operational logs do not include passwords, cookies, credentials or private file contents.
@@ -61,7 +61,7 @@
 ## Razorpay
 
 - [ ] [OWNER] Complete Razorpay account activation and live-mode requirements separately.
-- [ ] [PRODUCTION] Set `RAZORPAY_MODE=live` and live credentials in the backend secret store only.
+- [ ] [OWNER] Keep live payment activation outside this release until explicitly approved.
 - [ ] [PRODUCTION] Configure webhook URL and secret; confirm supported event names with the current handler.
 - [ ] [PRODUCTION] Verify test credentials are not present in the production environment.
 - [ ] [OWNER] Do not run a live payment or refund without explicit authorization and a documented reconciliation plan.
@@ -71,9 +71,9 @@
 - [ ] [OWNER] Confirm a monitored student-support contact channel.
 - [ ] [OWNER] Replace Privacy Policy placeholders with actual collection, use, sharing, retention and request-handling details.
 - [ ] [OWNER] Replace Terms placeholders with approved account, content, purchase and access terms.
-- [ ] [OWNER] Set the actual Refund and Cancellation rules, exceptions and process; no timeframe or promise is currently supplied.
-- [ ] [OWNER] Confirm public business identity/contact details only if they should be disclosed.
-- [ ] [OWNER] Review legal pages before public launch. They are currently drafts and marked `noindex` by the client app.
+- [ ] [OWNER] Confirm remaining Refund and Cancellation eligibility and exception details. The published interim notice separates up to 7 working days for review from up to 7 further working days for provider/bank processing, without guaranteeing bank credit.
+- [ ] [OWNER] Confirm seller identity against Razorpay KYC and approve any legally required public disclosures.
+- [ ] [OWNER] Review interim FAQ, Privacy, Terms and Refund pages. About and Contact are public. Interim pages are marked `noindex` by the client app. Confirm provider/log retention and account-deletion handling.
 
 ## Security
 
@@ -87,7 +87,7 @@
 ## Student registration and login
 
 - [x] [LOCAL] Registration, login, logout, protected routes and session tests passed in the latest local suite.
-- [ ] [PRODUCTION] Verify registration/login over HTTPS with an owner-approved test account.
+- [ ] [PRODUCTION] Verify login over HTTPS with an owner-approved test account. Keep public registration disabled.
 - [ ] [PRODUCTION] Verify logout expires the session and protected pages/API data are not available afterward.
 
 ## Admin login
@@ -117,8 +117,8 @@
 
 ## Backup and recovery
 
-- [ ] [PRODUCTION] Enable scheduled MongoDB backups or point-in-time recovery.
-- [ ] [PRODUCTION] Enable encrypted private-file backups with restricted access.
+- [ ] [PRODUCTION] Verify Atlas backup availability and a successful isolated restore. Backup/restore status is unverified.
+- [ ] [PRODUCTION] Establish encrypted, restricted private-file backups. The Railway private-file volume is reported to have no backup schedule.
 - [ ] [PRODUCTION] Test full restore of MongoDB and private files in a non-production environment.
 - [ ] [PRODUCTION] Keep prior frontend/backend release artifacts for code rollback.
 - [ ] [PRODUCTION] Document who can trigger rollback and how to handle database/index changes made after the release.

@@ -6,7 +6,6 @@ import SiteHeader from '../components/SiteHeader.jsx';
 import SiteFooter from '../components/SiteFooter.jsx';
 import { categories } from '../data/catalog.js';
 import { catalogApi } from '../services/catalogApi.js';
-import './NursingSemesterPage.css';
 
 function scrollToFeatured() {
   requestAnimationFrame(() => document.getElementById('featured')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -26,9 +25,6 @@ export default function HomePage() {
   const [subjects, setSubjects] = useState([]);
   const [catalogState, setCatalogState] = useState('loading');
   const [retryCount, setRetryCount] = useState(0);
-  const [semesterCatalogue, setSemesterCatalogue] = useState({ subjects: [], courses: [] });
-  const [semesterState, setSemesterState] = useState('loading');
-  const [semesterRetryCount, setSemesterRetryCount] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,26 +43,6 @@ export default function HomePage() {
     });
     return () => controller.abort();
   }, [retryCount]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setSemesterState('loading');
-    catalogApi.getSemesterCatalog('bsc-nursing', 1, { signal: controller.signal })
-      .then((catalogue) => {
-        setSemesterCatalogue({ subjects: catalogue.subjects ?? [], courses: catalogue.courses ?? [] });
-        setSemesterState('ready');
-      })
-      .catch((error) => {
-        if (error?.name === 'AbortError') return;
-        if (error?.status === 404) {
-          setSemesterCatalogue({ subjects: [], courses: [] });
-          setSemesterState('preparing');
-          return;
-        }
-        setSemesterState('error');
-      });
-    return () => controller.abort();
-  }, [semesterRetryCount]);
 
   const filteredMaterials = useMemo(() => {
     const query = searchText.trim().toLocaleLowerCase();
@@ -157,29 +133,6 @@ export default function HomePage() {
             </div>
           </div>
           <div className="hero-bottom-rule"><span /> <span>RUHS B.SC. NURSING ENTRANCE · STUDY RESOURCES</span> <span /></div>
-        </section>
-
-        <section className="section target-exams-section nursing-home-section" id="nursing-semester-1" aria-labelledby="nursing-home-title">
-          <div className="page-width">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">ACADEMIC CATALOGUE</p>
-                <h2 id="nursing-home-title">Other <span>academic programmes.</span></h2>
-              </div>
-              <p className="section-intro">Explore separate programmes and their current published-content status.</p>
-            </div>
-            <div className="nursing-home-launch-card">
-              <div>
-                <h3>{semesterState === 'loading' ? 'Checking the Semester 1 catalogue' : semesterState === 'error' ? 'Semester 1 catalogue is temporarily unavailable' : semesterState === 'preparing' ? 'Semester 1 content is being prepared' : semesterCatalogue.subjects.length || semesterCatalogue.courses.length ? 'Published Semester 1 content is available' : 'Semester 1 content is being prepared'}</h3>
-                <p>{semesterState === 'loading' ? 'Checking for published subjects and courses.' : semesterState === 'error' ? 'The academic catalogue could not be reached. Try again or open the Semester 1 catalogue for its latest status.' : semesterState === 'preparing' ? 'The Semester 1 catalogue is not available right now. Published subjects and learning resources will appear here when available.' : semesterCatalogue.subjects.length || semesterCatalogue.courses.length ? `${semesterCatalogue.subjects.length} published subject${semesterCatalogue.subjects.length === 1 ? '' : 's'} and ${semesterCatalogue.courses.length} published course${semesterCatalogue.courses.length === 1 ? '' : 's'} are currently listed.` : 'Subjects, lessons and learning resources will appear here after publication. Material awaiting review will carry an UNVERIFIED MATERIAL notice.'}</p>
-                <p className="nursing-home-launch-note">Student registration and paid purchases remain unavailable in this public experience.</p>
-              </div>
-              <div className="nursing-home-launch-actions">
-                {semesterState === 'error' && <button className="secondary-button" type="button" onClick={() => setSemesterRetryCount((count) => count + 1)}>Try again</button>}
-                <a className="course-primary-link" href="/bsc-nursing/semester-1">View Semester 1 catalogue <Icon name="arrowUpRight" size={16} /></a>
-              </div>
-            </div>
-          </div>
         </section>
 
         <section className="section target-exams-section" id="target-exams" aria-labelledby="target-exams-title">

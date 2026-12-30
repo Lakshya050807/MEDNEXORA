@@ -1,12 +1,12 @@
 # MEDNEXORA Public Launch Readiness
 
-This is an owner-input and approval checklist, not legal advice. The existing `OWNER_LAUNCH_INPUTS.md` contains prompts and examples, not completed owner answers. No answers, policies, approvals, or business details have been inferred here.
-
-The public footer also contains two owner-confirmation notices for business/service information and examination information sources/limitations. These are covered by the About Us and exam-information inputs below and must be updated only after the corresponding owner wording is confirmed.
+This checklist records owner inputs and release evidence. It is not legal advice. `OWNER_LAUNCH_INPUTS.md` contains prompts and examples, not completed owner answers. Do not infer approvals from this document.
 
 ## Current state
 
-All six public information pages below are unfinished. Each page is visibly marked **DRAFT — NOT APPROVED FOR PUBLIC USE** and remains excluded from search indexing. Public registration and new paid checkouts are disabled by default in production. Existing student login, free-resource claims, free-course enrollment, and verification of existing payment orders remain separate from this gate.
+About and Contact are public pages. FAQ, Privacy, Terms and Refund remain interim where owner or provider confirmation is outstanding. Review each page against the actual implementation and obtain approval before opening registration or paid purchases. Both remain disabled in Production.
+
+Privacy provider/log retention and account-deletion handling require owner verification. Seller identity must match Razorpay KYC. The Railway private-file volume is reported to have no backup schedule. MongoDB Atlas backup and isolated restore have not been verified. Production deployment and domain status require independent hosting and HTTPS evidence.
 
 ## Pages and owner inputs still required
 
@@ -60,27 +60,8 @@ All six public information pages below are unfinished. Each page is visibly mark
 - [ ] Access behavior after full/partial refund or cancellation, consistent with the implemented access rules.
 - [ ] Support contact, approving owner/role, effective date/version, and appropriate review of the final text.
 
-## Activation procedure
+## Release approval
 
-The server fails closed in a production runtime. Production defaults registration and new paid checkouts to disabled. Enabling either feature requires all six explicit page-approval settings below to be `true`; otherwise startup is rejected. This is an operator declaration, not an automatic policy approval. The website pages themselves must first be replaced with final owner-approved text and their draft notices removed in a reviewed code change.
-
-After every page is complete and approved:
-
-1. Set all six `PUBLIC_*_APPROVED=true` approval variables in the backend deployment environment.
-2. Explicitly set `PUBLIC_BETA_REGISTRATION_ENABLED=true` to open public account creation.
-3. To accept paid purchases, additionally set `PUBLIC_BETA_PAID_PURCHASES_ENABLED=true`. Paid purchases are rejected unless `APP_ENV=production`; the existing production configuration also requires `RAZORPAY_MODE=live` and the required live credentials. This gate does not configure payment credentials or change payment verification.
-4. Keep either feature variable `false` or unset to leave that feature closed. Do not change Railway or Vercel configuration as part of this checklist without a separate deployment approval.
-5. Check `GET /api/launch/status` after a reviewed deployment. It returns only whether registration and paid purchases are enabled; it does not expose the approval settings.
-
-Approval variables:
-
-- `PUBLIC_ABOUT_PAGE_APPROVED`
-- `PUBLIC_CONTACT_PAGE_APPROVED`
-- `PUBLIC_FAQ_PAGE_APPROVED`
-- `PUBLIC_PRIVACY_POLICY_APPROVED`
-- `PUBLIC_TERMS_PAGE_APPROVED`
-- `PUBLIC_REFUND_POLICY_APPROVED`
-- `PUBLIC_BETA_REGISTRATION_ENABLED`
-- `PUBLIC_BETA_PAID_PURCHASES_ENABLED`
+Keep registration and paid purchases disabled until the owner approves the public policies and the relevant operational and payment checks are complete. Verify the actual deployed commit, domain and launch status independently before any activation. Review backup and restore evidence for both database records and private files. No hosted settings are changed by this checklist.
 
 No production environment variables were changed for this checklist.
