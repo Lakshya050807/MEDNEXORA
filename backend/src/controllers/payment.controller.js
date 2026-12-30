@@ -348,7 +348,7 @@ export function createPaymentController({
         amount: order.amountPaise,
         currency: order.currency,
         name: 'MEDNEXORA',
-        description: 'Government Competitive Exam Preparation resources',
+        description: 'MEDNEXORA RUHS B.Sc. Nursing entrance learning resources',
       },
     };
   }
