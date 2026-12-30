@@ -9,7 +9,7 @@ import { AuthApiError, authApi } from '../services/authApi.js';
 const resourceLabels = {
   notes: 'Study notes',
   'practice-paper': 'Practice paper',
-  'previous-year-paper': 'Verified previous-year paper',
+  'previous-year-paper': 'Previous-year paper',
   'mock-test': 'Mock test',
   'video-course': 'Recorded course',
   'crash-course': 'Crash course',

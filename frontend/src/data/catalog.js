@@ -8,8 +8,8 @@ export const categories = [
   },
   {
     id: 'previous-year-papers',
-    title: 'Verified previous-year papers',
-    description: 'Shown only with source and legal-availability verification.',
+    title: 'Previous-year papers',
+    description: 'Previous-year papers listed separately from original practice materials.',
     icon: 'file',
     resourceTypes: ['previous-year-paper'],
   },
@@ -46,7 +46,7 @@ export const categories = [
 export const resourceTypes = [
   { id: 'notes', label: 'Notes' },
   { id: 'practice-paper', label: 'Practice papers & MCQs' },
-  { id: 'previous-year-paper', label: 'Verified previous-year papers' },
+  { id: 'previous-year-paper', label: 'Previous-year papers' },
   { id: 'mock-test', label: 'Mock tests' },
   { id: 'video-course', label: 'Recorded video courses' },
   { id: 'crash-course', label: 'Crash courses' },

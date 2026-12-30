@@ -151,7 +151,7 @@ export default function StudyMaterialPage() {
             <div className="catalog-hero-copy">
               <p className="eyebrow"><span className="eyebrow-dot" /> RUHS B.SC. NURSING ENTRANCE</p>
               <h1 id="catalog-title">Find resources for your <span>target entrance exam.</span></h1>
-              <p>Browse published notes, practice papers, mock tests and courses. Previous-year papers are identified separately and shown as verified only when their source and permitted use have been checked.</p>
+              <p>Browse published notes, practice papers, mock tests and courses. Previous-year papers are listed separately from original practice materials.</p>
             </div>
             <form className="catalog-search" role="search" onSubmit={(event) => event.preventDefault()}>
               <Icon name="search" size={21} />
@@ -164,7 +164,7 @@ export default function StudyMaterialPage() {
 
         <section className="catalog-section" id="catalog-results" aria-labelledby="results-title">
           <div className="page-width">
-            <div className="catalog-notice"><Icon name="shield" size={16} /><span>Only published resources are listed. Original practice papers are labeled separately from verified previous-year papers, which require source and legal-availability records.</span></div>
+            <div className="catalog-notice"><Icon name="shield" size={16} /><span>Browse published resources and use the filters to find the material you need.</span></div>
             {configError && <p className="catalog-config-warning" role="status">Exam, subject, chapter or topic options could not be loaded: {configError}</p>}
 
             <div className="catalog-content-layout">
@@ -245,7 +245,7 @@ export default function StudyMaterialPage() {
                 {loadState === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Loading entrance resources</h3><p>Searching the published catalogue.</p></div>}
                 {loadState === 'error' && <div className="catalog-state-panel" role="alert"><span className="state-icon"><Icon name="file" size={23} /></span><h3>We couldn’t load the catalogue</h3><p>{loadError}</p><button className="secondary-button" type="button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button></div>}
                 {loadState === 'ready' && materials.length > 0 && <div className="product-grid catalog-product-grid">{materials.map((material) => <ProductCard key={material.id} product={material} />)}</div>}
-                {loadState === 'ready' && materials.length === 0 && <div className="empty-results"><span className="empty-icon"><Icon name="search" size={25} /></span><h3>No matching published resources</h3><p>{resourceType === 'previous-year-paper' ? 'No verified previous-year papers are currently published for these filters.' : 'Try another subject or topic, widen the price range, or clear the filters.'}</p><button className="secondary-button" type="button" onClick={clearFilters}>Clear filters</button></div>}
+                {loadState === 'ready' && materials.length === 0 && <div className="empty-results"><span className="empty-icon"><Icon name="search" size={25} /></span><h3>No matching published resources</h3><p>{resourceType === 'previous-year-paper' ? 'No previous-year papers are currently published for these filters.' : 'Try another subject or topic, widen the price range, or clear the filters.'}</p><button className="secondary-button" type="button" onClick={clearFilters}>Clear filters</button></div>}
 
                 {loadState === 'ready' && pagination.pages > 1 && <nav className="catalog-pagination" aria-label="Catalogue pages">
                   <button className="secondary-button" type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button>

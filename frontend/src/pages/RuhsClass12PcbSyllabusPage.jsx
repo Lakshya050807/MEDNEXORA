@@ -2,7 +2,7 @@ import SiteFooter from '../components/SiteFooter.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import './RuhsClass12PcbSyllabusPage.css';
 
-// Source review remains pending for several supplied titles. Keep every Class 12 string verbatim until the PDF owner confirms corrections; Physics entry 14 is visibly truncated in the source.
+// Preserve the supplied chapter titles and their order verbatim.
 const subjects = [
   {
     name: 'Biology',
@@ -73,14 +73,14 @@ export default function RuhsClass12PcbSyllabusPage() {
             </nav>
             <p className="eyebrow">FREE PUBLIC EDUCATIONAL REFERENCE</p>
             <h1>Class 12 PCB Chapter List</h1>
-            <p>Biology, Physics and Chemistry titles are reproduced from the supplied reference PDF. The list retains the source wording and its incomplete final Physics entry.</p>
+            <p>Browse Biology, Physics and Chemistry chapter titles from the supplied reference PDF.</p>
           </div>
         </section>
 
         <section className="section ruhs-class12-pcb-content" aria-label="Class 12 PCB chapter lists">
           <div className="page-width">
             <div className="ruhs-class12-pcb-notice" role="note">
-              Chapter lists provided for free educational reference. The source PDF does not identify an education board. These lists have not been independently verified as an official or complete syllabus for any examination.
+              These chapter lists are free educational references. The source PDF does not identify an education board. Consult the relevant authority’s official notices for examination requirements.
             </div>
 
             <div className="ruhs-class12-subjects">

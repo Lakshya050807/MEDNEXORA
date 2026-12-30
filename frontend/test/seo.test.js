@@ -64,7 +64,8 @@ test('protected routes and interim policy pages are marked noindex', () => {
   assert.equal(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb').robots, 'index, follow');
   assert.equal(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus').robots, 'index, follow');
   assert.equal(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus').title, pageMetadataFor('/ruhs-bsc-nursing-entrance').title);
-  assert.match(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb').description, /source does not identify an education board/u);
+  assert.match(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb').description, /free Class 12 Biology, Physics and Chemistry chapter lists/iu);
+  assert.doesNotMatch(pageMetadataFor('/ruhs-bsc-nursing-entrance/syllabus/biology').description, /official RUHS syllabus/iu);
 });
 
 test('public catalogue metadata uses truthful RUHS entrance and configured-exam language', () => {
