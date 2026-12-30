@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { localPrivatePdfPath, maxPrivatePdfBytes } from '../services/privatePdfStorage.js';
 import { publishedExamFilter } from '../services/examPublication.js';
+import { isEntitlementExpired } from '../services/examAccess.js';
 
 const courseTypes = new Set(['video-course', 'crash-course']);
 const freeMaterialTypes = new Set(['notes', 'practice-paper', 'previous-year-paper']);
@@ -88,7 +89,7 @@ const topicPopulate = {
 };
 const examPopulate = {
   path: 'exam',
-  select: 'name slug region publicationStatus',
+  select: 'name slug region publicationStatus officialExamDate',
   match: publishedExamFilter(),
 };
 const topicsPopulate = {
@@ -263,10 +264,15 @@ export function createStudentController({
       })
       : [];
     const configuredCourseByProductId = new Map(configuredCourses.map((course) => [idOf(course.product), course]));
-    const purchasedProducts = accessibleProducts.filter((product) => isPublishedCatalogueProduct(product)
-      || isPublishedConfiguredCourseProduct(product, configuredCourseByProductId.get(idOf(product))));
-    const productById = new Map(purchasedProducts.map((product) => [idOf(product), product]));
     const accessByProduct = new Map([...paidAccessRows, ...freeAccessRows].map((access) => [idOf(access.product), access]));
+    const purchasedProducts = accessibleProducts.filter((product) => {
+      const access = accessByProduct.get(idOf(product));
+      return (isPublishedCatalogueProduct(product)
+        || isPublishedConfiguredCourseProduct(product, configuredCourseByProductId.get(idOf(product))))
+        && !isEntitlementExpired(access, product.exam);
+    });
+    const productById = new Map(purchasedProducts.map((product) => [idOf(product), product]));
+
     const visibleFreeProducts = freeProducts.filter(isPublishedCatalogueProduct);
     const freeProductIds = idSet(visibleFreeProducts);
     const availableProductIds = new Set([
@@ -466,6 +472,7 @@ export function createStudentController({
           if (existing.source !== 'free') {
             const verifiedOrder = await queryRows(OrderModel.findOne({ _id: existing.order, student: studentId, status: { $in: ['paid', 'partially_refunded'] }, paymentVerifiedAt: { $ne: null } }), { select: '_id' });
             if (!verifiedOrder) return response.status(403).json({ message: 'This resource access could not be verified.' });
+            if (isEntitlementExpired(existing, product.exam)) return response.status(403).json({ message: 'Paid access for this examination has expired.' });
           }
           return response.status(200).json({ access: { productId, source: existing.source ?? 'purchase', grantedAt: existing.grantedAt ?? existing.createdAt ?? null } });
         }
@@ -482,6 +489,7 @@ export function createStudentController({
           if (latest.source !== 'free') {
             const verifiedOrder = await queryRows(OrderModel.findOne({ _id: latest.order, student: studentId, status: { $in: ['paid', 'partially_refunded'] }, paymentVerifiedAt: { $ne: null } }), { select: '_id' });
             if (!verifiedOrder) return response.status(403).json({ message: 'This resource access could not be verified.' });
+            if (isEntitlementExpired(latest, product.exam)) return response.status(403).json({ message: 'Paid access for this examination has expired.' });
           }
           return response.status(200).json({ access: { productId, source: latest.source ?? 'purchase', grantedAt: latest.grantedAt ?? latest.createdAt ?? null } });
         }
@@ -514,6 +522,7 @@ export function createStudentController({
             paymentVerifiedAt: { $ne: null },
           }), { select: '_id' });
           if (!verifiedOrder) return response.status(403).json({ message: 'A verified purchase is required to download this resource.' });
+          if (isEntitlementExpired(access, product.exam)) return response.status(403).json({ message: 'Paid access for this examination has expired.' });
         }
 
         const localPath = localPrivatePdfPath(product.contentUrl, privateStorageDir);

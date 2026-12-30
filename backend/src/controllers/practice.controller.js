@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { isEntitlementExpired } from '../services/examAccess.js';
+import { createAttemptAccessChecker } from '../services/attemptAccess.js';
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -113,15 +115,29 @@ export function createPracticeController({
   async function checkProductAccess(productId, studentId) {
     if (!productId) return { allowed: false, product: null };
     let query = ProductModel.findById(productId);
-    if (typeof query?.select === 'function') query = query.select('_id title publicationStatus currentPricePaise resourceType');
+    if (typeof query?.select === 'function') query = query.select('_id title publicationStatus currentPricePaise resourceType exam');
+    if (typeof query?.populate === 'function') query = query.populate({ path: 'exam', select: 'officialExamDate publicationStatus' });
     if (typeof query?.lean === 'function') query = query.lean();
     const product = await query;
     if (!product || product.publicationStatus !== 'published') return { allowed: false, product: null };
     if (!Number.isSafeInteger(product.currentPricePaise)) return { allowed: false, product };
     if (product.currentPricePaise === 0) return { allowed: true, product };
-    const access = await PurchasedAccessModel.exists({ student: studentId, product: productId, status: 'active' });
-    return { allowed: Boolean(access), product };
+    let access;
+    if (typeof PurchasedAccessModel.findOne === 'function') {
+      let accessQuery = PurchasedAccessModel.findOne({ student: studentId, product: productId, status: 'active' });
+      if (typeof accessQuery?.lean === 'function') accessQuery = accessQuery.lean();
+      access = await accessQuery;
+    } else {
+      access = await PurchasedAccessModel.exists({ student: studentId, product: productId, status: 'active' });
+    }
+    return { allowed: Boolean(access && !isEntitlementExpired(access, product.exam)), product };
   }
+
+  const checkAttemptAccess = createAttemptAccessChecker({
+    loadMockTest,
+    loadQuestionBank,
+    checkProductAccess,
+  });
 
   async function loadQuestionBank(id) {
     let query = QuestionBankModel.findOne({ _id: id, publicationStatus: 'published' });
@@ -303,6 +319,7 @@ export function createPracticeController({
       if (typeof existingQuery?.select === 'function') existingQuery.select('+answerKey');
       const existing = await existingQuery;
       if (existing) {
+        if (!await checkAttemptAccess(existing, request.user._id)) return response.status(403).json({ message: 'Paid access for this examination is no longer active.' });
         const current = await autoSubmitIfExpired(existing, request.user._id);
         return response.status(200).json({ attempt: serializeAttempt(current), resumed: current.status === 'in-progress' });
       }
@@ -362,7 +379,9 @@ export function createPracticeController({
           const query = TestAttemptModel.findOne({ student: request.user._id, mockTest: request.body?.mockTestId, mode: 'mock', status: 'in-progress' });
           if (typeof query?.select === 'function') query.select('+answerKey');
           const active = await query;
-          if (active) return response.status(200).json({ attempt: serializeAttempt(active), resumed: true });
+          if (active && await checkAttemptAccess(active, request.user._id)) {
+            return response.status(200).json({ attempt: serializeAttempt(active), resumed: true });
+          }
         } catch { /* Return the original safe conflict below. */ }
         return response.status(409).json({ message: 'An attempt for this mock test is already being started.' });
       }
@@ -494,6 +513,7 @@ export function createPracticeController({
         if (!validId(request.params.id)) return response.status(400).json({ message: 'Attempt ID must be valid.' });
         let attempt = await findAttempt(request.params.id, request.user._id);
         if (!attempt) return response.status(404).json({ message: 'This attempt could not be found.' });
+        if (!await checkAttemptAccess(attempt, request.user._id)) return response.status(403).json({ message: 'Paid access for this examination is no longer active.' });
         attempt = await autoSubmitIfExpired(attempt, request.user._id);
         return response.status(200).json({ attempt: serializeAttempt(attempt) });
       } catch (error) { return next(error); }
@@ -504,6 +524,7 @@ export function createPracticeController({
         if (!validId(id) || !validId(questionId)) return response.status(400).json({ message: 'Attempt and question IDs must be valid.' });
         let attempt = await findAttempt(id, request.user._id);
         if (!attempt) return response.status(404).json({ message: 'This attempt could not be found.' });
+        if (!await checkAttemptAccess(attempt, request.user._id)) return response.status(403).json({ message: 'Paid access for this examination is no longer active.' });
         attempt = await autoSubmitIfExpired(attempt, request.user._id);
         if (attempt.status !== 'in-progress') return response.status(409).json({ message: 'This attempt has already been submitted.' });
         const questionIndex = attempt.questions.findIndex((question) => idString(question.questionId) === questionId);
@@ -550,6 +571,7 @@ export function createPracticeController({
         if (!validId(request.params.id)) return response.status(400).json({ message: 'Attempt ID must be valid.' });
         const attempt = await findAttempt(request.params.id, request.user._id);
         if (!attempt) return response.status(404).json({ message: 'This attempt could not be found.' });
+        if (!await checkAttemptAccess(attempt, request.user._id)) return response.status(403).json({ message: 'Paid access for this examination is no longer active.' });
         const submitted = attempt.status === 'in-progress' ? await scoreAndSubmit(attempt, request.user._id) : attempt;
         return response.status(200).json({ attempt: serializeAttempt(submitted), idempotent: attempt.status !== 'in-progress' });
       } catch (error) { return next(error); }

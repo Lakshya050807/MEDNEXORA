@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { publishedExamFilter } from '../services/examPublication.js';
+import { isEntitlementExpired } from '../services/examAccess.js';
 
 const supportedCourseTypes = ['video-course', 'crash-course'];
 const publicProviderNames = new Set(['youtube', 'vimeo']);
@@ -182,15 +183,15 @@ export function serializeCourse(value) {
 function populateCourse(query) {
   return query
     .populate({ path: 'product', select: 'title slug description thumbnailUrl resourceType pricePaise discountPaise currentPricePaise publicationStatus', match: { publicationStatus: 'published' } })
-    .populate({ path: 'exam', select: 'name slug region publicationStatus', match: publishedExamFilter() })
+    .populate({ path: 'exam', select: 'name slug region publicationStatus officialExamDate', match: publishedExamFilter() })
     .populate({ path: 'subjects', select: 'name slug publicationStatus exam' })
     .populate({ path: 'modules.subject', select: 'name slug publicationStatus exam', populate: { path: 'exam', select: 'publicationStatus' } })
     .populate({ path: 'modules.chapter', select: 'name slug publicationStatus subject exam', populate: [
       { path: 'subject', select: 'publicationStatus' },
-      { path: 'exam', select: 'publicationStatus' },
+      { path: 'exam', select: 'publicationStatus officialExamDate' },
     ] })
     .populate({ path: 'modules.lessons.topic', select: 'name slug publicationStatus exam subject chapter', populate: [
-      { path: 'exam', select: 'publicationStatus' },
+      { path: 'exam', select: 'publicationStatus officialExamDate' },
       { path: 'subject', select: 'publicationStatus' },
       { path: 'chapter', select: 'publicationStatus subject exam' },
     ] });
@@ -204,7 +205,10 @@ async function getPublishedCourse(CourseModel, courseId) {
 }
 
 async function hasCourseAccess({ course, studentId, PurchasedAccessModel }) {
-  return Boolean(await PurchasedAccessModel.exists({ student: studentId, product: idOf(course.product), status: 'active' }));
+  let query = PurchasedAccessModel.findOne({ student: studentId, product: idOf(course.product), status: 'active' });
+  if (typeof query?.lean === 'function') query = query.lean();
+  const access = await query;
+  return Boolean(access && !isEntitlementExpired(access, course.exam));
 }
 
 function getLesson(course, lessonId) {
@@ -355,7 +359,10 @@ export function createStudentCourseController({ CourseModel, CourseProgressModel
         const progressByCourse = new Map((savedProgress ?? []).map((entry) => [idOf(entry.course), entry]));
         const courseFilter = { publicationStatus: 'published', product: { $in: [...enrolledProductIds] } };
         const courses = await populateCourse(CourseModel.find(courseFilter)).sort({ updatedAt: -1 }).lean();
-        const items = courses.filter((course) => course.product && course.exam).map((course) => ({
+        const items = courses.filter((course) => {
+          const access = accessByProduct.get(idOf(course.product));
+          return course.product && course.exam && access && !isEntitlementExpired(access, course.exam);
+        }).map((course) => ({
           ...serializeWithProgress(course, progressByCourse.get(idOf(course))),
           accessType: accessByProduct.get(idOf(course.product))?.source === 'free' ? 'free' : 'purchased',
           continueLessonId: visibleLastLessonId(course, progressByCourse.get(idOf(course))),
@@ -375,6 +382,7 @@ export function createStudentCourseController({ CourseModel, CourseProgressModel
         const productId = idOf(course.product);
         const existing = await queryLean(PurchasedAccessModel.findOne({ student: studentId, product: productId }));
         if (existing?.status === 'active') {
+          if (isEntitlementExpired(existing, course.exam)) return response.status(403).json({ message: 'Paid access for this examination has expired.' });
           return response.status(200).json({ access: { courseId: idOf(course), productId, source: existing.source ?? 'purchase', grantedAt: existing.grantedAt ?? existing.createdAt ?? null } });
         }
         if (existing) return response.status(409).json({ message: 'This course has a revoked access record. Contact support if you think this is an error.' });
