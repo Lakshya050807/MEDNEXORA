@@ -52,34 +52,22 @@ describe('B.Sc. Nursing 1st Semester section', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('foregrounds RUHS entrance resources while retaining the Semester 1 catalogue as a secondary route', async () => {
-    catalogApi.getSemesterCatalog.mockResolvedValueOnce({ subjects: [], courses: [] });
+  it('foregrounds RUHS resources without a Semester 1 teaser or catalogue request', async () => {
     render(<HomePage />);
     expect(screen.getByRole('heading', { name: 'Prepare for the RUHS B.Sc. Nursing entrance.' })).toBeTruthy();
-    expect(document.querySelector('.hero-section .hero-visual')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Explore syllabus references/u }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
     expect(screen.getByRole('link', { name: /Contact support/u }).getAttribute('href')).toBe('/contact');
-    expect(screen.queryByText(/No testimonials are invented|Feedback.*pending/i)).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Other academic programmes.' })).toBeTruthy();
-    expect((await screen.findByRole('heading', { name: /Browse configured target examinations/u })).textContent).toContain('Browse configured');
-    expect(screen.getByRole('link', { name: /View Semester 1 catalogue/u }).getAttribute('href')).toBe('/bsc-nursing/semester-1');
-    expect(await screen.findByRole('heading', { name: 'Semester 1 content is being prepared' })).toBeTruthy();
+    await screen.findByRole('heading', { name: 'No published resources match' });
+    expect(screen.queryByRole('heading', { name: 'Other academic programmes.' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /View Semester 1 catalogue/u })).toBeNull();
+    expect(catalogApi.getSemesterCatalog).not.toHaveBeenCalled();
   });
 
-  it('shows a truthful content-preparation state without inventing zero counts when the legacy API returns 404', async () => {
-    catalogApi.getSemesterCatalog.mockRejectedValueOnce({
-      name: 'CatalogApiError',
-      status: 404,
-      message: 'The semester catalogue was not found.',
-    });
+  it('does not request the Semester 1 catalogue when the homepage catalogue fails', async () => {
+    catalogApi.listProducts.mockRejectedValue(new Error('Catalogue unavailable.'));
     render(<HomePage />);
-
-    expect(await screen.findByRole('heading', { name: 'Semester 1 content is being prepared' })).toBeTruthy();
-    expect(screen.getByText(/The Semester 1 catalogue is not available right now/u)).toBeTruthy();
-    expect(screen.queryByText('0 published subjects')).toBeNull();
-    expect(screen.queryByText(/0 published courses/u)).toBeNull();
-    expect(screen.getByText(/Student registration and paid purchases remain unavailable/u)).toBeTruthy();
-    expect(screen.queryByText(/Anatomy|Physiology|Microbiology/u)).toBeNull();
+    await screen.findByRole('heading', { name: 'Catalogue unavailable' });
+    expect(catalogApi.getSemesterCatalog).not.toHaveBeenCalled();
   });
 
   it('treats the old Express Cannot GET response as unavailable catalogue data, not a successful empty result', async () => {
