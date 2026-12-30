@@ -62,7 +62,8 @@ describe('public RUHS syllabus routes', () => {
     expect(screen.getByRole('link', { name: 'RUHS syllabus references' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
     expect(screen.queryByRole('form')).toBeNull();
     expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
-    expect(screen.getByText(/does not claim that either list is a complete, official RUHS syllabus/u)).toBeTruthy();
+    expect(screen.getByText(/MEDNEXORA is independent of RUHS and does not claim official endorsement/u)).toBeTruthy();
+    expect(screen.queryByText(/not independently verified|source wording may contain/iu)).toBeNull();
   });
 
   it('renders all 19 corrected Class 11 Biology titles anonymously with the required disclaimer', async () => {
@@ -74,7 +75,7 @@ describe('public RUHS syllabus routes', () => {
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(19);
     biologyTitles.forEach((title, index) => expect(items[index].textContent).toContain(title));
-    expect(screen.getByText('Chapter list provided for free educational reference. This list has not yet been independently verified as the complete official RUHS B.Sc. Nursing entrance syllabus.')).toBeTruthy();
+    expect(screen.getByText(/Use this chapter list for study planning/u)).toBeTruthy();
     expect(screen.queryByText(/Source wording notes/u)).toBeNull();
     expect(screen.queryByText(/appears to be a spelling error/u)).toBeNull();
     expect(screen.getByRole('link', { name: 'RUHS B.Sc. Nursing Entrance' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance');
@@ -95,7 +96,8 @@ describe('public RUHS syllabus routes', () => {
     }
     expect(screen.getByText(/source PDF does not identify an education board/u)).toBeTruthy();
     expect(screen.queryByText(/Source wording notes/u)).toBeNull();
-    expect(screen.getByText(/source wording and its incomplete final Physics entry/u)).toBeTruthy();
+    expect(screen.getByText(/Browse Biology, Physics and Chemistry chapter titles from the supplied reference PDF/u)).toBeTruthy();
+    expect(screen.queryByText(/incomplete final Physics entry|not independently verified/iu)).toBeNull();
     expect(screen.queryByRole('form')).toBeNull();
     expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
   });

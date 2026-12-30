@@ -105,7 +105,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
                 </div>
                 <a className="planner-link" href="#semester-subjects">View configured subjects <Icon name="arrow" size={16} /></a>
               </div>
-              <div className="floating-note note-top"><Icon name="spark" size={17} /><span>Content status stays visible</span></div>
+              <div className="floating-note note-top"><Icon name="spark" size={17} /><span>Published course catalogue</span></div>
               <div className="floating-note note-bottom"><span className="note-check">✓</span><span>Published catalogue items</span></div>
               <span className="visual-orbit visual-orbit-one" />
               <span className="visual-orbit visual-orbit-two" />
@@ -147,7 +147,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
                     <a href={`/practice?academicSemesterId=${encodeURIComponent(subject.academicSemesterId)}&subjectId=${encodeURIComponent(subject.id)}`}>Practice questions and MCQs</a>
                   </div>
                 </article>
-              ))}</div> : <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h3>Subject details are being prepared</h3><p>There are no published subjects for this semester yet. The content team is preparing the catalogue; material published before independent review will carry an unverified label.</p></div>}
+              ))}</div> : <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h3>Subject details are being prepared</h3><p>Subject details will appear here as they are published.</p></div>}
             </section>
 
             <section className="nursing-semester-section nursing-courses-section" aria-labelledby="semester-courses-title">
@@ -155,7 +155,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
               {catalogue.courses.length ? <div className="nursing-course-grid">{catalogue.courses.map((course) => <CourseCard key={course.id} course={course} />)}</div> : <div className="nursing-semester-empty nursing-course-empty"><h3>No published courses yet</h3><p>Courses for this semester will appear here after publication.</p><a href="/study-material">Browse published study materials <Icon name="arrowUpRight" size={15} /></a></div>}
             </section>
           </>}
-          <p className="nursing-catalogue-note"><Icon name="shield" size={16} /> Published material may be unverified and will be labeled clearly. MEDNEXORA does not claim the semester catalogue is complete. Paid purchases and checkout are currently unavailable.</p>
+          <p className="nursing-catalogue-note"><Icon name="shield" size={16} /> This catalogue shows published subjects and courses. Paid purchases and checkout are currently unavailable.</p>
         </div>
       </main>
       <SiteFooter />

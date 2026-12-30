@@ -34,7 +34,7 @@ export default function SiteFooter() {
       </div>
       <div className="page-width footer-bottom">
         <span>© {currentYear} MEDNEXORA</span>
-        <span>Check each listing for its publication and content-verification status.</span>
+        <span>Explore published learning resources and chapter-list references.</span>
         <a href="#top" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Back to top</a>
       </div>
     </footer>

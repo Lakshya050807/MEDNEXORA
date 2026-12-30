@@ -7,13 +7,13 @@ const syllabusReferences = [
     href: '/ruhs-bsc-nursing-entrance/syllabus/biology',
     eyebrow: 'BIOLOGY · CLASS 11',
     title: 'Biology – Class 11 Chapter List',
-    description: 'A source-based chapter list provided for free educational reference. It has not been independently verified as the complete official RUHS B.Sc. Nursing entrance syllabus.',
+    description: 'Explore 19 Class 11 Biology chapter titles in a free reference list.',
   },
   {
     href: '/ruhs-bsc-nursing-entrance/syllabus/class-12-pcb',
     eyebrow: 'BIOLOGY · PHYSICS · CHEMISTRY · CLASS 12',
     title: 'Class 12 PCB Chapter List',
-    description: 'Chapter lists reproduced from a supplied PDF. The source does not identify an education board and is not independently verified as an official or complete syllabus.',
+    description: 'Browse the Biology, Physics and Chemistry chapter lists from the supplied Class 12 reference PDF.',
   },
 ];
 
@@ -30,13 +30,13 @@ export default function RuhsSyllabusIndexPage() {
             </nav>
             <p className="eyebrow">FREE PUBLIC EDUCATIONAL REFERENCES</p>
             <h1>RUHS B.Sc. Nursing Entrance <span>syllabus references.</span></h1>
-            <p>These supplied chapter lists are offered for free reference. MEDNEXORA is independent and does not claim that either list is a complete, official RUHS syllabus.</p>
+            <p>Explore free chapter-list references for entrance preparation. MEDNEXORA is independent of RUHS and does not claim official endorsement.</p>
           </div>
         </section>
 
         <section className="section ruhs-syllabus-index-content" id="syllabus" aria-labelledby="ruhs-syllabus-index-heading">
           <div className="page-width">
-            <div className="ruhs-syllabus-index-notice" role="note">These lists are based on supplied documents and have not been independently verified. Source wording may contain errors or incomplete entries; consult current official examination information.</div>
+            <div className="ruhs-syllabus-index-notice" role="note">Use these chapter lists as learning references. Consult the examination authority’s official notices for current requirements.</div>
             <div className="section-heading">
               <div><p className="eyebrow">SYLLABUS REFERENCES</p><h2 id="ruhs-syllabus-index-heading">Choose a <span>chapter list.</span></h2></div>
               <p className="section-intro">Public reference pages only. They do not require an account or purchase.</p>

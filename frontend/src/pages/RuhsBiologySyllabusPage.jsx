@@ -39,14 +39,14 @@ export default function RuhsBiologySyllabusPage() {
             </nav>
             <p className="eyebrow">FREE PUBLIC EDUCATIONAL REFERENCE</p>
             <h1>Biology – Class 11 Chapter List</h1>
-            <p>A free reference list based on the supplied chapter-list document. Check current official exam information before relying on it as a syllabus.</p>
+            <p>Explore the Class 11 Biology chapter titles in this free educational reference.</p>
           </div>
         </section>
 
         <section className="section ruhs-biology-syllabus-content" aria-labelledby="biology-syllabus-heading">
           <div className="page-width">
             <div className="ruhs-syllabus-notice" role="note">
-              Chapter list provided for free educational reference. This list has not yet been independently verified as the complete official RUHS B.Sc. Nursing entrance syllabus.
+              Use this chapter list for study planning. Consult official examination notices for current entrance requirements.
             </div>
             <div className="section-heading ruhs-biology-syllabus-heading">
               <div><p className="eyebrow">BIOLOGY · CLASS 11</p><h2 id="biology-syllabus-heading">Chapter list</h2></div>

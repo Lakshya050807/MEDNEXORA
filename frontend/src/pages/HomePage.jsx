@@ -126,7 +126,7 @@ export default function HomePage() {
                 </div>
                 <a className="planner-link" href="/ruhs-bsc-nursing-entrance/syllabus">View syllabus references <Icon name="arrow" size={16} /></a>
               </div>
-              <div className="floating-note note-top"><Icon name="spark" size={17} /><span>Content status shown clearly</span></div>
+              <div className="floating-note note-top"><Icon name="spark" size={17} /><span>Published learning resources</span></div>
               <div className="floating-note note-bottom"><span className="note-check">✓</span><span>Free public references</span></div>
               <span className="visual-orbit visual-orbit-one" />
               <span className="visual-orbit visual-orbit-two" />
@@ -209,7 +209,7 @@ export default function HomePage() {
               <button className="text-button" type="button" onClick={showAllMaterials}>View all resources <Icon name="arrow" size={17} /></button>
             </div>
 
-            <div className="catalog-notice"><Icon name="spark" size={16} /><span>Only published resources appear here. Previous-year papers are labeled as verified only when source and legal-availability checks are recorded.</span></div>
+            <div className="catalog-notice"><Icon name="spark" size={16} /><span>Browse published resources by category. Previous-year papers are listed separately from practice materials.</span></div>
 
             <div className="filter-summary" aria-live="polite">
               <span>{filteredMaterials.length} {filteredMaterials.length === 1 ? 'resource' : 'resources'}</span>
@@ -228,7 +228,7 @@ export default function HomePage() {
               <div className="empty-results">
                 <span className="empty-icon"><Icon name="search" size={25} /></span>
                 <h3>No published resources match</h3>
-                <p>{activeCategory === 'previous-year-papers' ? 'No verified previous-year papers are currently published for this catalogue.' : 'Try another search or clear the category filter to browse published resources.'}</p>
+                <p>{activeCategory === 'previous-year-papers' ? 'No previous-year papers are currently published for this catalogue.' : 'Try another search or clear the category filter to browse published resources.'}</p>
                 <button className="secondary-button" type="button" onClick={showAllMaterials}>Show all resources</button>
               </div>
             ) : null}
@@ -306,8 +306,8 @@ export default function HomePage() {
             </div>
             <div className="benefit-grid">
               <article className="benefit-card"><span className="benefit-icon"><Icon name="bookmark" size={22} /></span><h3>Exam-focused navigation</h3><p>Find published resources through the examination and subject details attached to each listing.</p></article>
-              <article className="benefit-card"><span className="benefit-icon"><Icon name="shield" size={22} /></span><h3>Clear resource labels</h3><p>Previous-year papers are distinguished from original practice materials and require verified legal availability.</p></article>
-              <article className="benefit-card"><span className="benefit-icon"><Icon name="heart" size={22} /></span><h3>Content status stays clear</h3><p>Materials that have not completed review retain a visible UNVERIFIED MATERIAL notice.</p></article>
+              <article className="benefit-card"><span className="benefit-icon"><Icon name="shield" size={22} /></span><h3>Clear resource labels</h3><p>Previous-year papers are listed separately from original practice materials.</p></article>
+              <article className="benefit-card"><span className="benefit-icon"><Icon name="heart" size={22} /></span><h3>Learn at your pace</h3><p>Explore published learning resources and review the details of each item before opening it.</p></article>
             </div>
           </div>
         </section>
