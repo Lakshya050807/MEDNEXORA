@@ -788,6 +788,11 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
 .student-dash-section-head h2 { margin: 0; color: var(--navy); font-size: 17px; letter-spacing: -.45px; }
 .student-dash-section-action { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--teal-dark); font-size: 9px; font-weight: 750; }
 .student-dash-section-action:hover, .student-dash-inline-link:hover { color: var(--navy); }
+.student-dash-access-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 10px; }
+.student-dash-access-card { min-width: 0; padding: 13px; border: 1px solid var(--muted-border); border-radius: 9px; background: var(--warm-ivory); }
+.student-dash-access-card h3 { margin: 0 0 5px; color: var(--deep-emerald); font-size: 14px; }
+.student-dash-access-card p { margin: 0; color: #54685c; font-size: 12px; line-height: 1.5; }
+.student-dash-access-card .student-dash-inline-link { margin-top: 8px; }
 .student-dash-course-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .student-dash-course { display: grid; grid-template-columns: minmax(110px, .75fr) minmax(0, 1.25fr); min-width: 0; overflow: hidden; border: 1px solid #e7edef; border-radius: 10px; background: #fff; }
 .student-dash-course-art { display: grid; min-height: 185px; place-items: center; color: #468987; background: #e9f3f2; }

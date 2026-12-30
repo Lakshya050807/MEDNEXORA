@@ -62,6 +62,33 @@ function Metric({ label, value, note, icon }) {
   );
 }
 
+const dashboardSubjects = ['Physics', 'Chemistry', 'Biology'];
+
+function ProductAccessSummary({ materials }) {
+  const purchased = materials.filter((item) => item.accessSource === 'purchase');
+  const normalize = (value) => String(value ?? '').trim().toLocaleLowerCase();
+  const combo = purchased.find((item) => item.resourceType === 'bundle' && normalize(item.title) === 'complete combo');
+
+  return (
+    <Section eyebrow="YOUR PURCHASED RESOURCES" title="Subject and bundle access">
+      <div className="student-dash-access-grid">
+        {dashboardSubjects.map((subject) => {
+          const count = purchased.filter((item) => normalize(item.subject) === normalize(subject)).length;
+          return <article className="student-dash-access-card" key={subject}>
+            <h3>{subject}</h3><p>{count ? `${count} purchased resource${count === 1 ? '' : 's'} listed` : 'No subject-specific purchase listed'}</p>
+          </article>;
+        })}
+        <article className="student-dash-access-card">
+          <h3>Complete Combo</h3>
+          <p>{combo ? 'Purchased bundle listed' : 'No Complete Combo bundle listed'}</p>
+          {combo?.detailUrl && <a className="student-dash-inline-link" href={combo.detailUrl}>View bundle <Icon name="arrow" size={14} /></a>}
+        </article>
+      </div>
+      <p className="student-dash-rule-note">This summary uses the subject and bundle details in your library. Courses without subject labels appear under Continue learning.</p>
+    </Section>
+  );
+}
+
 function ResourceRow({ resource }) {
   return (
     <article className="student-dash-resource">
@@ -156,6 +183,8 @@ export default function StudentDashboardPage() {
                 <Metric label="Overall accuracy" value={metrics.overallAccuracyPercent == null ? '—' : `${metrics.overallAccuracyPercent}%`} note="Answered questions · latest 100 results" icon="spark" />
               </div>
 
+              <ProductAccessSummary materials={materials} />
+
               <Section eyebrow="YOUR LEARNING" title="Continue learning" action={{ href: '/my-courses', label: 'All courses' }}>
                 {courses.length ? <div className="student-dash-course-grid">{courses.map((course) => (
                   <article className="student-dash-course" key={course.id}>
@@ -185,7 +214,7 @@ export default function StudentDashboardPage() {
                       <span className="student-dash-attempt-main"><strong>{attempt.title}</strong><small>{attempt.status === 'in-progress' ? 'In progress' : `${attempt.mode === 'mock' ? 'Mock test' : 'Practice'} · ${dateLabel(attempt.submittedAt || attempt.startedAt)}`}</small></span>
                       <strong className="student-dash-attempt-score">{attempt.result ? `${attempt.result.score}/${attempt.result.maximumMarks}` : 'Continue'}</strong>
                     </a>
-                  ))}</div> : <EmptyState title="No mock-test attempts yet">When you submit a mock test, its saved score and date will appear here.<a href="/practice">Find a mock test<Icon name="arrow" size={14} /></a></EmptyState>}
+                  ))}</div> : <EmptyState title="No mock-test attempts yet">When you submit a mock test, its saved score and date will appear here.</EmptyState>}
                 </Section>
 
                 <Section eyebrow="RECORDED PERFORMANCE" title="Subject accuracy">
@@ -225,12 +254,15 @@ export default function StudentDashboardPage() {
                   </a>)}</div> : <EmptyState title="No orders yet">Order and verified payment status will appear here after checkout.<a href="/study-material">Browse materials<Icon name="arrow" size={14} /></a></EmptyState>}
                 </Section>
 
-                <Section eyebrow="OPEN PRACTICE" title="Free resources & mock tests">
+                <Section eyebrow="AVAILABLE PRACTICE" title="Practice resources">
                   <div className="student-dash-practice-links">
                     <a href="/practice"><span className="student-dash-practice-icon"><Icon name="checklist" size={18} /></span><span><strong>Free MCQ practice</strong><small>{freePractice.questionBanks?.length ? `${freePractice.questionBanks.length} published question bank${freePractice.questionBanks.length === 1 ? '' : 's'} available` : 'Browse available practice sets'}</small></span><Icon name="arrow" size={15} /></a>
                     {freePractice.questionBanks?.slice(0, 3).map((bank) => <a href="/practice" className="student-dash-practice-subitem" key={bank.id}><span>{bank.title}</span><small>{bank.subject || 'Question bank'}</small></a>)}
-                    <a href="/practice"><span className="student-dash-practice-icon"><Icon name="clipboard" size={18} /></span><span><strong>Available mock tests</strong><small>{freePractice.mockTests?.length ? `${freePractice.mockTests.length} free or purchased test${freePractice.mockTests.length === 1 ? '' : 's'} ready` : 'See tests available to your account'}</small></span><Icon name="arrow" size={15} /></a>
-                    {freePractice.mockTests?.slice(0, 3).map((mockTest) => <a href="/practice" className="student-dash-practice-subitem" key={mockTest.id}><span>{mockTest.title}</span><small>{[mockTest.questionCount && `${mockTest.questionCount} questions`, mockTest.durationMinutes && `${mockTest.durationMinutes} min`].filter(Boolean).join(' · ')}</small></a>)}
+                    {Boolean(freePractice.mockTests?.length) && <>
+                      <a href="/practice"><span className="student-dash-practice-icon"><Icon name="clipboard" size={18} /></span><span><strong>Available mock tests</strong><small>{freePractice.mockTests.length} test{freePractice.mockTests.length === 1 ? '' : 's'} listed for your account</small></span><Icon name="arrow" size={15} /></a>
+                      {freePractice.mockTests.slice(0, 3).map((mockTest) => <a href="/practice" className="student-dash-practice-subitem" key={mockTest.id}><span>{mockTest.title}</span><small>{[mockTest.questionCount && `${mockTest.questionCount} questions`, mockTest.durationMinutes && `${mockTest.durationMinutes} min`].filter(Boolean).join(' · ')}</small></a>)}
+                    </>}
+                    {!freePractice.mockTests?.length && <p className="student-dash-rule-note">No mock tests are currently listed for your account.</p>}
                   </div>
                 </Section>
               </div>

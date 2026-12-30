@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import StudentDashboardPage from '../../src/pages/StudentDashboardPage.jsx';
 import { authApi } from '../../src/services/authApi.js';
 
@@ -16,7 +16,8 @@ vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
 vi.mock('../../src/components/Icon.jsx', () => ({ default: () => null }));
 
 describe('student My Library', () => {
-  beforeEach(() => authApi.studentDashboard.mockResolvedValue({
+  beforeEach(() => {
+    authApi.studentDashboard.mockResolvedValue({
     user: { name: 'Asha Student', email: 'asha@example.test' },
     dashboard: {
       summary: {},
@@ -29,7 +30,8 @@ describe('student My Library', () => {
       },
       recentAttempts: [], analytics: {}, orders: [], freePractice: { questionBanks: [], mockTests: [] },
     },
-  }));
+    });
+  });
 
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -56,5 +58,45 @@ describe('student My Library', () => {
     });
     render(<StudentDashboardPage />);
     expect(await screen.findByText('Partially refunded')).toBeTruthy();
+  });
+
+  it('summarizes purchased subject and combo listings and only shows mocks returned by the dashboard', async () => {
+    authApi.studentDashboard.mockResolvedValueOnce({
+      user: { name: 'Student' }, dashboard: {
+        purchased: { courses: [], materials: [
+          { id: 'physics', title: 'Physics notes', subject: 'Physics', accessSource: 'purchase', resourceType: 'notes' },
+          { id: 'chemistry', title: 'Chemistry notes', subject: 'Chemistry', accessSource: 'purchase', resourceType: 'notes' },
+          { id: 'biology', title: 'Biology notes', subject: 'Biology', accessSource: 'free', resourceType: 'notes' },
+          { id: 'combo', title: 'Complete Combo', accessSource: 'purchase', resourceType: 'bundle', detailUrl: '/products/combo' },
+        ] },
+        freePractice: { questionBanks: [], mockTests: [{ id: 'mock', title: 'Listed mock', questionCount: 20 }] },
+      },
+    });
+    render(<StudentDashboardPage />);
+    const summary = (await screen.findByRole('heading', { name: 'Subject and bundle access' })).closest('section');
+    const card = (name) => within(within(summary).getByRole('heading', { name }).closest('article'));
+    expect(card('Physics').getByText('1 purchased resource listed')).toBeTruthy();
+    expect(card('Chemistry').getByText('1 purchased resource listed')).toBeTruthy();
+    expect(card('Biology').getByText('No subject-specific purchase listed')).toBeTruthy();
+    expect(card('Complete Combo').getByText('Purchased bundle listed')).toBeTruthy();
+    expect(card('Complete Combo').getByRole('link', { name: /View bundle/u }).getAttribute('href')).toBe('/products/combo');
+    expect(screen.getByText('Listed mock')).toBeTruthy();
+    expect(screen.getByText('1 test listed for your account')).toBeTruthy();
+    expect(authApi.studentDashboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows empty access without advertising mock availability, then allows retry after an error', async () => {
+    authApi.studentDashboard.mockRejectedValueOnce(new Error('Dashboard temporarily unavailable'));
+    authApi.studentDashboard.mockResolvedValueOnce({ user: { name: 'Student' }, dashboard: {
+      purchased: { courses: [], materials: [{ id: 'free-combo', title: 'Complete Combo', resourceType: 'bundle', accessSource: 'free' }] },
+      freePractice: { questionBanks: [], mockTests: [] },
+    } });
+    render(<StudentDashboardPage />);
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Try again/u }));
+    expect(await screen.findByText('No Complete Combo bundle listed')).toBeTruthy();
+    expect(screen.getByText('No mock tests are currently listed for your account.')).toBeTruthy();
+    expect(screen.queryByText('Available mock tests')).toBeNull();
   });
 });
