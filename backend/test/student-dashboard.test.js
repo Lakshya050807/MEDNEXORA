@@ -517,3 +517,27 @@ test('private download rejects paths outside the private storage namespace and o
   assert.equal(oversized.response.status, 413);
   assert.match(oversized.body.message, /50 MB/u);
 });
+
+test('reader rejects nested traversal, malformed, credentialed, and unapproved storage URLs before fetching', async () => {
+  const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
+  const invalidReferences = [
+    'https://files.example.test/private/%252e%252e/admin.pdf',
+    'https://files.example.test/private/%25252e%25252e/admin.pdf',
+    'https://files.example.test/private/%2F..%2Fadmin.pdf',
+    'https://user:password@files.example.test/private/biology.pdf',
+    'https://other.example.test/private/biology.pdf',
+    'not a valid storage URL',
+  ];
+
+  for (const contentUrl of invalidReferences) {
+    rows.products[0].contentUrl = contentUrl;
+    const response = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
+    assert.equal(response.response.status, 503, `reference should be rejected: ${contentUrl}`);
+    assert.equal(fetchedAssetUrl, null);
+  }
+});
+
+test('private files are not exposed through an unauthenticated public path', async () => {
+  const response = await request(`/private/${randomUUID()}.pdf`);
+  assert.equal(response.response.status, 404);
+});

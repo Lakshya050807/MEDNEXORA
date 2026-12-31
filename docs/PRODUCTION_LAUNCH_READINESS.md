@@ -22,7 +22,7 @@ Status: **local preparation only; not evidence that Production is ready**.
 - This implementation is an authenticated in-app reader, not DRM. A user who can view browser-delivered content may still save, copy, inspect, or capture it. Common PDF toolbar controls are hidden only where the browser supports the fragment option.
 - The frontend buffers the response as a Blob; range requests are not implemented. The endpoint retains its 50 MB limit. Representative large files and mobile browser behavior still need review in an isolated Preview.
 - No student-specific server-side watermark is implemented. The reader validates a PDF signature in the first 1,024 bytes; this is not full structural PDF validation, so a file with a valid header but damaged body can still fail in the browser.
-- Automated tests cover authenticated/anonymous access, cross-student denial, verified paid access, free access, publication changes, path escape, size limit, invalid local/upstream PDF headers, response headers, and frontend request/URL lifecycle. They use local test doubles/fixtures, not Production data.
+- Automated tests cover authenticated/anonymous access, cross-student denial, verified paid access, free access, publication changes, single- and nested-encoded path traversal, malformed/credentialed/unapproved storage URLs, size limit, invalid local/upstream PDF headers, response headers, attempted unauthenticated access through a public `/private/...` path, and frontend request/URL lifecycle. They use local test doubles/fixtures, not Production data.
 
 ## Startup and schema behavior
 
@@ -55,12 +55,13 @@ Before any backend deployment, obtain and verify a recoverable backup, restore i
 
 Commands were run from the clean clone after the changes were transferred:
 
-- `backend`: focused `node --test --test-reporter=spec test/primary-exam-index.test.js test/student-dashboard.test.js` — **18 passed, 0 failed**.
-- `backend`: `npm test -- --test-reporter=spec` with a temporary, randomly generated process-only `SESSION_SECRET` — **204 passed, 0 failed**.
+- `backend`: focused `node --test --test-reporter=spec test/primary-exam-index.test.js test/student-dashboard.test.js` — **20 passed, 0 failed**.
+- `backend`: `npm test -- --test-reporter=spec` with a temporary, randomly generated process-only `SESSION_SECRET` — **206 passed, 0 failed**.
 - `frontend`: focused reader/library/public-syllabus Vitest run with one worker — **3 files, 12 tests passed, 0 failed**.
 - `frontend`: `npm test -- --maxWorkers=1 --no-file-parallelism --reporter=dot` — Node tests **29 passed, 0 failed**; Vitest **26 files, 110 tests passed, 0 failed**. The first default-parallel run had 15 timeouts across 6 files; the focused affected tests passed serially, then the full serial suite passed. No assertions or timeout limits were weakened.
 - `frontend`: `PUBLIC_SITE_URL=https://mednexora.site npm run build` — **passed**.
 - `git diff --check` — **passed** after final implementation and documentation changes.
+- Reader URL validation was tightened to reject nested percent-encoded traversal and unresolved encoded path segments; new endpoint tests also verify malformed, credentialed, and unapproved-origin references are rejected before upstream fetch, and `/private/<file>.pdf` is not exposed by the API server.
 - Backend/frontend dependencies were copied into ignored `node_modules` folders from the inspected preparation worktree because the lockfiles were byte-identical. A fresh offline install could not complete because the npm cache lacked `wrappy`; no package manifest or lockfile was changed. The preparation worktree's source and Git state were not changed.
 
 These are local results only. They do not demonstrate Production schema compatibility, live authorization behavior, browser compatibility, or deployment health.

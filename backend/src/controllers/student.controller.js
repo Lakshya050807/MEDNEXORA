@@ -109,10 +109,17 @@ function privateAssetUrl(reference, storageOrigin) {
     return null;
   }
   if (target.origin !== base.origin || target.username || target.password || !['https:', 'http:'].includes(target.protocol)) return null;
-  let decodedPath;
-  try { decodedPath = decodeURIComponent(target.pathname); } catch { return null; }
-  const segments = decodedPath.split('/');
-  if (!decodedPath.startsWith('/private/') || segments.some((segment) => segment === '.' || segment === '..') || decodedPath.includes('\\')) return null;
+  let decodedPath = target.pathname;
+  for (let pass = 0; pass < 5; pass += 1) {
+    try { decodedPath = decodeURIComponent(decodedPath); } catch { return null; }
+    const segments = decodedPath.split('/');
+    if (segments.some((segment) => segment === '.' || segment === '..')
+      || decodedPath.includes('\\')
+      || /[\u0000-\u001f\u007f]/u.test(decodedPath)) return null;
+    if (!/%[0-9a-f]{2}/iu.test(decodedPath)) break;
+    if (pass === 4) return null;
+  }
+  if (!decodedPath.startsWith('/private/')) return null;
   return target;
 }
 
