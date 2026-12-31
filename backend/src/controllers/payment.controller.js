@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
+import { createPaymentReceiptPdf } from '../services/paymentReceiptPdf.js';
 
 function idOf(value) {
   if (value && typeof value.toHexString === 'function') return value.toHexString();
@@ -761,6 +762,29 @@ export function createPaymentController({
       try {
         const order = await findOwnedOrder(request.params.orderId, request.user._id);
         return response.status(200).json({ order: safeOrder(order) });
+      } catch (error) {
+        if (error?.status) return response.status(error.status).json({ message: error.message });
+        return next(error);
+      }
+    },
+
+    downloadPaymentReceipt: async (request, response, next) => {
+      try {
+        const order = await findOwnedOrder(request.params.orderId, request.user._id);
+        if (!hasVerifiedCapture(order)) {
+          return response.status(409).json({ message: 'A receipt is available only after a payment has been verified as captured.' });
+        }
+        const pdf = await createPaymentReceiptPdf(order, request.user);
+        const receiptSuffix = idOf(order).slice(-8).toUpperCase();
+        response.set({
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename="mednexora-payment-receipt-${receiptSuffix}.pdf"`,
+          'Cache-Control': 'private, no-store, max-age=0',
+          Pragma: 'no-cache',
+          Expires: '0',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return response.status(200).send(pdf);
       } catch (error) {
         if (error?.status) return response.status(error.status).json({ message: error.message });
         return next(error);
