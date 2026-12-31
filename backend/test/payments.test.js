@@ -406,6 +406,94 @@ async function captureOrder(cookie, created, paymentId = 'pay_test_refund_captur
   return { paymentId, order: result.body.order };
 }
 
+async function requestPdf(path, cookie) {
+  const response = await fetch(`${baseUrl}${path}`, { headers: cookie ? { Cookie: cookie } : {} });
+  return { response, bytes: Buffer.from(await response.arrayBuffer()) };
+}
+
+function extractedPdfText(bytes) {
+  return [...bytes.toString('latin1').matchAll(/<([a-f\d]+)>/giu)]
+    .map((match) => Buffer.from(match[1], 'hex').toString('latin1'))
+    .join('');
+}
+
+test('payment receipt PDF requires an authenticated owner and a verified captured payment', async () => {
+  const anonymous = await requestPdf('/api/payments/orders/507f1f77bcf86cd799439201/invoice');
+  assert.equal(anonymous.response.status, 401);
+
+  const firstCookie = await registerAndLogin('receipt-owner@example.com');
+  const created = await checkout(firstCookie);
+  const pending = await request(`/api/payments/orders/${created.body.order.id}/invoice`, { cookie: firstCookie });
+  assert.equal(pending.response.status, 409);
+  orders.get(created.body.order.id).status = 'failed';
+  const failed = await request(`/api/payments/orders/${created.body.order.id}/invoice`, { cookie: firstCookie });
+  assert.equal(failed.response.status, 409);
+
+  await request('/api/auth/logout', { method: 'POST', cookie: firstCookie });
+  const secondCookie = await registerAndLogin('receipt-other-student@example.com');
+  const otherStudent = await request(`/api/payments/orders/${created.body.order.id}/invoice`, { cookie: secondCookie });
+  assert.equal(otherStudent.response.status, 404, 'a different student cannot determine whether an order has a receipt');
+});
+
+test('verified captured orders return a private, stable A4 PDF payment receipt with refund totals', async () => {
+  const cookie = await registerAndLogin('receipt-student@example.com');
+  const created = await checkout(cookie);
+  const { paymentId } = await captureOrder(cookie, created, 'pay_test_receipt_capture_1');
+  orders.get(created.body.order.id).paymentVerifiedAt = new Date('2026-12-31T10:00:00.000Z');
+  const receiptPath = `/api/payments/orders/${created.body.order.id}/invoice`;
+  const first = await requestPdf(receiptPath, cookie);
+
+  assert.equal(first.response.status, 200);
+  assert.match(first.response.headers.get('content-type'), /^application\/pdf(?:;|$)/u);
+  assert.match(first.response.headers.get('content-disposition'), /^attachment; filename="mednexora-payment-receipt-[A-F\d]{8}\.pdf"$/u);
+  assert.match(first.response.headers.get('cache-control'), /private/u);
+  assert.match(first.response.headers.get('cache-control'), /no-store/u);
+  assert.equal(first.response.headers.get('pragma'), 'no-cache');
+  assert.equal(first.response.headers.get('x-content-type-options'), 'nosniff');
+
+  const firstText = first.bytes.toString('latin1');
+  const visibleText = extractedPdfText(first.bytes);
+  assert.ok(firstText.startsWith('%PDF-'), 'the endpoint returns a real PDF document');
+  assert.match(firstText, /MediaBox\s*\[0\s+0\s+595\.28\s+841\.89\]/u, 'the PDF page is A4');
+  for (const value of [
+    'MEDNEXORA', 'PAYMENT RECEIPT', `MNX-PR-${created.body.order.id.toUpperCase()}`,
+    '31 Dec 2026, 3:30 pm', 'Nursing Student', 'receipt-student@example.com', 'Original entrance practice notes',
+    '209.00', paymentId, created.body.checkout.providerOrderId, 'contact@mednexora.site',
+  ]) assert.ok(visibleText.includes(value), `receipt should include ${value}`);
+
+  const repeated = await requestPdf(receiptPath, cookie);
+  assert.equal(repeated.response.status, 200);
+  assert.ok(extractedPdfText(repeated.bytes).includes(`MNX-PR-${created.body.order.id.toUpperCase()}`), 'the receipt number remains stable for the same order');
+
+  const stored = orders.get(created.body.order.id);
+  stored.status = 'partially_refunded';
+  stored.totalRefundedPaise = 5000;
+  const partial = await requestPdf(receiptPath, cookie);
+  assert.equal(partial.response.status, 200);
+  const partialText = extractedPdfText(partial.bytes);
+  assert.ok(partialText.includes('50.00'));
+  assert.ok(partialText.includes('159.00'));
+
+  stored.status = 'refunded';
+  stored.totalRefundedPaise = stored.amountPaise;
+  const refunded = await requestPdf(receiptPath, cookie);
+  assert.equal(refunded.response.status, 200);
+  assert.ok(extractedPdfText(refunded.bytes).includes('0.00'));
+});
+
+test('payment receipt can embed Devanagari student names with the bundled Noto font', async () => {
+  const cookie = await registerAndLogin('receipt-devanagari@example.com');
+  const created = await checkout(cookie);
+  await captureOrder(cookie, created, 'pay_test_receipt_unicode_1');
+  usersById.get(studentOneId).name = 'आरव शर्मा';
+
+  const receipt = await requestPdf(`/api/payments/orders/${created.body.order.id}/invoice`, cookie);
+  assert.equal(receipt.response.status, 200);
+  const pdf = receipt.bytes.toString('latin1');
+  assert.match(pdf, /NotoSansDevanagari-Regular/u);
+  assert.match(pdf, /\/FontFile2/u, 'the open font is embedded in the PDF instead of relying on a client font');
+});
+
 test('checkout recalculates current database prices and payment verification grants access idempotently', async () => {
   const anonymous = await request('/api/payments/orders', { method: 'POST', body: { idempotencyKey: 'unauthenticated', items: [{ productId, quantity: 1 }] } });
   assert.equal(anonymous.response.status, 401);

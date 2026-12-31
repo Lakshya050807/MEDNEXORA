@@ -37,4 +37,7 @@ export const paymentApi = {
   async getOrder(orderId) {
     return request(`/orders/${encodeURIComponent(orderId)}`);
   },
+  receiptUrl(orderId) {
+    return `/api/payments/orders/${encodeURIComponent(orderId)}/invoice`;
+  },
 };

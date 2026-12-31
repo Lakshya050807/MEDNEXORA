@@ -17,6 +17,7 @@ export function createPaymentRoutes({ UserModel, ...dependencies }) {
   router.post('/orders', checkoutLimiter, controller.createCheckout);
   router.get('/orders', controller.listOrders);
   router.get('/orders/:orderId', controller.getOrder);
+  router.get('/orders/:orderId/invoice', paymentActionLimiter, controller.downloadPaymentReceipt);
   router.post('/orders/:orderId/verify', paymentActionLimiter, controller.verifyPayment);
   router.post('/orders/:orderId/reconcile', paymentActionLimiter, controller.reconcileOrder);
   return router;

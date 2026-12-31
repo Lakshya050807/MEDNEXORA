@@ -77,7 +77,7 @@ export default function OrdersPage({ orderId = '' }) {
             <div className="receipt-total"><span>Total paid</span><strong>{formatPricePaise(order.amountPaise)}</strong></div>
             {order.totalRefundedPaise > 0 && <div className="receipt-total"><span>Processed refunds</span><strong>{formatPricePaise(order.totalRefundedPaise)}</strong></div>}
             {order.paymentVerifiedAt && <p className="receipt-verified-at">Verified {new Date(order.paymentVerifiedAt).toLocaleString('en-IN')} · Razorpay</p>}
-            <div className="receipt-footer"><a href="/orders">Back to order history</a>{['paid', 'partially_refunded'].includes(order.status) && <a href="/my-courses">Open purchased courses</a>}</div>
+            <div className="receipt-footer"><a href="/orders">Back to order history</a>{order.paymentVerifiedAt && order.paymentProvider === 'razorpay' && ['paid', 'partially_refunded', 'refunded'].includes(order.status) && <a href={paymentApi.receiptUrl(order.id)}>Download payment receipt (PDF)</a>}{['paid', 'partially_refunded'].includes(order.status) && <a href="/my-courses">Open purchased courses</a>}</div>
           </section>}
         </div>
       </main>
