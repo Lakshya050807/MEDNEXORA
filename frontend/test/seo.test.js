@@ -49,6 +49,8 @@ test('SEO generation rejects a non-HTTPS site origin', async () => {
 
 test('protected routes and interim policy pages are marked noindex', () => {
   assert.equal(pageMetadataFor('/student/dashboard').robots, 'noindex, nofollow, noarchive');
+  assert.equal(pageMetadataFor('/student/library/product-1/read').robots, 'noindex, nofollow, noarchive');
+  assert.match(pageMetadataFor('/student/library/product-1/read').title, /Study Material Reader/u);
   assert.equal(pageMetadataFor('/admin/orders').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/courses/abc123/learn').robots, 'noindex, nofollow, noarchive');
   assert.equal(pageMetadataFor('/about').robots, 'index, follow');

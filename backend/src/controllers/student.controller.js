@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { localPrivatePdfPath, maxPrivatePdfBytes } from '../services/privatePdfStorage.js';
@@ -27,7 +27,7 @@ async function queryRows(query, { select, sort, limit, populate } = {}) {
   return await query;
 }
 
-function productSummary(product, { downloadAvailable = false, accessSource = 'purchase', acquiredAt = null } = {}) {
+function productSummary(product, { readerAvailable = false, accessSource = 'purchase', acquiredAt = null } = {}) {
   const id = idOf(product);
   return {
     id,
@@ -47,8 +47,8 @@ function productSummary(product, { downloadAvailable = false, accessSource = 'pu
     accessSource,
     acquiredAt,
     detailUrl: product.publicationStatus === 'published' ? `/products/${encodeURIComponent(id)}` : null,
-    downloadAvailable,
-    downloadUrl: downloadAvailable ? `/api/student/resources/${encodeURIComponent(id)}/download` : null,
+    readerAvailable,
+    readerUrl: readerAvailable ? `/api/student/resources/${encodeURIComponent(id)}/read` : null,
   };
 }
 
@@ -116,13 +116,106 @@ function privateAssetUrl(reference, storageOrigin) {
   return target;
 }
 
-function downloadFilename(title) {
+function safePdfFilename(title) {
   return String(title ?? 'study-resource')
     .normalize('NFKD')
     .replace(/[^\w -]/gu, '')
     .trim()
     .replace(/[\s-]+/gu, '-')
     .slice(0, 100) || 'study-resource';
+}
+
+function hasPdfHeader(bytes) {
+  return bytes.includes(Buffer.from('%PDF-', 'ascii'));
+}
+
+async function readWithIdleTimeout(reader, abortController, timeoutMs) {
+  let timer;
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          const error = new Error('The private file service stopped sending data.');
+          error.code = 'PRIVATE_PDF_IDLE_TIMEOUT';
+          abortController.abort();
+          reject(error);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readVerifiedPdfStream(body, maxBytes, abortController, idleTimeoutMs) {
+  const reader = body.getReader();
+  const prefixChunks = [];
+  let prefixBytes = 0;
+  let remainder = null;
+  let finished = false;
+  try {
+    while (prefixBytes < 1024) {
+      const result = await readWithIdleTimeout(reader, abortController, idleTimeoutMs);
+      if (result.done) { finished = true; break; }
+      const chunk = Buffer.from(result.value);
+      if (chunk.byteLength > maxBytes) throw Object.assign(new Error('Private PDF exceeds the configured reader limit.'), { code: 'PRIVATE_PDF_TOO_LARGE' });
+      const take = Math.min(1024 - prefixBytes, chunk.length);
+      prefixChunks.push(chunk.subarray(0, take));
+      prefixBytes += take;
+      if (take < chunk.length) { remainder = chunk.subarray(take); break; }
+    }
+    const prefix = Buffer.concat(prefixChunks);
+    if (!hasPdfHeader(prefix)) throw Object.assign(new Error('Private resource does not have a PDF header.'), { code: 'PRIVATE_PDF_INVALID' });
+
+    const stream = Readable.from((async function* verifiedChunks() {
+      let sourceEnded = finished;
+      try {
+        yield prefix;
+        if (remainder?.length) yield remainder;
+        if (finished) return;
+        while (true) {
+          const result = await readWithIdleTimeout(reader, abortController, idleTimeoutMs);
+          if (result.done) { sourceEnded = true; return; }
+          yield Buffer.from(result.value);
+        }
+      } finally {
+        if (!sourceEnded) {
+          try { await reader.cancel(); } catch { /* Ignore cancellation errors after an abort or stream failure. */ }
+        }
+        try { reader.releaseLock(); } catch { /* The underlying request may already be aborted. */ }
+      }
+    })());
+    return stream;
+  } catch (error) {
+    try { await reader.cancel(); } catch { /* Ignore cancellation errors from an already-closed upstream. */ }
+    try { reader.releaseLock(); } catch { /* The underlying request may already be aborted. */ }
+    throw error;
+  }
+}
+
+function pdfSignatureGuard() {
+  let prefix = Buffer.alloc(0);
+  let verified = false;
+  const signature = Buffer.from('%PDF-', 'ascii');
+  return new Transform({
+    transform(chunk, _encoding, callback) {
+      if (verified) return callback(null, chunk);
+      const needed = Math.max(0, 1024 - prefix.length);
+      const consumed = Math.min(needed, chunk.length);
+      prefix = Buffer.concat([prefix, chunk.subarray(0, consumed)]);
+      if (prefix.length < 1024) return callback();
+      if (!prefix.includes(signature)) return callback(new Error('Private resource does not have a PDF header.'));
+      verified = true;
+      this.push(prefix);
+      return callback(null, chunk.subarray(consumed));
+    },
+    flush(callback) {
+      if (!verified && !prefix.includes(signature)) return callback(new Error('Private resource does not have a PDF header.'));
+      if (!verified) this.push(prefix);
+      return callback();
+    },
+  });
 }
 
 function privateAssetAvailable(reference, storageOrigin, storageDirectory) {
@@ -213,6 +306,8 @@ export function createStudentController({
   privateStorageOrigin = '',
   privateStorageDir = '',
   assetFetch = globalThis.fetch,
+  privatePdfHeaderTimeoutMs = 15_000,
+  privatePdfReadIdleTimeoutMs = 15_000,
 }) {
   async function loadDashboard(request) {
     const studentId = idOf(request.user);
@@ -307,7 +402,7 @@ export function createStudentController({
       .map((product) => {
         const access = accessByProduct.get(idOf(product));
         return productSummary(product, {
-          downloadAvailable: privateAssetAvailable(product.contentUrl, privateStorageOrigin, privateStorageDir),
+          readerAvailable: privateAssetAvailable(product.contentUrl, privateStorageOrigin, privateStorageDir),
           accessSource: access?.source === 'free' ? 'free' : 'purchase',
           acquiredAt: access?.grantedAt ?? access?.createdAt ?? null,
         });
@@ -500,7 +595,7 @@ export function createStudentController({
       }
     },
 
-    downloadPurchasedResource: async (request, response, next) => {
+    readPurchasedResource: async (request, response, next) => {
       try {
         response.set('Cache-Control', 'private, no-store');
         const studentId = idOf(request.user);
@@ -513,7 +608,7 @@ export function createStudentController({
         if (!isPublishedCatalogueProduct(product)) return response.status(404).json({ message: 'The resource could not be found.' });
 
         const access = await queryRows(PurchasedAccessModel.findOne({ student: studentId, product: productId, status: 'active' }), { select: 'order source' });
-        if (!access) return response.status(403).json({ message: 'A verified purchase is required to download this resource.' });
+        if (!access) return response.status(403).json({ message: 'An active resource entitlement is required to read this PDF.' });
         if (access.source !== 'free') {
           const verifiedOrder = await queryRows(OrderModel.findOne({
             _id: access.order,
@@ -521,7 +616,7 @@ export function createStudentController({
             status: { $in: ['paid', 'partially_refunded'] },
             paymentVerifiedAt: { $ne: null },
           }), { select: '_id' });
-          if (!verifiedOrder) return response.status(403).json({ message: 'A verified purchase is required to download this resource.' });
+          if (!verifiedOrder) return response.status(403).json({ message: 'A verified purchase is required to read this resource.' });
           if (isEntitlementExpired(access, product.exam)) return response.status(403).json({ message: 'Paid access for this examination has expired.' });
         }
 
@@ -535,21 +630,31 @@ export function createStudentController({
             return next(error);
           }
           if (!fileInfo.isFile()) return response.status(404).json({ message: 'The private PDF could not be found.' });
-          if (fileInfo.size > maxPrivatePdfBytes) return response.status(413).json({ message: 'This PDF exceeds the 50 MB download limit.' });
+          if (fileInfo.size > maxPrivatePdfBytes) return response.status(413).json({ message: 'This PDF exceeds the 50 MB reader limit.' });
+          const handle = await open(localPath, 'r');
+          let validPdf;
+          try {
+            const prefix = Buffer.alloc(1024);
+            const { bytesRead } = await handle.read(prefix, 0, prefix.length, 0);
+            validPdf = hasPdfHeader(prefix.subarray(0, bytesRead));
+          } finally {
+            await handle.close();
+          }
+          if (!validPdf) return response.status(502).json({ message: 'The private file is not a valid PDF.' });
           response.status(200);
           response.set('Content-Type', 'application/pdf');
-          response.set('Content-Disposition', `attachment; filename="${downloadFilename(product.title)}.pdf"`);
+          response.set('Content-Disposition', `inline; filename="${safePdfFilename(product.title)}.pdf"`);
           response.set('Cache-Control', 'private, no-store');
           response.set('X-Content-Type-Options', 'nosniff');
           response.set('Content-Length', String(fileInfo.size));
           const sizeGuard = new Transform({
             transform(chunk, _encoding, callback) {
               this.bytes = (this.bytes ?? 0) + chunk.length;
-              callback(this.bytes > maxPrivatePdfBytes ? new Error('Private PDF exceeds the configured download limit.') : null, chunk);
+              callback(this.bytes > maxPrivatePdfBytes ? new Error('Private PDF exceeds the configured reader limit.') : null, chunk);
             },
           });
           try {
-            await pipeline(createReadStream(localPath), sizeGuard, response);
+            await pipeline(createReadStream(localPath), pdfSignatureGuard(), sizeGuard, response);
           } catch (streamError) {
             if (response.headersSent) response.destroy();
             else return response.status(502).json({ message: 'The private PDF could not be streamed safely.' });
@@ -560,10 +665,26 @@ export function createStudentController({
         const assetUrl = privateAssetUrl(product.contentUrl, privateStorageOrigin);
         if (!assetUrl) return response.status(503).json({ message: 'Private PDF storage is not configured for this resource.' });
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 15000);
-        let asset;
+        const headerTimeout = setTimeout(() => controller.abort(), privatePdfHeaderTimeoutMs);
+        const disconnectAbort = () => {
+          if (!response.writableEnded) controller.abort();
+        };
+        response.once('close', disconnectAbort);
         try {
-          asset = await assetFetch(assetUrl, { redirect: 'manual', signal: controller.signal });
+          let asset;
+          try {
+            asset = await assetFetch(assetUrl, { redirect: 'manual', signal: controller.signal });
+          } catch (error) {
+            if (response.destroyed) return undefined;
+            return response.status(error?.name === 'AbortError' ? 504 : 502).json({
+              message: error?.name === 'AbortError' ? 'The private file service took too long to respond.' : 'The private file service could not be reached.',
+            });
+          } finally {
+            // Bound connection/header acquisition only. Body reads have a separate
+            // idle timeout so a slow but progressing transfer can finish.
+            clearTimeout(headerTimeout);
+          }
+
           if (!asset || asset.status !== 200 || !asset.body) {
             await asset?.body?.cancel?.().catch(() => {});
             return response.status(asset?.status === 404 ? 404 : 502).json({ message: 'The private file could not be retrieved.' });
@@ -582,53 +703,69 @@ export function createStudentController({
           }
           if (contentLength !== null && contentLength > maxPrivatePdfBytes) {
             await asset.body.cancel?.().catch(() => {});
-            return response.status(413).json({ message: 'This PDF exceeds the 50 MB download limit.' });
+            return response.status(413).json({ message: 'This PDF exceeds the 50 MB reader limit.' });
+          }
+
+          let verifiedAssetStream;
+          try {
+            verifiedAssetStream = await readVerifiedPdfStream(
+              asset.body,
+              maxPrivatePdfBytes,
+              controller,
+              privatePdfReadIdleTimeoutMs,
+            );
+          } catch (error) {
+            if (error?.code === 'PRIVATE_PDF_TOO_LARGE') return response.status(413).json({ message: 'This PDF exceeds the 50 MB reader limit.' });
+            if (error?.code === 'PRIVATE_PDF_INVALID') return response.status(502).json({ message: 'The private file is not a valid PDF.' });
+            if (response.destroyed) return undefined;
+            const timedOut = error?.name === 'AbortError' || error?.code === 'PRIVATE_PDF_IDLE_TIMEOUT';
+            return response.status(timedOut ? 504 : 502).json({
+              message: timedOut ? 'The private file service took too long to respond.' : 'The private file could not be streamed safely.',
+            });
           }
 
           response.status(200);
           response.set('Content-Type', 'application/pdf');
-          response.set('Content-Disposition', `attachment; filename="${downloadFilename(product.title)}.pdf"`);
+          response.set('Content-Disposition', `inline; filename="${safePdfFilename(product.title)}.pdf"`);
           response.set('Cache-Control', 'private, no-store');
           response.set('X-Content-Type-Options', 'nosniff');
           if (contentLength !== null) response.set('Content-Length', String(contentLength));
 
-          const disconnectAbort = () => {
-            if (!response.writableEnded) controller.abort();
-          };
-          response.once('close', disconnectAbort);
+          let streamedBytes = 0;
+          const sizeGuard = new Transform({
+            transform(chunk, _encoding, callback) {
+              streamedBytes += chunk.length;
+              if (streamedBytes > maxPrivatePdfBytes) {
+                controller.abort();
+                callback(new Error('Private PDF exceeds the configured reader limit.'));
+                return;
+              }
+              callback(null, chunk);
+            },
+          });
           try {
-            let streamedBytes = 0;
-            const sizeGuard = new Transform({
-              transform(chunk, _encoding, callback) {
-                streamedBytes += chunk.length;
-                if (streamedBytes > maxPrivatePdfBytes) {
-                  controller.abort();
-                  callback(new Error('Private PDF exceeds the configured download limit.'));
-                  return;
-                }
-                callback(null, chunk);
-              },
-            });
-            await pipeline(Readable.fromWeb(asset.body), sizeGuard, response, { signal: controller.signal });
+            await pipeline(verifiedAssetStream, pdfSignatureGuard(), sizeGuard, response, { signal: controller.signal });
           } catch (streamError) {
             if (response.headersSent) response.destroy();
             else {
               response.removeHeader('Content-Disposition');
               response.removeHeader('Content-Length');
-              return response.status(streamError?.name === 'AbortError' ? 504 : 502).json({
-                message: streamError?.name === 'AbortError' ? 'The private file service took too long to respond.' : 'The private file could not be streamed safely.',
+              return response.status(streamError?.name === 'AbortError' || streamError?.code === 'PRIVATE_PDF_IDLE_TIMEOUT' ? 504 : 502).json({
+                message: streamError?.name === 'AbortError' || streamError?.code === 'PRIVATE_PDF_IDLE_TIMEOUT'
+                  ? 'The private file service took too long to respond.' : 'The private file could not be streamed safely.',
               });
             }
-          } finally {
-            response.off('close', disconnectAbort);
           }
           return undefined;
         } catch (error) {
-          return response.status(error?.name === 'AbortError' ? 504 : 502).json({
-            message: error?.name === 'AbortError' ? 'The private file service took too long to respond.' : 'The private file service could not be reached.',
+          if (response.destroyed) return undefined;
+          const timedOut = error?.name === 'AbortError' || error?.code === 'PRIVATE_PDF_IDLE_TIMEOUT';
+          return response.status(timedOut ? 504 : 502).json({
+            message: timedOut ? 'The private file service took too long to respond.' : 'The private file service could not be reached.',
           });
         } finally {
-          clearTimeout(timeout);
+          clearTimeout(headerTimeout);
+          response.off('close', disconnectAbort);
         }
       } catch (error) {
         return next(error);

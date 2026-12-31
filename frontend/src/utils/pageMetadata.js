@@ -14,6 +14,7 @@ const metadata = {
   '/admin/login': ['Admin Login — MEDNEXORA', 'Administrator access for the MEDNEXORA content workspace.'],
   '/admin': ['Admin Workspace — MEDNEXORA', 'Manage MEDNEXORA educational content and platform records.'],
   '/student/dashboard': ['Student Dashboard — MEDNEXORA', 'View your MEDNEXORA resources, courses and recorded practice activity.'],
+  '/student/library': ['Study Material Reader — MEDNEXORA', 'Read study materials available to your MEDNEXORA student account.'],
   '/my-courses': ['My Courses — MEDNEXORA', 'Continue courses available to your MEDNEXORA student account.'],
   '/study-material': ['Study Materials — MEDNEXORA', 'Browse published MEDNEXORA study resources and review each item’s publication and content-status labels.'],
   '/target-exams': ['Target Examinations — MEDNEXORA', 'Browse published examination records and any available subject outlines.'],
@@ -31,6 +32,7 @@ const metadata = {
 export function pageMetadataFor(pathname = '/') {
   const path = pathname.replace(/\/+$/u, '') || '/';
   if (metadata[path]) return { title: metadata[path][0], description: metadata[path][1], robots: isPrivatePath(path) || isInterimPolicyPage(path) ? 'noindex, nofollow, noarchive' : 'index, follow' };
+  if (/^\/student\/library\/[^/]+\/read$/u.test(path)) return { title: metadata['/student/library'][0], description: metadata['/student/library'][1], robots: 'noindex, nofollow, noarchive' };
   if (path.startsWith('/products/')) return { title: 'Study Material Details — MEDNEXORA', description: 'View the details and configured preview for a published MEDNEXORA study resource.', robots: 'index, follow' };
   if (path.startsWith('/courses/')) return { title: 'Course Details — MEDNEXORA', description: 'View available MEDNEXORA course information and access details.', robots: isPrivatePath(path) ? 'noindex, nofollow, noarchive' : 'index, follow' };
   if (path.startsWith('/practice/')) return { title: 'Practice Results — MEDNEXORA', description: 'View the practice attempt information available to your student account.', robots: 'noindex, nofollow, noarchive' };

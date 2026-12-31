@@ -133,6 +133,42 @@ const MockTestModel = modelFor('mockTests');
 const SubjectModel = modelFor('subjects');
 const TopicModel = modelFor('topics');
 
+async function startTestServer({
+  privatePdfHeaderTimeoutMs = 15_000,
+  privatePdfReadIdleTimeoutMs = 15_000,
+  privateAssetFetch = async (url) => {
+    fetchedAssetUrl = String(url);
+    return fetchedAssetResponse;
+  },
+} = {}) {
+  server = createApp({
+    sessionStore: new session.MemoryStore(),
+    UserModel: FakeUserModel,
+    ProductModel,
+    CourseModel,
+    CourseProgressModel,
+    TestAttemptModel,
+    PurchasedAccessModel,
+    OrderModel,
+    QuestionBankModel,
+    MockTestModel,
+    SubjectModel,
+    TopicModel,
+    privateStorageOrigin: 'https://files.example.test',
+    privateStorageDir,
+    privateAssetFetch,
+    privatePdfHeaderTimeoutMs,
+    privatePdfReadIdleTimeoutMs,
+  });
+  await new Promise((resolve) => { server = server.listen(0, '127.0.0.1', resolve); });
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+}
+
+async function restartTestServer(options) {
+  if (server?.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await startTestServer(options);
+}
+
 beforeEach(async () => {
   privateStorageDir = await mkdtemp(join(tmpdir(), 'nursing-private-download-'));
   const now = new Date('2026-10-21T10:00:00Z');
@@ -190,28 +226,7 @@ beforeEach(async () => {
   nextUserId = 1;
   fetchedAssetUrl = null;
   fetchedAssetResponse = new Response('%PDF-1.7 student copy', { status: 200, headers: { 'content-type': 'application/pdf' } });
-  server = createApp({
-    sessionStore: new session.MemoryStore(),
-    UserModel: FakeUserModel,
-    ProductModel,
-    CourseModel,
-    CourseProgressModel,
-    TestAttemptModel,
-    PurchasedAccessModel,
-    OrderModel,
-    QuestionBankModel,
-    MockTestModel,
-    SubjectModel,
-    TopicModel,
-    privateStorageOrigin: 'https://files.example.test',
-    privateStorageDir,
-    privateAssetFetch: async (url) => {
-      fetchedAssetUrl = String(url);
-      return fetchedAssetResponse;
-    },
-  });
-  await new Promise((resolve) => { server = server.listen(0, '127.0.0.1', resolve); });
-  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  await startTestServer();
 });
 
 afterEach(async () => {
@@ -244,7 +259,7 @@ test('dashboard aggregates only the authenticated student’s purchases, course 
   assert.equal('passwordHash' in result.body.user, false);
   assert.equal(result.body.dashboard.summary.purchasedResources, 2);
   assert.equal(result.body.dashboard.purchased.materials.length, 1);
-  assert.equal(result.body.dashboard.purchased.materials[0].downloadAvailable, true);
+  assert.equal(result.body.dashboard.purchased.materials[0].readerAvailable, true);
   assert.equal('contentUrl' in result.body.dashboard.purchased.materials[0], false);
   assert.equal(result.body.dashboard.purchased.courses[0].progressPercent, 50);
   assert.equal(result.body.dashboard.purchased.courses[0].nextLesson.id, ids.lessonTwo);
@@ -283,21 +298,124 @@ test('dashboard empty states are backed by the new student’s own records and a
   assert.deepEqual(empty.body.dashboard.recentAttempts, []);
   assert.deepEqual(empty.body.dashboard.orders, []);
 
-  const denied = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie: otherCookie });
+  const denied = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie: otherCookie });
   assert.equal(denied.response.status, 403);
   assert.equal(fetchedAssetUrl, null);
-  const anonymous = await request(`/api/student/resources/${ids.productPdf}/download`);
+  const anonymous = await request(`/api/student/resources/${ids.productPdf}/read`);
   assert.equal(anonymous.response.status, 401);
 });
 
-test('verified owner download proxies only a configured private-origin PDF', async () => {
+test('verified owner reader proxies only a configured private-origin PDF without attachment disposition', async () => {
   const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
-  const response = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  const response = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
   assert.equal(response.response.status, 200);
   assert.match(response.response.headers.get('content-disposition'), /biology-revision-notes\.pdf/iu);
+  assert.match(response.response.headers.get('content-disposition'), /^inline;/u);
+  assert.doesNotMatch(response.response.headers.get('content-disposition'), /attachment/iu);
   assert.equal(response.response.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(response.response.headers.get('cache-control'), /private, no-store/iu);
   assert.equal(response.body, '%PDF-1.7 student copy');
   assert.equal(fetchedAssetUrl, 'https://files.example.test/private/biology.pdf');
+  const formerAttachmentEndpoint = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  assert.equal(formerAttachmentEndpoint.response.status, 404);
+});
+
+test('reader denies an otherwise valid purchased entitlement after the official exam date', async () => {
+  const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
+  rows.products[0].exam.officialExamDate = { date: '2026-10-20' };
+
+  const response = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
+
+  assert.equal(response.response.status, 403);
+  assert.equal(response.body.message, 'Paid access for this examination has expired.');
+  assert.equal(fetchedAssetUrl, null);
+});
+
+test('external PDF header acquisition times out and aborts the upstream request', async () => {
+  let upstreamSignal;
+  await restartTestServer({
+    privatePdfHeaderTimeoutMs: 10,
+    privateAssetFetch: async (_url, { signal }) => new Promise((resolve, reject) => {
+      upstreamSignal = signal;
+      if (signal.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    }),
+  });
+  const restartedCookie = await registerAndLogin('asha@example.com', 'Asha Student');
+  const response = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie: restartedCookie });
+
+  assert.equal(response.response.status, 504);
+  assert.equal(upstreamSignal.aborted, true);
+});
+
+test('a progressing PDF transfer can outlast the header timeout and complete', async () => {
+  await restartTestServer({
+    privatePdfHeaderTimeoutMs: 10,
+    privatePdfReadIdleTimeoutMs: 1_000,
+    privateAssetFetch: async () => new Response(new ReadableStream({
+      start(controller) {
+        const prefix = Buffer.alloc(1024, 32);
+        Buffer.from('%PDF-1.7', 'ascii').copy(prefix);
+        controller.enqueue(prefix);
+        setTimeout(() => {
+          controller.enqueue(Buffer.from('still flowing', 'ascii'));
+          controller.close();
+        }, 40);
+      },
+    }), { status: 200, headers: { 'content-type': 'application/pdf' } }),
+  });
+  const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
+
+  const response = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
+
+  assert.equal(response.response.status, 200);
+  assert.equal(response.body.length, 1024 + Buffer.byteLength('still flowing'));
+});
+
+test('an idle upstream body is aborted and cancelled to clean up the stream', async () => {
+  let upstreamSignal;
+  let upstreamCancelled = false;
+  await restartTestServer({
+    privatePdfHeaderTimeoutMs: 1_000,
+    privatePdfReadIdleTimeoutMs: 20,
+    privateAssetFetch: async (_url, { signal }) => {
+      upstreamSignal = signal;
+      return new Response(new ReadableStream({
+        start(controller) {
+          const prefix = Buffer.alloc(1024, 32);
+          Buffer.from('%PDF-1.7', 'ascii').copy(prefix);
+          controller.enqueue(prefix);
+        },
+        cancel() { upstreamCancelled = true; },
+      }), { status: 200, headers: { 'content-type': 'application/pdf' } });
+    },
+  });
+  const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
+
+  await assert.rejects(request(`/api/student/resources/${ids.productPdf}/read`, { cookie }));
+  assert.equal(upstreamSignal.aborted, true);
+  assert.equal(upstreamCancelled, true);
+});
+
+test('reader rejects an upstream response labelled as PDF when its body has no PDF header', async () => {
+  const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
+  fetchedAssetResponse = new Response('<html>not a PDF</html>', {
+    status: 200,
+    headers: { 'content-type': 'application/pdf' },
+  });
+  const response = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
+  assert.equal(response.response.status, 502);
+  assert.equal(response.body.message, 'The private file is not a valid PDF.');
+});
+
+test('reader rejects a malformed local file before sending a PDF response', async () => {
+  const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
+  const filename = `${randomUUID()}.pdf`;
+  await writeFile(join(privateStorageDir, filename), '<html>not a PDF</html>');
+  rows.products[0].contentUrl = `/private/${filename}`;
+  const response = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
+  assert.equal(response.response.status, 502);
+  assert.equal(response.body.message, 'The private file is not a valid PDF.');
 });
 
 test('free PDF access is claimed on the server, idempotent, listed in My Library, and isolated per student', async () => {
@@ -316,22 +434,22 @@ test('free PDF access is claimed on the server, idempotent, listed in My Library
   const library = await request('/api/student/dashboard', { cookie });
   const freeItem = library.body.dashboard.purchased.materials.find((item) => item.id === ids.productFreePdf);
   assert.equal(freeItem.accessSource, 'free');
-  assert.equal(freeItem.downloadAvailable, true);
+  assert.equal(freeItem.readerAvailable, true);
   assert.equal('contentUrl' in freeItem, false);
 
-  const freeDownload = await request(`/api/student/resources/${ids.productFreePdf}/download`, { cookie });
+  const freeDownload = await request(`/api/student/resources/${ids.productFreePdf}/read`, { cookie });
   assert.equal(freeDownload.response.status, 200);
   assert.equal(freeDownload.body, '%PDF-1.7 student copy');
 
   const otherCookie = await registerAndLogin('rohan@example.com', 'Rohan Student');
-  const deniedDownload = await request(`/api/student/resources/${ids.productFreePdf}/download`, { cookie: otherCookie });
+  const deniedDownload = await request(`/api/student/resources/${ids.productFreePdf}/read`, { cookie: otherCookie });
   assert.equal(deniedDownload.response.status, 403);
   const deniedClaim = await request(`/api/student/resources/${ids.productPaidPdf}/access`, { method: 'POST', cookie: otherCookie, body: {} });
   assert.equal(deniedClaim.response.status, 409);
   assert.equal(rows.access.some((item) => sameId(item.product, ids.productPaidPdf)), false);
 });
 
-test('verified owner can download a locally uploaded PDF through the authenticated route', async () => {
+test('verified owner can read a locally uploaded PDF through the authenticated route', async () => {
   const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
   const filename = `${randomUUID()}.pdf`;
   const content = Buffer.from('%PDF-1.7 locally stored course material');
@@ -339,7 +457,7 @@ test('verified owner can download a locally uploaded PDF through the authenticat
   rows.products[0].contentUrl = `/private/${filename}`;
   fetchedAssetUrl = null;
 
-  const response = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  const response = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
   assert.equal(response.response.status, 200);
   assert.equal(response.body, content.toString());
   assert.equal(response.response.headers.get('content-type'), 'application/pdf');
@@ -356,7 +474,7 @@ test('unpublished products or parent mappings disappear from student dashboards 
   rows.products[0].subject.publicationStatus = 'draft';
   const hiddenDashboard = await request('/api/student/dashboard', { cookie });
   assert.deepEqual(hiddenDashboard.body.dashboard.purchased.materials, []);
-  const hiddenDownload = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  const hiddenDownload = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
   assert.equal(hiddenDownload.response.status, 404);
 
   rows.products[0].subject.publicationStatus = 'published';
@@ -364,7 +482,7 @@ test('unpublished products or parent mappings disappear from student dashboards 
   rows.products[0].topics[0].publicationStatus = 'draft';
   const hiddenTopicDashboard = await request('/api/student/dashboard', { cookie });
   assert.deepEqual(hiddenTopicDashboard.body.dashboard.purchased.materials, []);
-  const hiddenTopicDownload = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  const hiddenTopicDownload = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
   assert.equal(hiddenTopicDownload.response.status, 404);
 
   rows.products[0].topic.publicationStatus = 'published';
@@ -372,21 +490,21 @@ test('unpublished products or parent mappings disappear from student dashboards 
   rows.products[0].topic.chapter = { _id: '507f1f77bcf86cd799439215', publicationStatus: 'draft' };
   const hiddenChapterDashboard = await request('/api/student/dashboard', { cookie });
   assert.deepEqual(hiddenChapterDashboard.body.dashboard.purchased.materials, []);
-  const hiddenChapterDownload = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  const hiddenChapterDownload = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
   assert.equal(hiddenChapterDownload.response.status, 404);
 
   rows.products[0].topic.chapter.publicationStatus = 'published';
   rows.products[0].publicationStatus = 'archived';
   const archivedDashboard = await request('/api/student/dashboard', { cookie });
   assert.deepEqual(archivedDashboard.body.dashboard.purchased.materials, []);
-  const archivedDownload = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  const archivedDownload = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
   assert.equal(archivedDownload.response.status, 404);
 });
 
 test('private download rejects paths outside the private storage namespace and oversized PDFs', async () => {
   const cookie = await registerAndLogin('asha@example.com', 'Asha Student');
   rows.products[0].contentUrl = 'https://files.example.test/private/%2e%2e/admin.pdf';
-  const pathEscape = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  const pathEscape = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
   assert.equal(pathEscape.response.status, 503);
   assert.equal(fetchedAssetUrl, null);
 
@@ -395,7 +513,7 @@ test('private download rejects paths outside the private storage namespace and o
     status: 200,
     headers: { 'content-type': 'application/pdf', 'content-length': String(50 * 1024 * 1024 + 1) },
   });
-  const oversized = await request(`/api/student/resources/${ids.productPdf}/download`, { cookie });
+  const oversized = await request(`/api/student/resources/${ids.productPdf}/read`, { cookie });
   assert.equal(oversized.response.status, 413);
   assert.match(oversized.body.message, /50 MB/u);
 });

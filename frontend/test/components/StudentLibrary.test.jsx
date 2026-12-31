@@ -24,8 +24,8 @@ describe('student My Library', () => {
       purchased: {
         courses: [],
         materials: [
-          { id: 'biology-free', title: 'Biology revision notes', description: 'Biology notes.', resourceType: 'notes', accessSource: 'free', acquiredAt: '2026-11-01T00:00:00Z', subject: 'Biology', exam: 'Configured exam', downloadAvailable: true, downloadUrl: '/api/student/resources/biology-free/download' },
-          { id: 'physics-paid', title: 'Physics formula sheets', description: 'Physics formulas.', resourceType: 'notes', accessSource: 'purchase', acquiredAt: '2026-11-02T00:00:00Z', subject: 'Physics', exam: 'Configured exam', downloadAvailable: true, downloadUrl: '/api/student/resources/physics-paid/download' },
+          { id: 'biology-free', title: 'Biology revision notes', description: 'Biology notes.', resourceType: 'notes', accessSource: 'free', acquiredAt: '2026-11-01T00:00:00Z', subject: 'Biology', exam: 'Configured exam', readerAvailable: true, readerUrl: '/api/student/resources/biology-free/read' },
+          { id: 'physics-paid', title: 'Physics formula sheets', description: 'Physics formulas.', resourceType: 'notes', accessSource: 'purchase', acquiredAt: '2026-11-02T00:00:00Z', subject: 'Physics', exam: 'Configured exam', readerAvailable: true, readerUrl: '/api/student/resources/physics-paid/read' },
         ],
       },
       recentAttempts: [], analytics: {}, orders: [], freePractice: { questionBanks: [], mockTests: [] },
@@ -40,7 +40,9 @@ describe('student My Library', () => {
     expect(await screen.findByRole('heading', { name: 'Your study materials' })).toBeTruthy();
     expect(screen.getByText(/Free access · Study notes/)).toBeTruthy();
     expect(screen.getByText(/Purchased · Study notes/)).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Download PDF' })[0].getAttribute('href')).toBe('/api/student/resources/biology-free/download');
+    const readLinks = screen.getAllByRole('link', { name: 'Read PDF' });
+    expect(readLinks[0].getAttribute('href')).toBe('/student/library/biology-free/read');
+    expect(readLinks.every((link) => !link.getAttribute('href').startsWith('/api/'))).toBe(true);
 
     fireEvent.change(screen.getByLabelText('Search your library'), { target: { value: 'Physics' } });
     expect(await screen.findByRole('heading', { name: /Physics formula sheets/ })).toBeTruthy();

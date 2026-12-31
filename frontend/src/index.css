@@ -820,9 +820,24 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
 .student-library-search:focus-within { outline: 2px solid var(--royal-gold); outline-offset: 2px; }
 .student-library-login-link { display: inline-flex; margin-top: 5px; color: var(--dark-forest); font-size: 11px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
 .student-dash-resource-action { display: flex; justify-content: flex-end; }
-.student-dash-download, .student-dash-unavailable { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.student-dash-download { color: var(--teal-dark); font-size: 8px; font-weight: 750; }
+.student-dash-read, .student-dash-unavailable { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.student-dash-read { color: var(--teal-dark); font-size: 8px; font-weight: 750; }
 .student-dash-unavailable { color: #929daa; font-size: 8px; }
+.student-pdf-reader-page { min-height: 72vh; padding: 28px 0 64px; background: #f7f9fa; }
+.student-pdf-reader-content { display: grid; gap: 20px; }
+.student-pdf-reader-breadcrumb { display: flex; align-items: center; gap: 9px; color: #7d8b9a; font-size: 11px; }
+.student-pdf-reader-breadcrumb a { color: var(--teal-dark); font-weight: 700; }
+.student-pdf-reader-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 4px 0 14px; }
+.student-pdf-reader-heading h1 { margin: 7px 0; color: var(--navy); font-family: var(--font-display); font-size: clamp(26px, 4vw, 40px); }
+.student-pdf-reader-heading p:not(.eyebrow) { margin: 0; color: #708090; font-size: 13px; line-height: 1.6; }
+.student-pdf-reader-back { flex: 0 0 auto; padding: 10px 14px; border: 1px solid var(--gold-border); border-radius: 8px; color: var(--dark-forest); background: #fff; font-size: 11px; font-weight: 750; }
+.student-pdf-reader-state { display: grid; min-height: 180px; align-content: center; justify-items: center; gap: 10px; padding: 24px; border: 1px solid var(--gold-border); border-radius: 14px; color: #5d7083; background: #fff; text-align: center; }
+.student-pdf-reader-error h2, .student-pdf-reader-error p { margin: 0; }
+.student-pdf-reader-error h2 { color: var(--navy); font-size: 18px; }
+.student-pdf-reader-error p { max-width: 580px; line-height: 1.6; }
+.student-pdf-reader-frame-wrap { display: grid; gap: 9px; }
+.student-pdf-reader-frame { display: block; width: 100%; height: min(78vh, 980px); min-height: 520px; border: 1px solid #dfe6e8; border-radius: 12px; background: #fff; box-shadow: 0 12px 40px rgb(21 48 56 / 8%); }
+.student-pdf-reader-note { margin: 0; color: #718091; font-size: 10px; line-height: 1.5; }
 .student-dash-two-column { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 18px; }
 .student-dash-two-column > .student-dash-section { height: 100%; }
 .student-dash-attempt { display: grid; grid-template-columns: 33px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid #edf1f3; color: inherit; }
@@ -880,6 +895,8 @@ h1, h2, h3 { color: var(--navy); font-family: Manrope, Inter, 'Segoe UI', Arial,
   .student-dash-profile { flex-basis: 215px; }
 }
 @media (max-width: 680px) {
+  .student-pdf-reader-heading { align-items: flex-start; flex-direction: column; }
+  .student-pdf-reader-frame { height: 72vh; min-height: 420px; border-radius: 8px; }
   .student-dashboard-page { padding: 24px 0 48px; }
   .student-dash-welcome { display: grid; gap: 20px; }
   .student-dash-profile { width: 100%; flex-basis: auto; }

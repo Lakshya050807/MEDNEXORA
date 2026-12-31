@@ -101,8 +101,8 @@ function ResourceRow({ resource }) {
         <p>{[resource.subject, resource.exam, resource.acquiredAt ? `Added ${dateLabel(resource.acquiredAt)}` : ''].filter(Boolean).join(' · ') || 'Resource details not specified'}</p>
       </div>
       <div className="student-dash-resource-action">
-        {resource.downloadAvailable && resource.downloadUrl
-          ? <a className="student-dash-download" href={resource.downloadUrl}><Icon name="file" size={15} />Download PDF</a>
+        {resource.readerAvailable && resource.id
+          ? <a className="student-dash-read" href={`/student/library/${encodeURIComponent(resource.id)}/read`}><Icon name="file" size={15} />Read PDF</a>
           : <span className="student-dash-unavailable" title="A private PDF is not configured for this resource."><Icon name="lock" size={14} />PDF unavailable</span>}
       </div>
     </article>
