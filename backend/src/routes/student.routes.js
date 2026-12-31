@@ -11,7 +11,7 @@ export function createStudentRoutes({ UserModel, ...models }) {
   const controller = createStudentController(models);
   router.get('/dashboard', controller.getStudentDashboard);
   router.post('/resources/:productId/access', verifyOrigin, createRateLimiter({ windowMs: 60 * 1000, max: 30 }), controller.claimFreeMaterial);
-  router.get('/resources/:productId/download', controller.downloadPurchasedResource);
+  router.get('/resources/:productId/read', controller.readPurchasedResource);
   return router;
 }
 

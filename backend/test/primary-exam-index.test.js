@@ -2,28 +2,73 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ensurePrimaryExamIndex } from '../src/db/ensure-primary-exam-index.js';
 
-test('primary exam index migration replaces an older non-unique index and keeps the intended partial unique index', async () => {
-  const dropped = [];
-  const model = { collection: {
-    async indexes() { return [
-      { name: '_id_', key: { _id: 1 } },
-      { name: 'isPrimary_1', key: { isPrimary: 1 } },
-      { name: 'exam_name', key: { name: 1 } },
-    ]; },
-    async dropIndex(name) { dropped.push(name); },
+const correctIndex = {
+  name: 'isPrimary_1',
+  key: { isPrimary: 1 },
+  unique: true,
+  partialFilterExpression: { isPrimary: true },
+};
+
+function modelFor(indexes) {
+  return { collection: {
+    async indexes() { return indexes; },
+    async dropIndex() { assert.fail('The startup guard must never drop an existing index.'); },
   } };
-  assert.deepEqual(await ensurePrimaryExamIndex(model), ['isPrimary_1']);
-  assert.deepEqual(dropped, ['isPrimary_1']);
+}
+
+test('primary exam index guard accepts only the schema-declared unique partial index', async () => {
+  assert.deepEqual(await ensurePrimaryExamIndex(modelFor([correctIndex])), []);
+  assert.deepEqual(await ensurePrimaryExamIndex(modelFor([{
+    ...correctIndex,
+    partialFilterExpression: { isPrimary: { $eq: true } },
+    collation: {
+      locale: 'simple', caseLevel: false, caseFirst: 'off', strength: 3,
+      numericOrdering: false, alternate: 'non-ignorable', maxVariable: 'punct',
+      normalization: false, backwards: false, version: '57.1',
+    },
+  }])), []);
 });
 
-test('primary exam index migration leaves the correct index and tolerates a new collection', async () => {
-  const dropped = [];
-  const correctModel = { collection: {
-    async indexes() { return [{ name: 'isPrimary_1', key: { isPrimary: 1 }, unique: true, partialFilterExpression: { isPrimary: true } }]; },
-    async dropIndex(name) { dropped.push(name); },
+test('primary exam index guard rejects missing and extra partial-filter conditions', async () => {
+  const incompatibleIndexes = [
+    { ...correctIndex, partialFilterExpression: undefined },
+    { ...correctIndex, partialFilterExpression: { isPrimary: true, archived: false } },
+  ];
+  for (const index of incompatibleIndexes) {
+    await assert.rejects(ensurePrimaryExamIndex(modelFor([index])), (error) => error.code === 'PRIMARY_EXAM_INDEX_INCOMPATIBLE');
+  }
+});
+
+test('primary exam index guard rejects wrong key order, direction, and uniqueness', async () => {
+  const incompatibleIndexes = [
+    { ...correctIndex, key: { tenant: 1, isPrimary: 1 } },
+    { ...correctIndex, key: { isPrimary: -1 } },
+    { ...correctIndex, unique: false },
+  ];
+  for (const index of incompatibleIndexes) {
+    await assert.rejects(ensurePrimaryExamIndex(modelFor([index])), (error) => error.code === 'PRIMARY_EXAM_INDEX_INCOMPATIBLE');
+  }
+});
+
+test('primary exam index guard rejects a correct index coexisting with an incompatible same-key index', async () => {
+  await assert.rejects(ensurePrimaryExamIndex(modelFor([
+    correctIndex,
+    { name: 'legacy_isPrimary_1', key: { isPrimary: 1 } },
+  ])), (error) => error.code === 'PRIMARY_EXAM_INDEX_INCOMPATIBLE');
+});
+
+test('primary exam index guard tolerates a missing collection and unrelated indexes without writing', async () => {
+  const missingCollection = { collection: {
+    async indexes() {
+      const error = new Error('missing collection');
+      error.code = 26;
+      throw error;
+    },
+    async dropIndex() { assert.fail('The startup guard must not change indexes.'); },
   } };
-  assert.deepEqual(await ensurePrimaryExamIndex(correctModel), []);
-  assert.deepEqual(dropped, []);
-  const newModel = { collection: { async indexes() { const error = new Error('missing collection'); error.code = 26; throw error; } } };
-  assert.deepEqual(await ensurePrimaryExamIndex(newModel), []);
+  assert.deepEqual(await ensurePrimaryExamIndex(missingCollection), []);
+  assert.deepEqual(await ensurePrimaryExamIndex(modelFor([
+    { name: '_id_', key: { _id: 1 } },
+    { name: 'exam_name', key: { name: 1 } },
+  ])), []);
 });

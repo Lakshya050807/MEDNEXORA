@@ -48,6 +48,8 @@ export function createApp({
   privateStorageOrigin = env.privateStorageOrigin,
   privateStorageDir = env.privateStorageDir,
   privateAssetFetch = globalThis.fetch,
+  privatePdfHeaderTimeoutMs = 15_000,
+  privatePdfReadIdleTimeoutMs = 15_000,
   trustProxy = env.trustProxy,
   secureCookies = env.secureCookies,
   launchConfig = {
@@ -147,6 +149,8 @@ export function createApp({
     privateStorageOrigin,
     privateStorageDir,
     assetFetch: privateAssetFetch,
+    privatePdfHeaderTimeoutMs,
+    privatePdfReadIdleTimeoutMs,
   }));
   app.use('/api/payments', (_request, response, next) => {
     response.set('Cache-Control', 'no-store');

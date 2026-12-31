@@ -41,6 +41,33 @@ function postJson(path, body) {
   });
 }
 
+async function readPrivateResource(productId, { signal } = {}) {
+  let response;
+  try {
+    response = await fetch(`/api/student/resources/${encodeURIComponent(productId)}/read`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+      headers: { Accept: 'application/pdf, application/json' },
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    throw new AuthApiError('The private resource could not be reached. Please try again.', 0);
+  }
+
+  if (!response.ok) {
+    let payload;
+    try { payload = await response.json(); } catch { payload = null; }
+    throw new AuthApiError(payload?.message || 'This resource is not available to your account.', response.status);
+  }
+
+  const contentType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  if (contentType !== 'application/pdf') {
+    throw new AuthApiError('The requested resource is not available as a PDF.', response.status);
+  }
+  return response.blob();
+}
+
 export const authApi = {
   register: (details) => postJson('/auth/register', details),
   requestPasswordReset: (email) => postJson('/auth/forgot-password', { email }),
@@ -49,6 +76,7 @@ export const authApi = {
   logout: () => postJson('/auth/logout', {}),
   currentUser: () => request('/auth/me'),
   studentDashboard: () => request('/student/dashboard'),
+  readPrivateResource,
   claimFreeMaterial: (productId) => postJson(`/student/resources/${encodeURIComponent(productId)}/access`, {}),
 };
 

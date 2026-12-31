@@ -737,7 +737,7 @@ test('a verified full refund revokes the purchase entitlement and blocks PDF dow
   assert.equal(duplicateCapture.response.status, 200);
   assert.equal(accesses[0].status, 'revoked', 'a later duplicate capture event must not restore refunded access');
 
-  const download = await request(`/api/student/resources/${productId}/download`, { cookie });
+  const download = await request(`/api/student/resources/${productId}/read`, { cookie });
   assert.equal(download.response.status, 403);
 });
 

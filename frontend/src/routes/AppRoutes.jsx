@@ -21,6 +21,7 @@ const FlagshipCourseOverviewPage = lazy(() => import('../pages/FlagshipCourseOve
 const MyCoursesPage = lazy(() => import('../pages/MyCoursesPage.jsx'));
 const CartPage = lazy(() => import('../pages/CartPage.jsx'));
 const OrdersPage = lazy(() => import('../pages/OrdersPage.jsx'));
+const StudentPdfReaderPage = lazy(() => import('../pages/StudentPdfReaderPage.jsx'));
 const TargetExamsPage = lazy(() => import('../pages/TargetExamsPage.jsx'));
 const StudyMaterialPage = lazy(() => import('../pages/StudyMaterialPage.jsx'));
 const ProductDetailPage = lazy(() => import('../pages/ProductDetailPage.jsx'));
@@ -51,6 +52,12 @@ export default function AppRoutes() {
   if (path === '/admin/login') return withSuspense(<AdminLoginPage />);
   if (path === '/admin' || path.startsWith('/admin/')) return withSuspense(<AdminDashboardPage />);
   if (path === '/student/dashboard') return withSuspense(<ProtectedStudentRoute />);
+  if (path.startsWith('/student/library/')) {
+    const match = path.match(/^\/student\/library\/([^/]+)\/read$/u);
+    let productId = null;
+    try { productId = match ? decodeURIComponent(match[1]) : null; } catch { productId = null; }
+    if (productId) return withSuspense(<ProtectedStudentRoute><StudentPdfReaderPage productId={productId} /></ProtectedStudentRoute>);
+  }
   if (path === '/my-courses') return withSuspense(<ProtectedStudentRoute><MyCoursesPage /></ProtectedStudentRoute>);
   if (path === '/cart') return withSuspense(<CartPage />);
   if (path === '/orders') return withSuspense(<ProtectedStudentRoute><OrdersPage /></ProtectedStudentRoute>);

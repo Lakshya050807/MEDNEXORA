@@ -930,7 +930,7 @@ test('admin-to-student content workflow publishes configured mappings, protects 
   const searchBeforePublish = await request(`/api/products?q=Workflow&examId=${examId}&subjectId=${subjectId}&resourceType=notes&sort=price-asc&page=1&limit=5`);
   assert.equal(searchBeforePublish.response.status, 200);
   assert.equal(searchBeforePublish.payload.pagination.total, 0);
-  const noPurchase = await request(`/api/student/resources/${productId}/download`, { cookie: studentCookie });
+  const noPurchase = await request(`/api/student/resources/${productId}/read`, { cookie: studentCookie });
   assert.equal(noPurchase.response.status, 404);
 
   const published = await request(`/api/admin/products/${productId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'published' } });
@@ -942,31 +942,31 @@ test('admin-to-student content workflow publishes configured mappings, protects 
   assert.equal(searched.payload.items[0].currentPricePaise, 900);
   assert.equal('contentUrl' in searched.payload.items[0], false);
 
-  const deniedDownload = await request(`/api/student/resources/${productId}/download`, { cookie: studentCookie });
+  const deniedDownload = await request(`/api/student/resources/${productId}/read`, { cookie: studentCookie });
   assert.equal(deniedDownload.response.status, 403);
   const studentId = users.find((user) => user.email === 'student@example.com')._id;
   const verifiedOrder = orderRecords.find((order) => order.status === 'paid' && order.paymentVerifiedAt instanceof Date);
   collections.PurchasedAccess.push(new FakeRecord({ _id: nextId(), student: studentId, product: productId, order: verifiedOrder._id, status: 'active' }, 'PurchasedAccess'));
-  const purchasedDownload = await request(`/api/student/resources/${productId}/download`, { cookie: studentCookie });
+  const purchasedDownload = await request(`/api/student/resources/${productId}/read`, { cookie: studentCookie });
   assert.equal(purchasedDownload.response.status, 200);
   assert.equal(purchasedDownload.payload, '%PDF-1.7 isolated workflow sample');
 
   assert.equal((await request(`/api/admin/chapters/${chapterId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'draft' } })).response.status, 200);
   assert.equal((await request(`/api/products/${productId}`)).response.status, 404);
-  assert.equal((await request(`/api/student/resources/${productId}/download`, { cookie: studentCookie })).response.status, 404);
+  assert.equal((await request(`/api/student/resources/${productId}/read`, { cookie: studentCookie })).response.status, 404);
   assert.equal((await request(`/api/admin/chapters/${chapterId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'published' } })).response.status, 200);
 
   assert.equal((await request(`/api/admin/topics/${topicId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'draft' } })).response.status, 200);
   assert.equal((await request(`/api/products/${productId}`)).response.status, 404);
   const unpublishedTopicSearch = await request(`/api/products?q=Workflow&examId=${examId}&subjectId=${subjectId}`);
   assert.equal(unpublishedTopicSearch.payload.pagination.total, 0);
-  assert.equal((await request(`/api/student/resources/${productId}/download`, { cookie: studentCookie })).response.status, 404);
+  assert.equal((await request(`/api/student/resources/${productId}/read`, { cookie: studentCookie })).response.status, 404);
   assert.equal((await request(`/api/admin/topics/${topicId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'published' } })).response.status, 200);
 
   assert.equal((await request(`/api/admin/subjects/${subjectId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'draft' } })).response.status, 200);
   assert.equal((await request(`/api/subjects?examId=${examId}`)).payload.items.some((item) => item._id === subjectId), false);
   assert.equal((await request(`/api/products/${productId}`)).response.status, 404);
-  assert.equal((await request(`/api/student/resources/${productId}/download`, { cookie: studentCookie })).response.status, 404);
+  assert.equal((await request(`/api/student/resources/${productId}/read`, { cookie: studentCookie })).response.status, 404);
   assert.equal((await request(`/api/exams/${examId}`)).payload.subjects.some((item) => item._id === subjectId), false);
   assert.equal((await request(`/api/admin/subjects/${subjectId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'published' } })).response.status, 200);
 
@@ -976,7 +976,7 @@ test('admin-to-student content workflow publishes configured mappings, protects 
   }
   assert.equal((await request(`/api/admin/products/${productId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'draft' } })).response.status, 200);
   assert.equal((await request(`/api/products/${productId}`)).response.status, 404);
-  assert.equal((await request(`/api/student/resources/${productId}/download`, { cookie: studentCookie })).response.status, 404);
+  assert.equal((await request(`/api/student/resources/${productId}/read`, { cookie: studentCookie })).response.status, 404);
 
   assert.equal((await request(`/api/admin/topics/${topicId}`, { method: 'PATCH', cookie: adminCookie, body: { publicationStatus: 'draft' } })).response.status, 200);
   assert.equal((await request(`/api/topics?subjectId=${subjectId}&chapterId=${chapterId}`)).payload.items.some((item) => item._id === topicId), false);
