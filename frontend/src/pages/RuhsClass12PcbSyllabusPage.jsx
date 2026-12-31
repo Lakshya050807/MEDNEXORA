@@ -79,10 +79,6 @@ export default function RuhsClass12PcbSyllabusPage() {
 
         <section className="section ruhs-class12-pcb-content" aria-label="Class 12 PCB chapter lists">
           <div className="page-width">
-            <div className="ruhs-class12-pcb-notice" role="note">
-              These chapter lists are free educational references. The source PDF does not identify an education board. Consult the relevant authority’s official notices for examination requirements.
-            </div>
-
             <div className="ruhs-class12-subjects">
               {subjects.map((subject) => {
                 const sectionId = `class12-${subject.name.toLowerCase()}-heading`;
