@@ -219,7 +219,7 @@ export default function HomePage() {
             </div>
 
             {catalogState === 'loading' ? <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Loading published resources</h3><p>Fetching the current study-material catalogue.</p></div> : null}
-            {catalogState === 'error' ? <div className="catalog-state-panel" role="alert"><h3>Catalogue unavailable</h3><p>The published catalogue could not be loaded. Please check the API connection and try again.</p><button className="secondary-button" type="button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button></div> : null}
+            {catalogState === 'error' ? <div className="catalog-state-panel" role="alert"><h3>Catalogue unavailable</h3><p>The published catalogue could not be loaded. Please try again.</p><button className="secondary-button" type="button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button></div> : null}
             {catalogState === 'ready' && filteredMaterials.length ? (
               <div className="product-grid">
                 {filteredMaterials.slice(0, 6).map((material) => <ProductCard key={material.id} product={material} />)}

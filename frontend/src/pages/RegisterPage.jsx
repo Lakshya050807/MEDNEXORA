@@ -93,7 +93,7 @@ export default function RegisterPage() {
         <label className="auth-field" htmlFor="register-password">
           <span>Password <small>12+ characters</small></span>
           <input id="register-password" name="password" type="password" autoComplete="new-password" maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? 'register-password-error' : 'password-guidance'} />
-          {fieldErrors.password ? <small id="register-password-error" className="field-error">{fieldErrors.password}</small> : <small id="password-guidance" className="field-hint">Use at least 12 characters; no more than 72 UTF-8 bytes.</small>}
+          {fieldErrors.password ? <small id="register-password-error" className="field-error">{fieldErrors.password}</small> : <small id="password-guidance" className="field-hint">Use at least 12 characters. If your password is rejected, try a shorter one.</small>}
         </label>
         <label className="auth-field" htmlFor="register-confirm-password">
           <span>Confirm password</span>
@@ -101,7 +101,7 @@ export default function RegisterPage() {
           {fieldErrors.confirmPassword && <small id="register-confirm-error" className="field-error">{fieldErrors.confirmPassword}</small>}
         </label>
         <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Creating account…' : 'Create account'} <Icon name="arrow" size={17} /></button>
-        <p className="auth-privacy-note">Your password is securely hashed and never returned by the API.</p>
+        <p className="auth-privacy-note">Your password is not stored in readable form.</p>
       </form>
     </AuthPageShell>
   );

@@ -238,7 +238,7 @@ export default function AdminResourcePanel({
         setFormMessage(null);
         try {
           const result = await adminApi.uploadPdf(file);
-          if (!result.reference) throw new Error('The server did not return a private file reference.');
+          if (!result.reference) throw new Error('The upload could not be completed. Please try again.');
           setValue({ reference: result.reference, sizeBytes: result.sizeBytes });
           setFormMessage({ kind: 'success', text: 'PDF uploaded privately. Save this product to attach it.' });
         } catch (error) {
@@ -296,7 +296,7 @@ export default function AdminResourcePanel({
       <dl className="admin-preview-facts"><div><dt>Target examination</dt><dd>{record.exam?.name || 'Not configured'}</dd></div><div><dt>Duration</dt><dd>{record.durationMinutes ? `${record.durationMinutes} minutes` : 'Not configured'}</dd></div><div><dt>Questions</dt><dd>{record.questionCount ?? 'Not configured'}</dd></div><div><dt>Maximum marks</dt><dd>{record.totalMarks ?? 'Calculated from configured scoring'}</dd></div><div><dt>Scoring</dt><dd>{record.marksPerQuestion} per correct{record.negativeMarkingEnabled ? ` · ${record.negativeMarksPerQuestion} deducted per incorrect` : ' · no negative marking'}</dd></div></dl>
       <p><strong>Question banks:</strong> {(record.questionBanks ?? []).map((bank) => bank?.title).filter(Boolean).join(', ') || 'None configured'}</p>
       {previewQuestions.length > 0 ? <div className="admin-preview-question-list"><h3>Student question preview</h3>{previewQuestions.map((question, index) => <article className="admin-preview-question" key={idOf(question) || `preview-question-${index}`}><p className="practice-card-kicker">QUESTION {index + 1}</p><h4>{question.prompt}</h4><ol type="A">{(question.options ?? []).map((option, optionIndex) => <li key={`${index}-${optionIndex}`}>{option}</li>)}</ol></article>)}</div> : <p className="admin-inline-empty">No questions from the selected banks are available to preview.</p>}
-      <p>This is a content preview only. It does not start an attempt, run a timer, or display correct answers or explanations. The server controls the actual attempt and question order.</p>
+      <p>This is a content preview only. It does not start an attempt, run a timer, or display correct answers or explanations.</p>
       {record.publicationStatus === 'published' && <a className="admin-secondary-button" href="/practice" target="_blank" rel="noreferrer">Open student practice page <Icon name="arrowUpRight" size={14} /></a>}
     </>;
   };

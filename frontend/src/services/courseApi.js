@@ -19,7 +19,7 @@ async function getJson(path, { method = 'GET', body, signal, cache = 'no-store' 
     });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new CourseApiError('The course service could not be reached. Check that the API is running.');
+    throw new CourseApiError('Course information could not be loaded. Please check your connection and try again.');
   }
   let payload;
   try { payload = await response.json(); } catch { payload = null; }

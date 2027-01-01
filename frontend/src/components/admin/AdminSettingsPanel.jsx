@@ -17,7 +17,7 @@ export default function AdminSettingsPanel({ admin, onLogout }) {
       return;
     }
     if (new TextEncoder().encode(newPassword).length > 72) {
-      setMessage({ kind: 'error', text: 'Password must be no more than 72 UTF-8 bytes.' });
+      setMessage({ kind: 'error', text: 'Password is too long. Choose a shorter password.' });
       return;
     }
     if (newPassword.length < 12) {
@@ -50,7 +50,7 @@ export default function AdminSettingsPanel({ admin, onLogout }) {
           <p className="eyebrow">ADMINISTRATOR PROFILE</p>
           <h3>{admin?.name || 'Administrator'}</h3>
           <dl><div><dt>Admin username</dt><dd>{admin?.username || 'Not configured for this legacy account'}</dd></div><div><dt>Email address</dt><dd>{admin?.email || '—'}</dd></div><div><dt>Access</dt><dd>Administrator</dd></div></dl>
-          {!admin?.username && <p className="admin-settings-note">An administrator with no username can sign in using its email in the username field. Use the trusted server-side account setup process to assign a username.</p>}
+          {!admin?.username && <p className="admin-settings-note">An administrator without a username can sign in using the account email address.</p>}
         </article>
         <article className="admin-settings-card">
           <p className="eyebrow">SECURITY</p>
@@ -65,7 +65,7 @@ export default function AdminSettingsPanel({ admin, onLogout }) {
           </form>
         </article>
         <article className="admin-settings-card admin-settings-logout">
-          <p className="eyebrow">SESSION</p><h3>Sign out of MEDNEXORA Admin</h3><p className="admin-settings-note">This ends the administrator session and clears its separate secure cookie.</p>
+          <p className="eyebrow">SESSION</p><h3>Sign out of MEDNEXORA Admin</h3><p className="admin-settings-note">This signs you out of MEDNEXORA Admin.</p>
           <button className="admin-secondary-button" type="button" onClick={onLogout}><Icon name="lock" size={16} /> Secure logout</button>
         </article>
       </div>

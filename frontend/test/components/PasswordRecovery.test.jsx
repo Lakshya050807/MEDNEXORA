@@ -38,6 +38,14 @@ describe('Forgot Password frontend', () => {
     expect(screen.getByRole('link', { name: 'Forgot your password?' }).getAttribute('href')).toBe('/forgot-password');
   });
 
+  it('uses plain-language password length guidance on the login form', () => {
+    render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'student@example.test' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: '🩺'.repeat(19) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(screen.getByText('Password is too long. Choose a shorter password.').textContent).toBe('Password is too long. Choose a shorter password.');
+  });
+
   it('registers the explicit forgot-password route', async () => {
     window.history.replaceState({}, '', '/forgot-password');
     render(<AppRoutes />);
@@ -98,6 +106,16 @@ describe('Forgot Password frontend', () => {
     });
   });
 
+  it('uses plain-language password length guidance when resetting a password', async () => {
+    window.history.replaceState({}, '', '/reset-password#token=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
+    render(<PasswordRecoveryPage mode="reset" />);
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: '🩺'.repeat(19) } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: '🩺'.repeat(19) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
+    expect(screen.getByRole('alert').textContent).toBe('Password is too long. Choose a shorter password.');
+    expect(authApi.resetPassword).not.toHaveBeenCalled();
+  });
+
   it('shows an invalid or expired reset error and a safe network error', async () => {
     window.history.replaceState({}, '', '/reset-password#token=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
     authApi.resetPassword.mockRejectedValueOnce(new Error('This password reset link is invalid or expired.'));
@@ -107,8 +125,8 @@ describe('Forgot Password frontend', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
     expect((await screen.findByRole('alert')).textContent).toBe('This password reset link is invalid or expired.');
 
-    authApi.resetPassword.mockRejectedValueOnce(new Error('The server could not be reached. Check that the API is running.'));
+    authApi.resetPassword.mockRejectedValueOnce(new Error('MEDNEXORA could not be reached. Please check your connection and try again.'));
     fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('The server could not be reached.');
+    expect((await screen.findByRole('alert')).textContent).toContain('MEDNEXORA could not be reached.');
   });
 });

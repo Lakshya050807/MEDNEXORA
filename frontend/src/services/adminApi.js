@@ -19,7 +19,7 @@ async function request(path, { method = 'GET', body, signal } = {}) {
     });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new AdminApiError('The admin API could not be reached. Check that the backend is running.');
+    throw new AdminApiError('Administrator tools could not be loaded. Please try again.');
   }
   let payload;
   try { payload = await response.json(); } catch { payload = null; }
@@ -40,7 +40,7 @@ async function uploadPdf(file, { signal } = {}) {
     });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new AdminApiError('The private PDF upload could not reach the server.');
+    throw new AdminApiError('The private PDF upload could not be started. Please try again.');
   }
   let payload;
   try { payload = await response.json(); } catch { payload = null; }

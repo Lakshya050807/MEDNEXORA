@@ -15,7 +15,7 @@ async function request(path, options = {}) {
       cache: 'no-store',
     });
   } catch {
-    throw new AuthApiError('The server could not be reached. Check that the API is running.', 0);
+    throw new AuthApiError('MEDNEXORA could not be reached. Please check your connection and try again.', 0);
   }
 
   if (response.status === 204) return null;

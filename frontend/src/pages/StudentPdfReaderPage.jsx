@@ -36,7 +36,7 @@ export default function StudentPdfReaderPage({ productId }) {
             <a href="/student/dashboard">Student dashboard</a><span aria-hidden="true">/</span><span aria-current="page">Study material</span>
           </nav>
           <div className="student-pdf-reader-heading">
-            <div><p className="eyebrow">YOUR LEARNING</p><h1>Read your study material</h1><p>The file is requested through your signed-in account and checked again by the server.</p></div>
+            <div><p className="eyebrow">YOUR LEARNING</p><h1>Read your study material</h1><p>Your study material opens here in the reader.</p></div>
             <a className="student-pdf-reader-back" href="/student/dashboard">Back to dashboard</a>
           </div>
           {state.status === 'loading' && <div className="student-pdf-reader-state" role="status">Opening your PDF…</div>}

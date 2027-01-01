@@ -298,7 +298,7 @@ export function AttemptRunner({ attemptId }) {
     }
   }
 
-  if (status === 'loading') return <StateCard title="Opening your attempt" message="Loading saved questions and the server deadline…" />;
+  if (status === 'loading') return <StateCard title="Opening your attempt" message="Loading saved questions and test timing…" />;
   if (status === 'error') return <StateCard error title="Attempt unavailable" message={error} onRetry={() => setRetry((value) => value + 1)} />;
   if (!attempt) return null;
   const questions = Array.isArray(attempt.questions) ? attempt.questions : [];
@@ -355,7 +355,7 @@ export function AttemptRunner({ attemptId }) {
             }
           }
         }}>
-          <p className="eyebrow">FINAL CHECK</p><h2 id="practice-submit-title">Submit this test?</h2><p id="practice-submit-description">Your saved responses will be submitted for server-side evaluation. You can return to the test if you are not ready.</p>
+          <p className="eyebrow">FINAL CHECK</p><h2 id="practice-submit-title">Submit this test?</h2><p id="practice-submit-description">Your saved answers will be scored when you submit the test. You can return to the test if you are not ready.</p>
           <div className="practice-submit-counts"><div><strong>{answered}</strong><span>Answered</span></div><div><strong>{unanswered}</strong><span>Unanswered</span></div><div><strong>{reviewCount}</strong><span>Marked for review</span></div></div>
           <div className="practice-submit-dialog-actions"><button ref={returnButtonRef} className="secondary-button" type="button" disabled={submitting} onClick={() => setSubmitDialogOpen(false)}>Return to test</button><button className="practice-submit-button" type="button" disabled={saving || submitting} onClick={() => void submit()}>{submitting ? 'Submitting…' : 'Confirm submission'}</button></div>
         </section>

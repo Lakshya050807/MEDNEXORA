@@ -20,7 +20,7 @@ export default function ProtectedStudentRoute({ children, navigate = replaceLoca
   if (status === 'authenticated') return children ?? <StudentDashboardPage />;
   if (status === 'unavailable') {
     return (
-      <AuthPageShell title="We couldn’t verify your session." description="Your dashboard stays protected while the account service is unavailable.">
+      <AuthPageShell title="We can’t confirm your sign-in right now." description="Please try again to continue to your dashboard.">
         <button className="auth-submit" type="button" onClick={() => void refreshSession()}>Try again</button>
       </AuthPageShell>
     );

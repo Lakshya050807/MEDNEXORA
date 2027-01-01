@@ -30,7 +30,7 @@ export default function LoginPage({ required = false }) {
     const normalizedEmail = email.trim();
     if (!emailPattern.test(normalizedEmail) || normalizedEmail.length > 254) nextErrors.email = 'Enter a valid email address.';
     if (!password) nextErrors.password = 'Enter your password.';
-    if (new TextEncoder().encode(password).length > 72) nextErrors.password = 'Password must be no more than 72 UTF-8 bytes.';
+    if (new TextEncoder().encode(password).length > 72) nextErrors.password = 'Password is too long. Choose a shorter password.';
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
