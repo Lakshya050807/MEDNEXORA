@@ -1,7 +1,15 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { launchApi } from '../../src/services/launchApi.js';
 import AppRoutes from '../../src/routes/AppRoutes.jsx';
+
+vi.mock('../../src/context/AuthContext.jsx', () => ({
+  useAuth: () => ({ user: null, register: vi.fn(), login: vi.fn() }),
+}));
+vi.mock('../../src/services/launchApi.js', () => ({
+  launchApi: { getStatus: vi.fn().mockResolvedValue({ registrationEnabled: false, paidPurchasesEnabled: false }) },
+}));
 
 vi.mock('../../src/components/SiteHeader.jsx', () => ({ default: () => null }));
 
@@ -37,6 +45,23 @@ describe('public information and fallback routes', () => {
     expect(screen.getByText(/Bank-credit timing may vary and is not guaranteed/u)).toBeTruthy();
     expectNoPolicyTemplatePrompts();
     expect(document.querySelector('.site-footer').textContent).not.toMatch(/awaiting owner confirmation/iu);
+  });
+
+  it('omits password-storage implementation notes without leaving empty UI', async () => {
+    launchApi.getStatus.mockResolvedValueOnce({ registrationEnabled: true, paidPurchasesEnabled: false });
+    window.history.replaceState({}, '', '/register');
+    render(<AppRoutes />);
+    expect(await screen.findByRole('button', { name: /Create account/u })).toBeTruthy();
+    expect(document.querySelector('.auth-privacy-note')).toBeNull();
+    expect(document.querySelector('main').textContent).not.toMatch(/Your password is not stored in readable form|Submitted passwords are not stored in readable form/iu);
+    cleanup();
+
+    window.history.replaceState({}, '', '/privacy-policy');
+    render(<AppRoutes />);
+    expect(await screen.findByRole('heading', { name: 'Privacy policy' })).toBeTruthy();
+    expect(document.querySelector('main').textContent).not.toMatch(/Submitted passwords are not stored in readable form/iu);
+    expect(document.querySelector('main').textContent).toMatch(/We store the name and email address supplied during registration/u);
+    expect(document.querySelector('main').textContent).toMatch(/course progress and practice or test-attempt records/u);
   });
 
   it('keeps About factual and preserves Contact support sections without the operator disclosure', async () => {
