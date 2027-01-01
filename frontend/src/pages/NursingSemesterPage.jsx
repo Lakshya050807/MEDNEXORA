@@ -27,10 +27,10 @@ function CourseCard({ course }) {
         <span className="nursing-course-price">{product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise)}</span>
       </div>
       <h3>{product.title || 'Published course'}</h3>
-      <p>{product.description || 'Course details are being prepared.'}</p>
+      <p>{product.description || 'Course details are not listed.'}</p>
       <ContentVerificationNotice material={product} compact />
       <div className="nursing-course-meta">
-        <span><Icon name="play" size={15} /> {course.lessonCount > 0 ? `${course.lessonCount} published lessons` : 'Lesson outline in progress'}</span>
+        <span><Icon name="play" size={15} /> {course.lessonCount > 0 ? `${course.lessonCount} published lessons` : 'Lesson outline not listed'}</span>
         {course.durationMinutes > 0 && <span>{course.durationMinutes} min</span>}
       </div>
       {course.outline?.length > 0 && <ul className="nursing-course-outline">{course.outline.slice(0, 4).map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul>}
@@ -97,11 +97,11 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
                 <p className="planner-label">{catalogue.semester?.name || `${ordinal} Semester`}</p>
                 <div className="planner-subject">
                   <span className="subject-mark anatomy-mark"><Icon name="book" size={19} /></span>
-                  <span><strong>Published subjects</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue temporarily unavailable' : state === 'preparing' ? 'Catalogue is being prepared' : catalogue.subjects.length}</small></span>
+                  <span><strong>Published subjects</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue unavailable' : state === 'preparing' ? 'No catalogue listed' : catalogue.subjects.length}</small></span>
                 </div>
                 <div className="planner-subject">
                   <span className="subject-mark practice-mark"><Icon name="checklist" size={19} /></span>
-                  <span><strong>Published courses</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue temporarily unavailable' : state === 'preparing' ? 'Catalogue is being prepared' : catalogue.courses.length}</small></span>
+                  <span><strong>Published courses</strong><small>{state === 'loading' ? 'Checking the catalogue' : state === 'error' ? 'Catalogue unavailable' : state === 'preparing' ? 'No catalogue listed' : catalogue.courses.length}</small></span>
                 </div>
                 <a className="planner-link" href="#semester-subjects">View configured subjects <Icon name="arrow" size={16} /></a>
               </div>
@@ -118,7 +118,7 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
           {state !== 'ready' && <SemesterState state={state} error={error} onRetry={() => setRetry((value) => value + 1)} />}
 
           {state === 'preparing' && <section className="nursing-semester-section" role="status" aria-labelledby="semester-preparing-title">
-            <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h2 id="semester-preparing-title">Semester catalogue is being prepared</h2><p>The Semester 1 catalogue is not available right now. Published subjects and learning resources will appear here when available.</p></div>
+            <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h2 id="semester-preparing-title">No semester catalogue is listed</h2><p>There are no published subjects or courses in this Semester {semesterNumber} catalogue.</p></div>
           </section>}
 
           {state === 'ready' && <>
@@ -140,19 +140,19 @@ export default function NursingSemesterPage({ programSlug = 'bsc-nursing', semes
                           </li>
                         ))}
                       </ul>
-                    ) : <p>No published courses for this subject yet.</p>}
+                    ) : <p>No courses are listed for this subject.</p>}
                   </div>
                   <div className="nursing-subject-actions">
                     <a href={`/study-material?academicSemesterId=${encodeURIComponent(subject.academicSemesterId)}&subjectId=${encodeURIComponent(subject.id)}`}>Notes and study materials</a>
                     <a href={`/practice?academicSemesterId=${encodeURIComponent(subject.academicSemesterId)}&subjectId=${encodeURIComponent(subject.id)}`}>Practice questions and MCQs</a>
                   </div>
                 </article>
-              ))}</div> : <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h3>Subject details are being prepared</h3><p>Subject details will appear here as they are published.</p></div>}
+              ))}</div> : <div className="nursing-semester-empty"><span className="nursing-empty-mark"><Icon name="book" size={22} /></span><h3>No subjects are listed</h3><p>This semester has no published subject details in the catalogue.</p></div>}
             </section>
 
             <section className="nursing-semester-section nursing-courses-section" aria-labelledby="semester-courses-title">
               <div className="nursing-section-heading"><div><p className="eyebrow">COURSES &amp; ACCESS</p><h2 id="semester-courses-title">Published <span>courses.</span></h2></div><p>Check each course page for its listed access details.</p></div>
-              {catalogue.courses.length ? <div className="nursing-course-grid">{catalogue.courses.map((course) => <CourseCard key={course.id} course={course} />)}</div> : <div className="nursing-semester-empty nursing-course-empty"><h3>No published courses yet</h3><p>Courses for this semester will appear here after publication.</p><a href="/study-material">Browse published study materials <Icon name="arrowUpRight" size={15} /></a></div>}
+              {catalogue.courses.length ? <div className="nursing-course-grid">{catalogue.courses.map((course) => <CourseCard key={course.id} course={course} />)}</div> : <div className="nursing-semester-empty nursing-course-empty"><h3>No courses are listed</h3><p>Browse published study materials for this semester.</p><a href="/study-material">Browse published study materials <Icon name="arrowUpRight" size={15} /></a></div>}
             </section>
           </>}
           <p className="nursing-catalogue-note"><Icon name="shield" size={16} /> This catalogue shows published subjects and courses. Paid purchases and checkout are currently unavailable.</p>

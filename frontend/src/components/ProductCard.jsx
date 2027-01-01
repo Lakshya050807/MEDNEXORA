@@ -24,7 +24,7 @@ export default function ProductCard({ product }) {
         <div className="product-access-badges"><span>{product.isFree ? 'Free' : 'Paid'}</span>{product.freePreview && <span>Preview available</span>}</div>
         <div className="product-bottom">
           <span className="product-price-block">
-            <span className="product-price">{product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise) ?? 'Price unavailable'}</span>
+            <span className="product-price">{product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise) ?? 'Price not listed'}</span>
             {product.discountPaise > 0 && <span className="product-original-price"><s>{formatPricePaise(product.pricePaise)}</s><small>{product.discountPercent}% off</small></span>}
           </span>
           <div className="product-card-actions">

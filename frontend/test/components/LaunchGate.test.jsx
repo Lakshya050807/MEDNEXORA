@@ -44,8 +44,9 @@ describe('public launch controls', () => {
 
   it('does not render registration fields while public registration is closed', async () => {
     render(<RegisterPage />);
-    expect(await screen.findByRole('heading', { name: 'Registration is not available.' })).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toMatch(/required public information and policies/i);
+    expect(await screen.findByRole('heading', { name: 'Student registration is currently closed.' })).toBeTruthy();
+    expect(screen.getByText(/Existing students can sign in/u)).toBeTruthy();
+    expect(screen.queryByText(/launch information is being finalized|policies are completed and approved/iu)).toBeNull();
     expect(screen.queryByLabelText('Full name')).toBeNull();
     expect(screen.getByRole('link', { name: 'Log in' }).getAttribute('href')).toBe('/login');
   });
@@ -53,9 +54,9 @@ describe('public launch controls', () => {
   it('fails closed when registration status cannot be loaded', async () => {
     launchApi.getStatus.mockRejectedValue(new Error('network unavailable'));
     render(<RegisterPage />);
-    expect(await screen.findByRole('heading', { name: 'Registration is not available.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Registration availability could not be confirmed.' })).toBeTruthy();
     expect(screen.queryByLabelText('Full name')).toBeNull();
-    expect(screen.getByText(/could not verify registration availability/i)).toBeTruthy();
+    expect(screen.getByText(/Please try again later or sign in with an existing account/i)).toBeTruthy();
   });
 
   it('renders registration only after the server reports it open', async () => {

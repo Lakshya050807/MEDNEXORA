@@ -38,19 +38,19 @@ export default function FlagshipCourseOverviewPage() {
             <a className="flagship-back-link" href="/courses"><Icon name="arrow" size={16} /> Back to Courses</a>
             <article className="flagship-overview-card">
               <div className="flagship-overview-art" aria-hidden="true">
-                <span className="flagship-overview-status">In preparation</span>
+                <span className="flagship-overview-status">Course overview</span>
                 <span className="flagship-overview-icon"><Icon name="book" size={40} /></span>
                 <span className="flagship-overview-caption">MEDNEXORA · COURSE OVERVIEW</span>
               </div>
               <div className="flagship-overview-copy">
                 <p className="eyebrow"><span className="eyebrow-dot" /> RUHS B.Sc. Nursing Entrance</p>
                 <h1>{preview.title}</h1>
-                <p className="flagship-overview-description">Course details and availability are not final.</p>
+                <p className="flagship-overview-description">Explore the Physics, Chemistry and Biology subject areas for RUHS B.Sc. Nursing entrance preparation.</p>
                 <section className="flagship-overview-subjects" aria-labelledby="flagship-subjects-title">
-                  <p className="eyebrow" id="flagship-subjects-title">PLANNED SUBJECT AREAS</p>
+                  <p className="eyebrow" id="flagship-subjects-title">SUBJECT AREAS</p>
                   <ul>{preview.subjects.map((subject) => <li key={subject}><Icon name="checklist" size={16} />{subject}</li>)}</ul>
                 </section>
-                <p className="flagship-overview-message">Enrollment is not available for this course overview.</p>
+                <p className="flagship-overview-message">Enrollment is currently closed. Paid purchases are unavailable.</p>
               </div>
             </article>
           </>}

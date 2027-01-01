@@ -50,7 +50,7 @@ export default function LoginPage({ required = false }) {
       eyebrow={required ? 'STUDENT ACCESS REQUIRED' : 'WELCOME BACK'}
       title="Log in to your account."
       description={required ? 'Sign in to continue to your protected student dashboard.' : 'Open your student dashboard, courses and available study resources.'}
-      footer={<span>New to MEDNEXORA? <a href={registerHref}>Create a student account</a></span>}
+      footer={<span>New to MEDNEXORA? <a href={registerHref}>Check student registration status</a></span>}
     >
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         {error && <div className="auth-error" role="alert">{error}</div>}

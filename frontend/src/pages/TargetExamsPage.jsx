@@ -21,9 +21,9 @@ function SubjectOutline({ examId, subject }) {
         <section className="target-outline-chapter" key={chapter._id}>
           <h5><a href={`/study-material?examId=${encodeURIComponent(examId)}&subjectId=${encodeURIComponent(subject._id)}&chapterId=${encodeURIComponent(chapter._id)}`}>{chapter.name}</a></h5>
           {chapter.description && <p>{chapter.description}</p>}
-          {chapter.topics?.length ? <ul>{chapter.topics.map((topic) => <li key={topic._id}>{topic.name}</li>)}</ul> : <span className="target-outline-empty">No published topics in this chapter yet.</span>}
+          {chapter.topics?.length ? <ul>{chapter.topics.map((topic) => <li key={topic._id}>{topic.name}</li>)}</ul> : <span className="target-outline-empty">No topics are listed in this chapter.</span>}
         </section>
-      ))}</div> : <span className="target-outline-empty">No published chapters configured for this subject yet.</span>}
+      ))}</div> : <span className="target-outline-empty">No chapters are listed for this subject.</span>}
       {subject.topics?.length > 0 && <div className="target-outline-topics"><strong>Other published topics</strong><ul>{subject.topics.map((topic) => <li key={topic._id}>{topic.name}</li>)}</ul></div>}
     </article>
   );
@@ -65,7 +65,7 @@ function ExamCard({ exam }) {
       {exam.description && <p className="target-directory-description">{exam.description}</p>}
       <dl className="target-directory-facts">{detailRows.filter(([key]) => exam[key]).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{exam[key]}</dd></div>)}</dl>
       <div className="target-directory-actions"><a className="primary-button" href={`/study-material?examId=${encodeURIComponent(examId)}`}>Browse this exam’s resources <Icon name="arrow" size={16} /></a><button className="secondary-button" type="button" aria-expanded={expanded} onClick={() => void toggleOutline()}>{expanded ? 'Hide subject outline' : 'View subjects, chapters & topics'}</button></div>
-      {expanded && <div className="target-directory-outline">{state === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><p>Loading published subjects and chapters…</p></div>}{state === 'error' && <div className="catalog-state-panel" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void loadOutline()}>Try again</button></div>}{state === 'ready' && (details.subjects?.length ? <div className="target-outline-list">{details.subjects.map((subject) => <SubjectOutline key={subject._id} examId={examId} subject={subject} />)}</div> : <p className="target-outline-empty">No published subjects have been configured for this examination yet.</p>)}</div>}
+      {expanded && <div className="target-directory-outline">{state === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><p>Loading published subjects and chapters…</p></div>}{state === 'error' && <div className="catalog-state-panel" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void loadOutline()}>Try again</button></div>}{state === 'ready' && (details.subjects?.length ? <div className="target-outline-list">{details.subjects.map((subject) => <SubjectOutline key={subject._id} examId={examId} subject={subject} />)}</div> : <p className="target-outline-empty">No subjects are listed for this examination.</p>)}</div>}
     </article>
   );
 }
@@ -97,9 +97,9 @@ export default function TargetExamsPage() {
         <section className="target-directory-hero"><div className="page-width"><nav className="catalog-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Target examinations</span></nav><p className="eyebrow">RUHS B.SC. NURSING ENTRANCE</p><h1>Explore <span>target examinations.</span></h1><p>Browse published examination records and any subject outlines available in the catalogue.</p></div></section>
         <section className="section target-directory-results" aria-label="Published target exams"><div className="page-width">
           {state === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h2>Loading target examinations</h2><p>Checking published examination records.</p></div>}
-          {state === 'error' && <div className="catalog-state-panel" role="alert"><h2>Exam configurations are unavailable</h2><p>{error}</p><button className="secondary-button" type="button" onClick={() => setRetry((count) => count + 1)}>Try again</button></div>}
+          {state === 'error' && <div className="catalog-state-panel" role="alert"><h2>Examination catalogue unavailable</h2><p>{error}</p><button className="secondary-button" type="button" onClick={() => setRetry((count) => count + 1)}>Try again</button></div>}
           {state === 'ready' && exams.length > 0 && <div className="target-directory-grid">{exams.map((exam) => <ExamCard key={exam._id ?? exam.id} exam={exam} />)}</div>}
-          {state === 'ready' && exams.length === 0 && <div className="catalog-state-panel"><h2>No published target exams yet</h2><p>Exam information appears here after an administrator publishes an examination configuration.</p></div>}
+          {state === 'ready' && exams.length === 0 && <div className="catalog-state-panel"><h2>No target examinations are listed</h2><p>Browse this catalogue for available examination records.</p></div>}
         </div></section>
       </main>
       <SiteFooter />

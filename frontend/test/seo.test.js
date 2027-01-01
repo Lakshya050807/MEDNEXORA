@@ -72,7 +72,16 @@ test('protected routes and interim policy pages are marked noindex', () => {
 
 test('public catalogue metadata uses truthful RUHS entrance and configured-exam language', () => {
   assert.match(pageMetadataFor('/').title, /RUHS B\.Sc\. Nursing Entrance Learning/u);
-  assert.match(pageMetadataFor('/bsc-nursing/semester-1').description, /approved content is published/u);
+  assert.doesNotMatch(pageMetadataFor('/').description, /planned|in preparation/iu);
+  assert.match(pageMetadataFor('/products-and-pricing').description, /Paid purchases are currently unavailable/u);
+  assert.match(pageMetadataFor('/products-and-pricing').description, /prices are pending approval/u);
+  assert.match(pageMetadataFor('/bsc-nursing/semester-1').description, /Review published subjects and learning resources/u);
   assert.doesNotMatch(pageMetadataFor('/courses').description, /preparation programmes/u);
   assert.doesNotMatch(pageMetadataFor('/target-exams').title, /competitive/u);
+});
+
+test('static homepage metadata uses the current catalogue description', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /Explore free chapter-list references and the MEDNEXORA catalogue for RUHS B\.Sc\. Nursing entrance preparation\./u);
+  assert.doesNotMatch(html, /planned online courses/iu);
 });

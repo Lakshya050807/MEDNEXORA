@@ -11,7 +11,7 @@ function CourseCard({ course, enrolled = false }) {
   const coursePath = `/courses/${encodeURIComponent(course.id)}`;
   const courseContext = course.category && course.category !== 'Government Competitive Exam Preparation'
     ? course.category
-    : course.exam?.name || 'Exam not specified';
+    : course.exam?.name || 'Exam details not listed';
   return (
     <article className="course-catalog-card">
       <a className="course-card-art" href={coursePath}>
@@ -21,8 +21,8 @@ function CourseCard({ course, enrolled = false }) {
       <div className="course-card-copy">
         <p className="eyebrow">{courseContext}</p>
         <h2><a href={coursePath}>{product.title || 'Entrance preparation course'}</a></h2>
-        <p>{product.description || 'A structured course with lessons organized by module.'}</p>
-        <div className="course-card-meta">{course.lessonCount > 0 ? <span><Icon name="play" size={15} /> {course.lessonCount} lessons</span> : <span>Course outline in progress</span>}{course.durationMinutes && <span>{course.durationMinutes} min</span>}</div>
+        <p>{product.description || 'Course description not listed.'}</p>
+        <div className="course-card-meta">{course.lessonCount > 0 ? <span><Icon name="play" size={15} /> {course.lessonCount} lessons</span> : <span>Course outline not listed</span>}{course.durationMinutes && <span>{course.durationMinutes} min</span>}</div>
         {course.subjects?.length > 0 && <div className="course-subject-tags">{course.subjects.slice(0, 3).map((subject) => <span key={subject.id}>{subject.name || 'Subject'}</span>)}</div>}
         <div className="course-card-footer"><strong>{product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise)}{enrolled && <small className="course-enrollment-status">Enrolled</small>}</strong><a className="course-link-button" href={enrolled ? `${coursePath}/learn` : coursePath}>{enrolled ? 'Continue learning' : 'View course'} <Icon name="arrow" size={15} /></a></div>
       </div>
@@ -33,14 +33,14 @@ function CourseCard({ course, enrolled = false }) {
 const flagshipSubjects = ['Physics', 'Chemistry', 'Biology'];
 const flagshipTitle = 'B.Sc. Nursing Entrance Preparation';
 const flagshipSlug = 'bsc-nursing-entrance-preparation';
-const flagshipDescription = 'This course overview is in preparation. Course details and availability are not final.';
+const flagshipDescription = 'Course overview for RUHS B.Sc. Nursing entrance preparation. Enrollment is currently closed.';
 
 function FlagshipCoursePreview() {
   return (
     <a className="course-preview-card-link" href="/courses/bsc-nursing-entrance-preparation/overview" aria-label={`Open course overview: ${flagshipTitle}`}>
-      <article className="course-catalog-card course-coming-soon-card" aria-label={`${flagshipTitle}, in preparation`}>
+      <article className="course-catalog-card course-coming-soon-card" aria-label={`${flagshipTitle} course overview`}>
         <div className="course-card-art course-coming-soon-art" aria-hidden="true">
-          <span className="course-coming-soon-badge">In preparation</span>
+          <span className="course-coming-soon-badge">Course overview</span>
           <span className="course-coming-soon-icon"><Icon name="book" size={30} /></span>
           <span className="course-coming-soon-caption">RUHS ENTRANCE LEARNING</span>
         </div>
@@ -49,7 +49,7 @@ function FlagshipCoursePreview() {
           <h2>{flagshipTitle}</h2>
           <p>{flagshipDescription}</p>
           <div className="course-subject-tags" aria-label="Course subjects">{flagshipSubjects.map((subject) => <span key={subject}>{subject}</span>)}</div>
-          <div className="course-card-footer"><strong className="course-draft-status">Not available for enrollment</strong></div>
+          <div className="course-card-footer"><strong className="course-draft-status">Enrollment is currently closed</strong></div>
         </div>
       </article>
     </a>
@@ -114,7 +114,7 @@ export default function CourseCatalogPage() {
           {state === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h2>Loading published courses</h2><p>Checking course details and exam configuration.</p></div>}
           {state === 'error' && <div className="catalog-state-panel" role="alert"><h2>Courses are unavailable</h2><p>{error}</p><button className="secondary-button" type="button" onClick={() => setRetry((value) => value + 1)}>Try again <Icon name="arrow" size={15} /></button></div>}
           {state === 'ready' && items.length > 0 && <div className="course-catalog-grid">{items.map((course) => <CourseCard key={course.id} course={course} enrolled={enrolledCourseIds.has(String(course.id))} />)}</div>}
-          {state === 'ready' && items.length === 0 && !showFlagshipTeaser && <div className="empty-results"><span className="empty-icon"><Icon name="play" size={25} /></span><h2>No published courses found</h2><p>Try another search or check back after course content has been published.</p><button className="secondary-button" type="button" onClick={() => { setSearch(''); setCourseType('all'); }}>Clear filters</button></div>}
+          {state === 'ready' && items.length === 0 && !showFlagshipTeaser && <div className="empty-results"><span className="empty-icon"><Icon name="play" size={25} /></span><h2>{search || courseType !== 'all' ? 'No courses match these filters' : 'No courses are currently listed'}</h2><p>{search || courseType !== 'all' ? 'Clear the filters to view the full course catalogue.' : 'Browse the study-material catalogue for published learning resources.'}</p><button className="secondary-button" type="button" onClick={() => { setSearch(''); setCourseType('all'); }}>Clear filters</button></div>}
           <p className="course-access-note"><Icon name="shield" size={16} /> Paid lessons require an active course entitlement. A secure signed video provider must be configured before paid playback is enabled.</p>
         </div>
       </main>
