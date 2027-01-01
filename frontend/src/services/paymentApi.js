@@ -11,7 +11,7 @@ async function request(path, options = {}) {
   try {
     response = await fetch(`/api/payments${path}`, { credentials: 'same-origin', ...options });
   } catch {
-    throw new PaymentApiError('The payment server could not be reached. Check that the API is running.');
+    throw new PaymentApiError('Payment information could not be loaded. Please check your connection and try again.');
   }
   let payload;
   try { payload = await response.json(); } catch { payload = null; }

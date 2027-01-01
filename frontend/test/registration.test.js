@@ -20,7 +20,8 @@ test('registration validation identifies missing fields and gives specific email
   });
   assert.equal(validateRegistration({ ...validDetails, email: 'invalid' }).email, 'Please enter a valid email address.');
   assert.equal(validateRegistration({ ...validDetails, password: 'short', confirmPassword: 'short' }).password, 'Password must be at least 12 characters.');
-  assert.equal(validateRegistration({ ...validDetails, password: '🩺'.repeat(19), confirmPassword: '🩺'.repeat(19) }).password, 'Password must be no more than 72 UTF-8 bytes.');
+  assert.equal(validateRegistration({ ...validDetails, password: '🩺'.repeat(19), confirmPassword: '🩺'.repeat(19) }).password, 'Password is too long. Choose a shorter password.');
+  assert.equal(registrationErrorMessage(new Error('Password must be no more than 72 UTF-8 bytes.')), 'Password is too long. Choose a shorter password.');
 });
 
 test('registration page error helper preserves a safe backend message', async (t) => {

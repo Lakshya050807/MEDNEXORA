@@ -14,7 +14,7 @@ async function getJson(path, { signal } = {}) {
     response = await fetch(`/api${path}`, { credentials: 'same-origin', signal });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new CatalogApiError('The catalogue server could not be reached. Check that the API is running.');
+    throw new CatalogApiError('The catalogue could not be loaded. Please check your connection and try again.');
   }
 
   let payload;

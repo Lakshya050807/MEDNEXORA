@@ -104,9 +104,9 @@ describe('public information and fallback routes', () => {
       expect(screen.getByText(status)).toBeTruthy();
       if (path === '/privacy-policy') {
         expect(screen.getByText(/The website requests fonts from Google Fonts/u)).toBeTruthy();
-        expect(screen.getByText(/There is no self-service account deletion feature/u)).toBeTruthy();
+        expect(screen.getByText(/no self-service account deletion feature/u)).toBeTruthy();
         expect(screen.getByText(/If Razorpay is used for future purchases/u)).toBeTruthy();
-        expect(screen.getByText(/Session records are set to expire based on the configured session lifetime/u)).toBeTruthy();
+        expect(screen.getByText(/Sign-in records expire according to the configured session lifetime/u)).toBeTruthy();
         expect(screen.getByText(/Account and learning records do not have a general automatic deletion schedule/u)).toBeTruthy();
       }
       if (path === '/terms-and-conditions') {

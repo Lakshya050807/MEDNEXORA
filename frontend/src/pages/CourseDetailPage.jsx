@@ -131,7 +131,7 @@ export default function CourseDetailPage({ courseId }) {
                         : <span className="course-primary-link" aria-disabled="true">Purchases unavailable</span>}
               </div>
               {enrollmentError && <p className="course-access-note course-access-inline" role="alert">{enrollmentError}</p>}
-              {!product.isFree && <p className="course-access-note course-access-inline"><Icon name="shield" size={15} /> {purchaseAvailability === 'open' ? 'Paid access is granted only after purchase verification and server-side entitlement confirmation.' : purchaseAvailability === 'closed' ? 'New paid purchases are currently unavailable. Existing access is checked separately.' : purchaseAvailability === 'checking' ? 'Checking whether new paid purchases are available…' : 'Purchase availability could not be checked. New paid actions are disabled.'}</p>}
+              {!product.isFree && <p className="course-access-note course-access-inline"><Icon name="shield" size={15} /> {purchaseAvailability === 'open' ? 'Paid access opens after the purchase is verified and access is confirmed for your account.' : purchaseAvailability === 'closed' ? 'New paid purchases are currently unavailable. Existing access is checked separately.' : purchaseAvailability === 'checking' ? 'Checking whether new paid purchases are available…' : 'Purchase availability could not be checked. New paid actions are disabled.'}</p>}
             </div>
           </section>
 

@@ -18,7 +18,7 @@ async function request(path, { method = 'GET', body, signal, includeServerTime =
     });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new PracticeApiError('The practice service could not be reached. Check that the API is running.');
+    throw new PracticeApiError('Practice information could not be loaded. Please check your connection and try again.');
   }
   let payload = null;
   try { payload = await response.json(); } catch { /* An empty response is handled below. */ }

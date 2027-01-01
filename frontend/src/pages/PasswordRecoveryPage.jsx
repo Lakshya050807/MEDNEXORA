@@ -40,7 +40,7 @@ export default function PasswordRecoveryPage({ mode }) {
       return;
     }
     if (mode === 'reset' && new TextEncoder().encode(password).length > 72) {
-      setError('Password must be no more than 72 UTF-8 bytes.');
+      setError('Password is too long. Choose a shorter password.');
       return;
     }
 
@@ -52,7 +52,9 @@ export default function PasswordRecoveryPage({ mode }) {
       setMessage(result.message || 'Request received.');
       setStatus('success');
     } catch (requestError) {
-      setError(requestError.message || 'Something went wrong. Please try again later.');
+      setError(/72 UTF-8 bytes/iu.test(requestError.message || '')
+        ? 'Password is too long. Choose a shorter password.'
+        : requestError.message || 'Something went wrong. Please try again later.');
     } finally {
       setSubmitting(false);
     }

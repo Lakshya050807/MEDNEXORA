@@ -100,7 +100,7 @@ export default function CartPage() {
       return;
     }
     if (authStatus !== 'authenticated') {
-      setMessage(authStatus === 'loading' ? 'Checking your account… please try again in a moment.' : 'Your account session is unavailable. Refresh the page or sign in again.');
+      setMessage(authStatus === 'loading' ? 'Checking your account… please try again in a moment.' : 'We can’t confirm your sign-in. Refresh the page or sign in again.');
       return;
     }
     if (loadState !== 'ready' || hasUnavailableProducts || subtotal <= 0) {
@@ -161,7 +161,7 @@ export default function CartPage() {
             if (result.order.status === 'paid') removeProducts(result.order.items.map((item) => item.productId));
             window.location.assign(`/orders/${encodeURIComponent(created.order.id)}`);
           } catch (error) {
-            setMessage(`${error.message} The order remains unconfirmed until the server checks the payment.`);
+            setMessage(`${error.message} The order remains unconfirmed until payment verification is complete.`);
             window.location.assign(`/orders/${encodeURIComponent(created.order.id)}`);
           }
         },
@@ -193,7 +193,7 @@ export default function CartPage() {
       <main className="commerce-page">
         <div className="page-width">
           <nav className="catalog-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Your cart</span></nav>
-          <div className="commerce-heading"><div><p className="eyebrow">YOUR STUDY BAG</p><h1>Review your resources</h1><p>Prices and publication status are checked again on the server when you start checkout.</p></div><a className="commerce-back-link" href="/study-material">Continue browsing <Icon name="arrow" size={16} /></a></div>
+          <div className="commerce-heading"><div><p className="eyebrow">YOUR STUDY BAG</p><h1>Review your resources</h1><p>Prices and publication status are confirmed before checkout.</p></div><a className="commerce-back-link" href="/study-material">Continue browsing <Icon name="arrow" size={16} /></a></div>
 
           {message && <div className="commerce-alert" role="alert">{message}</div>}
           {loadState === 'loading' && <div className="commerce-state" role="status"><span className="loading-mark" /><h2>Checking resource availability</h2><p>Refreshing current catalogue details for your cart.</p></div>}
@@ -231,7 +231,7 @@ export default function CartPage() {
               {paidPurchasesAvailability === 'checking' && <p className="launch-gate-message" role="status">Checking paid purchase availability…</p>}
               <button className="commerce-primary-button" type="button" disabled={paidPurchasesAvailability !== 'open' || checkoutBusy || loadState !== 'ready' || hasUnavailableProducts || authStatus === 'loading'} onClick={startCheckout}>{checkoutBusy ? 'Preparing secure checkout…' : paidPurchasesAvailability !== 'open' ? 'Purchases unavailable' : user ? 'Continue to Razorpay' : 'Sign in to checkout'} <Icon name="arrow" size={16} /></button>
               <p className="cart-security-note"><Icon name="shield" size={15} /> Payment details are entered in Razorpay Checkout. This website does not store card details.</p>
-              <p className="cart-server-check-note">The server recalculates the amount using the current published catalogue. Access is granted only after a captured payment is verified.</p>
+              <p className="cart-server-check-note">Your total uses current published prices. Access is available after payment is captured and verified.</p>
               {user && <a className="cart-orders-link" href="/orders">View order history</a>}
             </aside>
           </div>}
