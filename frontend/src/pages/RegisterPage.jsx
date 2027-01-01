@@ -37,15 +37,14 @@ export default function RegisterPage() {
 
   if (registrationAvailability !== 'open') {
     const checking = registrationAvailability === 'checking';
-    const title = checking ? 'Checking registration availability.' : 'Registration is not available.';
+    const title = checking ? 'Checking registration availability.' : registrationAvailability === 'closed' ? 'Student registration is currently closed.' : 'Registration availability could not be confirmed.';
     const description = checking
       ? 'Please wait while we check whether new student accounts can be created.'
       : registrationAvailability === 'closed'
-        ? 'New student registration is temporarily unavailable while launch information is being finalized. Existing students can still log in.'
-        : 'We could not verify registration availability. Please try again later or use your existing account to log in.';
+        ? 'Student registration is currently closed. Existing students can sign in.'
+        : 'Registration availability could not be confirmed. Please try again later or sign in with an existing account.';
     return (
       <AuthPageShell title={title} description={description} footer={<span>Already have an account? <a href="/login">Log in</a></span>}>
-        {!checking && <p className="launch-gate-message" role="status">New accounts can be created after the required public information and policies are completed and approved.</p>}
         {checking && <p className="launch-gate-message" role="status">Checking current availability…</p>}
       </AuthPageShell>
     );

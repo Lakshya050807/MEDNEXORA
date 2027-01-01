@@ -73,7 +73,7 @@ export default function RuhsClass12PcbSyllabusPage() {
             </nav>
             <p className="eyebrow">FREE PUBLIC EDUCATIONAL REFERENCE</p>
             <h1>Class 12 PCB Chapter List</h1>
-            <p>Browse Biology, Physics and Chemistry chapter titles from the supplied reference PDF.</p>
+            <p>Browse Biology, Physics and Chemistry chapter titles from the supplied reference PDF. The PDF does not identify an education board.</p>
           </div>
         </section>
 

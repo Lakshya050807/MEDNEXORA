@@ -92,7 +92,7 @@ export default function CartPage() {
     if (paidPurchasesAvailability !== 'open') {
       setMessage(paidPurchasesAvailability === 'checking'
         ? 'Checking paid purchase availability. Please try again in a moment.'
-        : 'Paid purchases are temporarily unavailable.');
+        : 'Paid purchases are currently unavailable.');
       return;
     }
     if (!user) {
@@ -213,7 +213,7 @@ export default function CartPage() {
                     <button className="cart-remove-button" type="button" onClick={() => removeProduct(line.productId)}>Remove</button>
                   </div>
                   <div className="cart-line-pricing">
-                    <strong>{product ? formatPricePaise(product.currentPricePaise) ?? 'Price unavailable' : 'Unavailable'}</strong>
+                    <strong>{product ? formatPricePaise(product.currentPricePaise) ?? 'Price not listed' : 'Unavailable'}</strong>
                     {product?.discountPaise > 0 && <><s>{formatPricePaise(product.pricePaise)}</s><small>Save {formatPricePaise(product.discountPaise)}</small></>}
                     <span>Qty 1 · digital resource</span>
                   </div>

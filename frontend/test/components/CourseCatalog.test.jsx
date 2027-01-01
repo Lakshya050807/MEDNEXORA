@@ -24,12 +24,12 @@ describe('course catalogue', () => {
     vi.clearAllMocks();
   });
 
-  it('labels the flagship overview as in preparation and offers no enrollment action', async () => {
+  it('presents the flagship subject overview professionally while keeping enrollment closed', async () => {
     const { container } = render(<CourseCatalogPage />);
 
     expect(await screen.findByRole('heading', { name: 'B.Sc. Nursing Entrance Preparation' })).toBeTruthy();
-    expect(screen.getByText(/This course overview is in preparation\. Course details and availability are not final\./)).toBeTruthy();
-    expect(screen.getByText('Not available for enrollment')).toBeTruthy();
+    expect(screen.getByText('Course overview for RUHS B.Sc. Nursing entrance preparation. Enrollment is currently closed.')).toBeTruthy();
+    expect(screen.getByText('Enrollment is currently closed')).toBeTruthy();
     expect(container.querySelector('.course-coming-soon-art')).not.toBeNull();
     expect(container.querySelector('.course-coming-soon-copy')).not.toBeNull();
     expect(screen.getByText('RUHS ENTRANCE LEARNING')).toBeTruthy();
@@ -58,9 +58,9 @@ describe('course catalogue', () => {
     render(<CourseCatalogPage />);
 
     expect(await screen.findByRole('heading', { name: 'Published Physics course' })).toBeTruthy();
-    expect(screen.getByText('Exam not specified')).toBeTruthy();
+    expect(screen.getByText('Exam details not listed')).toBeTruthy();
     expect(screen.getAllByText('Physics').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Course outline in progress')).toBeTruthy();
+    expect(screen.getByText('Course outline not listed')).toBeTruthy();
     expect(screen.getByRole('link', { name: /View course/i })).toBeTruthy();
     expect(screen.queryByText('Not available for enrollment')).toBeNull();
   });

@@ -30,14 +30,14 @@ describe('flagship course overview', () => {
     vi.clearAllMocks();
   });
 
-  it('shows a clear in-preparation overview without a promised opening date or purchase actions', async () => {
+  it('shows the subject overview and states that enrollment is closed without purchase actions', async () => {
     render(<FlagshipCourseOverviewPage />);
 
     expect(await screen.findByRole('heading', { name: preview.title })).toBeTruthy();
-    expect(screen.getByText('Course details and availability are not final.')).toBeTruthy();
+    expect(screen.getByText('Explore the Physics, Chemistry and Biology subject areas for RUHS B.Sc. Nursing entrance preparation.')).toBeTruthy();
     expect(screen.getByText('RUHS B.Sc. Nursing Entrance')).toBeTruthy();
-    expect(screen.getByText('In preparation')).toBeTruthy();
-    expect(screen.getByText('Enrollment is not available for this course overview.')).toBeTruthy();
+    expect(screen.getByText('Course overview')).toBeTruthy();
+    expect(screen.getByText('Enrollment is currently closed. Paid purchases are unavailable.')).toBeTruthy();
     expect(screen.queryByText(preview.description)).toBeNull();
     expect(screen.getAllByText(/^(Physics|Chemistry|Biology)$/u).map((node) => node.textContent)).toEqual(preview.subjects);
     expect(screen.getAllByRole('link', { name: /Back to Courses/i }).some((link) => link.getAttribute('href') === '/courses')).toBe(true);

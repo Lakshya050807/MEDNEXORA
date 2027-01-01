@@ -30,7 +30,7 @@ export default function RuhsSyllabusIndexPage() {
             </nav>
             <p className="eyebrow">FREE PUBLIC EDUCATIONAL REFERENCES</p>
             <h1>RUHS B.Sc. Nursing Entrance <span>syllabus references.</span></h1>
-            <p>Explore free chapter-list references for entrance preparation. MEDNEXORA is an independent learning platform for RUHS entrance preparation.</p>
+            <p>Explore free chapter-list references for entrance preparation. MEDNEXORA is an independent learning platform and is not affiliated with or endorsed by RUHS.</p>
           </div>
         </section>
 

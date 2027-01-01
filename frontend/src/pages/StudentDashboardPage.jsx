@@ -98,12 +98,12 @@ function ResourceRow({ resource }) {
       <div className="student-dash-resource-copy">
         <span className="student-dash-tag">{resource.accessSource === 'free' ? 'Free access' : 'Purchased'} · {resourceLabels[resource.resourceType] ?? 'Study resource'}</span>
         <h3>{resource.detailUrl ? <a href={resource.detailUrl}>{resource.title}</a> : resource.title}</h3>
-        <p>{[resource.subject, resource.exam, resource.acquiredAt ? `Added ${dateLabel(resource.acquiredAt)}` : ''].filter(Boolean).join(' · ') || 'Resource details not specified'}</p>
+        <p>{[resource.subject, resource.exam, resource.acquiredAt ? `Added ${dateLabel(resource.acquiredAt)}` : ''].filter(Boolean).join(' · ') || 'Resource details not listed'}</p>
       </div>
       <div className="student-dash-resource-action">
         {resource.readerAvailable && resource.id
           ? <a className="student-dash-read" href={`/student/library/${encodeURIComponent(resource.id)}/read`}><Icon name="file" size={15} />Read PDF</a>
-          : <span className="student-dash-unavailable" title="A private PDF is not configured for this resource."><Icon name="lock" size={14} />PDF unavailable</span>}
+          : <span className="student-dash-unavailable" title="No private PDF is linked to this resource."><Icon name="lock" size={14} />PDF unavailable</span>}
       </div>
     </article>
   );
@@ -192,18 +192,18 @@ export default function StudentDashboardPage() {
                     <div className="student-dash-course-body">
                       <span className="student-dash-tag">{course.courseType === 'crash-course' ? 'Crash course' : 'Recorded course'}</span>
                       <h3>{course.title}</h3>
-                      <p>{course.exam || 'Exam not specified'}</p>
+                      <p>{course.exam || 'Exam details not listed'}</p>
                       <div className="student-dash-progress-label"><span>{course.completedLessons} of {course.totalLessons} lessons</span><strong>{course.progressPercent}%</strong></div>
                       <div className="student-dash-progress" role="progressbar" aria-label={`${course.title} course progress`} aria-valuenow={course.progressPercent} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${course.progressPercent}%` }} /></div>
                       <a className="student-dash-inline-link" href={course.continueUrl}>{course.completedLessons ? 'Continue course' : 'Start course'}<Icon name="arrow" size={14} /></a>
                     </div>
                   </article>
-                ))}</div> : <EmptyState title="No courses to continue yet">Purchased courses will appear here with lesson completion saved to your account.</EmptyState>}
+                ))}</div> : <EmptyState title="No courses in progress">Courses available through free enrollment or an active entitlement are listed here.</EmptyState>}
               </Section>
 
               <Section eyebrow="MY LIBRARY" title="Your study materials" action={{ href: '/study-material', label: 'Browse materials' }}>
                 {materials.length > 0 && <label className="student-library-search"><Icon name="search" size={16} /><span className="sr-only">Search your library</span><input type="search" value={librarySearch} onChange={(event) => setLibrarySearch(event.target.value)} placeholder="Search your library…" /></label>}
-                {filteredMaterials.length ? <div className="student-dash-resource-list">{filteredMaterials.map((resource) => <ResourceRow key={resource.id} resource={resource} />)}</div> : materials.length ? <EmptyState title="No library items match">Try another title, subject or exam search.</EmptyState> : <EmptyState title="Your library is ready for resources">Add free materials or purchase a resource to see it here.<a href="/study-material">Browse study materials<Icon name="arrow" size={14} /></a></EmptyState>}
+                {filteredMaterials.length ? <div className="student-dash-resource-list">{filteredMaterials.map((resource) => <ResourceRow key={resource.id} resource={resource} />)}</div> : materials.length ? <EmptyState title="No library items match">Try another title, subject or exam search.</EmptyState> : <EmptyState title="Your library is empty">Browse the catalogue for resources available to your account.<a href="/study-material">Browse study materials<Icon name="arrow" size={14} /></a></EmptyState>}
               </Section>
 
               <div className="student-dash-two-column">
@@ -214,7 +214,7 @@ export default function StudentDashboardPage() {
                       <span className="student-dash-attempt-main"><strong>{attempt.title}</strong><small>{attempt.status === 'in-progress' ? 'In progress' : `${attempt.mode === 'mock' ? 'Mock test' : 'Practice'} · ${dateLabel(attempt.submittedAt || attempt.startedAt)}`}</small></span>
                       <strong className="student-dash-attempt-score">{attempt.result ? `${attempt.result.score}/${attempt.result.maximumMarks}` : 'Continue'}</strong>
                     </a>
-                  ))}</div> : <EmptyState title="No mock-test attempts yet">When you submit a mock test, its saved score and date will appear here.</EmptyState>}
+                  ))}</div> : <EmptyState title="No practice attempts recorded">Completed and in-progress practice or mock-test attempts are listed here.</EmptyState>}
                 </Section>
 
                 <Section eyebrow="RECORDED PERFORMANCE" title="Subject accuracy">
@@ -224,7 +224,7 @@ export default function StudentDashboardPage() {
                       <div className="student-dash-progress" role="progressbar" aria-label={`${subject.name} accuracy`} aria-valuenow={subject.accuracyPercent} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${subject.accuracyPercent}%` }} /></div>
                       <b>{subject.accuracyPercent}%</b>
                     </div>
-                  ))}</div> : <EmptyState title="Subject performance will build as you practise">It is calculated from submitted attempts with saved answers.</EmptyState>}
+                  ))}</div> : <EmptyState title="No subject performance data">Subject accuracy is calculated from submitted attempts with saved answers.</EmptyState>}
                 </Section>
               </div>
 
@@ -235,13 +235,13 @@ export default function StudentDashboardPage() {
                     return <div className="student-dash-trend-item" role="listitem" key={item.id} title={`${item.title}: ${item.score}/${item.maximumMarks}, ${item.accuracyPercent}% accuracy`}>
                       <strong>{item.accuracyPercent}%</strong><div className="student-dash-trend-bar"><span style={{ height: `${ratio}%` }} /></div><small>{dateLabel(item.date)}</small>
                     </div>;
-                  })}</div> : <EmptyState title="Your progress trend will appear here">Submit a practice set or mock test to start a recorded trend.</EmptyState>}
+                  })}</div> : <EmptyState title="No recent progress data">Submit a practice set or mock test to record results for your progress trend.</EmptyState>}
                 </Section>
 
                 <Section eyebrow="SUGGESTED PRACTICE" title="Topics to revisit">
                   {analytics.weakTopics?.length ? <><p className="student-dash-rule-note">{analytics.recommendationRule}</p><div className="student-dash-recommendations">{analytics.weakTopics.map((topic) => (
                     <div className="student-dash-recommendation" key={topic.id}><span><strong>{topic.name}</strong><small>{topic.subject} · {topic.correct}/{topic.answered} correct</small></span><b>{topic.accuracyPercent}%</b><a href="/practice" aria-label={`Practise ${topic.name}`}>Practise<Icon name="arrow" size={13} /></a></div>
-                  ))}</div></> : <EmptyState title="No topic recommendation yet">A topic is suggested only after at least 3 answered questions and accuracy below 70%.<a href="/practice">Practise questions<Icon name="arrow" size={14} /></a></EmptyState>}
+                  ))}</div></> : <EmptyState title="No topic recommendations">A topic is suggested only after at least 3 answered questions and accuracy below 70%.<a href="/practice">Practise questions<Icon name="arrow" size={14} /></a></EmptyState>}
                 </Section>
               </div>
 
@@ -251,7 +251,7 @@ export default function StudentDashboardPage() {
                     <span><strong>Order #{order.id.slice(-8).toUpperCase()}</strong><small>{dateLabel(order.createdAt)} · {order.items?.length ?? 0} item{order.items?.length === 1 ? '' : 's'}</small></span>
                     <span className={`student-dash-order-status order-status-badge status-${order.status}`}>{orderStatus[order.status] ?? 'Status unavailable'}</span>
                     <b>{formatPricePaise(order.amountPaise) ?? '—'}</b>
-                  </a>)}</div> : <EmptyState title="No orders yet">Order and verified payment status will appear here after checkout.<a href="/study-material">Browse materials<Icon name="arrow" size={14} /></a></EmptyState>}
+                  </a>)}</div> : <EmptyState title="Your order history is empty">Completed and pending orders are listed here.<a href="/study-material">Browse materials<Icon name="arrow" size={14} /></a></EmptyState>}
                 </Section>
 
                 <Section eyebrow="AVAILABLE PRACTICE" title="Practice resources">

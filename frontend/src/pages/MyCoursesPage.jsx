@@ -44,14 +44,14 @@ export default function MyCoursesPage() {
           const learnUrl = `/courses/${encodeURIComponent(course.id)}/learn${lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : ''}`;
           return <article className="my-course-card" key={course.id}>
             <a className="my-course-art" href={`/courses/${encodeURIComponent(course.id)}`}>{product.thumbnailUrl ? <img src={product.thumbnailUrl} alt="" loading="lazy" /> : <span><Icon name="play" size={25} /></span>}</a>
-            <div className="my-course-body"><div className="my-course-labels"><span>{course.accessType === 'purchased' ? 'Purchased' : 'Free course'}</span><span>{course.courseType === 'crash-course' ? 'Crash course' : 'Recorded course'}</span></div><h2><a href={`/courses/${encodeURIComponent(course.id)}`}>{product.title}</a></h2><p>{course.exam?.name || 'Exam not specified'}</p>
+            <div className="my-course-body"><div className="my-course-labels"><span>{course.accessType === 'purchased' ? 'Purchased' : 'Free course'}</span><span>{course.courseType === 'crash-course' ? 'Crash course' : 'Recorded course'}</span></div><h2><a href={`/courses/${encodeURIComponent(course.id)}`}>{product.title}</a></h2><p>{course.exam?.name || 'Exam details not listed'}</p>
               <div className="course-progress-caption"><span>Course progress</span><strong>{course.progress?.percent ?? 0}%</strong></div><div className="course-progress-track" role="progressbar" aria-valuenow={course.progress?.percent ?? 0} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${course.progress?.percent ?? 0}%` }} /></div>
               <p className="course-progress-count">{course.progress?.completedCount ?? 0} of {course.progress?.totalLessons ?? course.lessonCount} lessons complete · {product.isFree ? 'Free' : formatPricePaise(product.currentPricePaise)}</p>
               <a className="course-primary-link" href={learnUrl}>{course.progress?.completedCount ? 'Continue learning' : 'Start course'} <Icon name="arrow" size={15} /></a>
             </div>
           </article>;
         })}</div>}
-        {state === 'ready' && courses.length === 0 && <div className="empty-results"><span className="empty-icon"><Icon name="play" size={25} /></span><h2>No courses in your learning space yet</h2><p>Published free courses and courses with an active purchase entitlement appear here.</p><a className="secondary-button" href="/courses">Explore courses <Icon name="arrow" size={15} /></a></div>}
+        {state === 'ready' && courses.length === 0 && <div className="empty-results"><span className="empty-icon"><Icon name="play" size={25} /></span><h2>No courses in your learning space</h2><p>Courses available through free enrollment or an active entitlement are listed here.</p><a className="secondary-button" href="/courses">Explore courses <Icon name="arrow" size={15} /></a></div>}
       </div></main>
       <SiteFooter />
     </div>

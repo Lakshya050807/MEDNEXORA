@@ -82,7 +82,7 @@ export default function HomePage() {
             <div className="hero-copy">
               <p className="eyebrow"><span className="eyebrow-dot" /> RUHS B.SC. NURSING ENTRANCE</p>
               <h1 id="hero-title">Prepare for the RUHS <span>B.Sc. Nursing entrance.</span></h1>
-              <p className="hero-description">Explore free chapter-list references and the published catalogue for RUHS B.Sc. Nursing entrance preparation. Online courses are planned for Physics, Chemistry and Biology.</p>
+              <p className="hero-description">Browse free chapter-list references and the MEDNEXORA catalogue for RUHS B.Sc. Nursing entrance preparation.</p>
 
               <form className="hero-search" role="search" onSubmit={(event) => browseSearch(event, searchText)}>
                 <Icon name="search" size={21} />
@@ -142,9 +142,9 @@ export default function HomePage() {
                 <p className="eyebrow">EXISTING EXAM CATALOGUE</p>
                 <h2 id="target-exams-title">Browse configured <span>target examinations.</span></h2>
               </div>
-                <p className="section-intro">Browse examination records and related materials that have been published in the catalogue.</p>
+                <p className="section-intro">Browse examination records and related resources listed in the catalogue.</p>
             </div>
-            {catalogState === 'loading' ? <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Loading exam configurations</h3><p>Checking published target examinations.</p></div> : catalogState === 'error' ? <div className="catalog-state-panel" role="alert"><h3>Exam configurations unavailable</h3><p>The catalogue API could not be reached.</p><button className="secondary-button" type="button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button></div> : targetExams.length ? <div className="target-exam-grid">
+            {catalogState === 'loading' ? <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Loading examinations</h3><p>Checking the examination catalogue.</p></div> : catalogState === 'error' ? <div className="catalog-state-panel" role="alert"><h3>Examination catalogue unavailable</h3><p>The catalogue could not be loaded.</p><button className="secondary-button" type="button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button></div> : targetExams.length ? <div className="target-exam-grid">
               {targetExams.map((exam, index) => (
                 <a className="target-exam-card" href={`/study-material?examId=${encodeURIComponent(exam.id ?? exam._id)}`} key={exam.id ?? exam._id}>
                   <span className="target-exam-index">0{index + 1}</span>
@@ -154,8 +154,8 @@ export default function HomePage() {
                   <span className="target-exam-action">View matching resources <Icon name="arrowUpRight" size={16} /></span>
                 </a>
               ))}
-            </div> : <div className="catalog-state-panel"><h3>No target examinations are published yet</h3><p>Exam records and their details appear here after an administrator publishes them.</p></div>}
-            {targetExams.length > 0 && <p className="exam-data-note"><Icon name="shield" size={16} /> Exam-specific details and official-source references are managed in the catalogue. Check the current official notice before relying on them.</p>}
+            </div> : <div className="catalog-state-panel"><h3>No target examinations are listed</h3><p>This section lists examination records available in the catalogue.</p></div>}
+            {targetExams.length > 0 && <p className="exam-data-note"><Icon name="shield" size={16} /> For current eligibility and examination requirements, refer to the relevant official notice.</p>}
           </div>
         </section>
 
@@ -195,7 +195,7 @@ export default function HomePage() {
               ))}
             </div>
             {catalogState === 'loading' && <div className="catalog-state-panel" role="status"><span className="loading-mark" /><h3>Loading subjects</h3><p>Getting published exam subjects.</p></div>}
-            {catalogState === 'ready' && !subjects.length && <div className="catalog-state-panel"><h3>Subjects will appear here</h3><p>Subjects and topics are configured for each published entrance examination.</p></div>}
+            {catalogState === 'ready' && !subjects.length && <div className="catalog-state-panel"><h3>No subjects are listed</h3><p>Choose a published examination to explore its configured subjects and topics.</p></div>}
           </div>
         </section>
 
@@ -244,11 +244,11 @@ export default function HomePage() {
               </div>
               <a className="text-button" href="/study-material?resourceType=mock-test">Browse practice <Icon name="arrow" size={17} /></a>
             </div>
-            <p className="section-intro mock-section-note">Full mock tests are planned for the Complete Combo and will not be sold separately. Published practice resources are listed by examination.</p>
+            <p className="section-intro mock-section-note">Full mock tests are included only with Complete Combo and are not sold separately. Published practice resources are listed by examination.</p>
             <div className="product-grid mock-product-grid">
               {mockTests.slice(0, 3).map((item) => <ProductCard key={item.id} product={item} />)}
             </div>
-            {catalogState === 'ready' && mockTests.length === 0 && <p className="progress-placeholder-note">Mock tests and practice papers will appear when published for the selected exam.</p>}
+            {catalogState === 'ready' && mockTests.length === 0 && <p className="progress-placeholder-note">No mock tests or practice papers are listed in the current catalogue.</p>}
           </div>
         </section>
 
@@ -259,12 +259,12 @@ export default function HomePage() {
                 <p className="eyebrow">LEARN AT YOUR OWN PACE</p>
                 <h2 id="course-title">Published courses and <span>learning bundles.</span></h2>
               </div>
-              <div className="section-intro"><p>Planned online courses include chapter notes, MCQ practice, chapter tests and progress tracking. Paid purchases are currently unavailable.</p><a href="/courses">Browse all courses <Icon name="arrow" size={15} /></a></div>
+              <div className="section-intro"><p>The subject-course format includes chapter notes, MCQ practice, chapter tests and progress tracking. Paid purchases are currently unavailable.</p><a href="/courses">Browse all courses <Icon name="arrow" size={15} /></a></div>
             </div>
             <div className="product-grid course-product-grid">
               {coursesAndBundles.map((item) => <ProductCard key={item.id} product={item} />)}
             </div>
-            {catalogState === 'ready' && coursesAndBundles.length === 0 && <p className="progress-placeholder-note">Courses and bundles will appear here when published.</p>}
+            {catalogState === 'ready' && coursesAndBundles.length === 0 && <p className="progress-placeholder-note">No courses or bundles are listed in the current catalogue.</p>}
           </div>
         </section>
 
@@ -274,7 +274,7 @@ export default function HomePage() {
               <p className="eyebrow">START WITH A FREE RESOURCE</p>
               <h2 id="free-practice-title">Try a little <span>practice first.</span></h2>
               <p>Start with a published free resource, then use the available programme and exam filters to browse related material.</p>
-              {freeResources[0] ? <a className="secondary-button" href={`/products/${encodeURIComponent(freeResources[0].id)}`}>View free practice resource <Icon name="arrow" size={16} /></a> : <span className="progress-placeholder-note">No free resources are published yet.</span>}
+              {freeResources[0] ? <a className="secondary-button" href={`/products/${encodeURIComponent(freeResources[0].id)}`}>View free practice resource <Icon name="arrow" size={16} /></a> : <span className="progress-placeholder-note">No free resources are listed in the current catalogue.</span>}
             </div>
             <span className="free-practice-icon"><Icon name="checklist" size={30} /></span>
           </div>

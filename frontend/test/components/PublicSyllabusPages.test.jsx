@@ -62,8 +62,7 @@ describe('public RUHS syllabus routes', () => {
     expect(screen.getByRole('link', { name: 'RUHS syllabus references' }).getAttribute('href')).toBe('/ruhs-bsc-nursing-entrance/syllabus');
     expect(screen.queryByRole('form')).toBeNull();
     expect(screen.queryByRole('button', { name: /buy|checkout|purchase|log in|register/iu })).toBeNull();
-    expect(screen.getByText(/MEDNEXORA is an independent learning platform for RUHS entrance preparation\./u)).toBeTruthy();
-    expect(screen.queryByText(/does not claim official endorsement/u)).toBeNull();
+    expect(screen.getByText(/MEDNEXORA is an independent learning platform and is not affiliated with or endorsed by RUHS/u)).toBeTruthy();
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByText(/not independently verified|source wording may contain/iu)).toBeNull();
   });
@@ -97,7 +96,7 @@ describe('public RUHS syllabus routes', () => {
       expect(items).toHaveLength(titles.length);
       titles.forEach((title, index) => expect(items[index].textContent).toContain(title));
     }
-    expect(screen.queryByText(/source PDF does not identify an education board|Consult the relevant authority/u)).toBeNull();
+    expect(screen.getByText(/The PDF does not identify an education board/u)).toBeTruthy();
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByText(/Source wording notes/u)).toBeNull();
     expect(screen.getByText(/Browse Biology, Physics and Chemistry chapter titles from the supplied reference PDF/u)).toBeTruthy();
