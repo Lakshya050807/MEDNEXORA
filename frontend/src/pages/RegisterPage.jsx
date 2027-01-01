@@ -101,7 +101,6 @@ export default function RegisterPage() {
           {fieldErrors.confirmPassword && <small id="register-confirm-error" className="field-error">{fieldErrors.confirmPassword}</small>}
         </label>
         <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Creating account…' : 'Create account'} <Icon name="arrow" size={17} /></button>
-        <p className="auth-privacy-note">Your password is not stored in readable form.</p>
       </form>
     </AuthPageShell>
   );
